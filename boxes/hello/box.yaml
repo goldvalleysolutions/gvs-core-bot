@@ -1,0 +1,23 @@
+# Hello in a Box: the smallest Role in a Box product, used to test the core (plan section 3).
+# Image: <ns>/hello-in-a-box (<ns>/<slug>-in-a-box). Validate: make lint-box BOX=hello
+# tools_allowed: clock.now, notes, email.send. email.send stays disabled until SMTP_*
+# are entered on /setup and stored in /data. Web browsing is not allowed.
+name: Hello in a Box
+slug: hello
+version: 0.1.0
+core: "0.1"
+role: role.md
+skills: skills/
+tools_allowed:
+  - clock.now
+  - notes
+  - email.send
+tools: tools/
+connectors:
+  smtp:
+    mode: stub
+    secrets: [SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM]
+wizard: []   # extra box steps after the core /setup flow; Hello needs none
+theme: theme.yaml
+demo: demo/scenario.yaml
+memory: { history_turns: 20, facts: true, retention_days: 30 }
