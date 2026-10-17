@@ -1,8 +1,11 @@
 """Load runtime settings and validate ``box.yaml`` against ``schema/box.schema.json``.
 
 Settings come from environment variables (set in the Dockerfile) with safe
-defaults for local runs. Everything the user configures (root password, LLM provider,
-model and key, tool credentials) lives only in ``/data``; PR 2 reads and writes it here.
+defaults for local runs. Everything the box-admin configures (login, LLM provider,
+model and key, tool credentials) and everything the core saves lives in **one
+SQLite DB** under ``/data`` (``box.sqlite3``); PR 2 reads and writes it here.
+The default LLM spend cap is $25/month (admin may override; at the cap the box
+falls back to the stub model).
 """
 
 from __future__ import annotations
@@ -20,6 +23,8 @@ from jsonschema import Draft202012Validator
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = REPO_ROOT / "schema" / "box.schema.json"
 MAX_CUSTOM_TOOLS = 3
+DEFAULT_MONTHLY_CAP_USD = 25.0
+DEFAULT_DB_NAME = "box.sqlite3"
 
 
 class ManifestError(ValueError):
@@ -41,6 +46,7 @@ class Settings:
     image_tag: str
     box_dir: Path
     data_dir: Path
+    spend_cap_usd: float = DEFAULT_MONTHLY_CAP_USD
 
     @property
     def box_manifest(self) -> Path:
@@ -52,14 +58,9 @@ class Settings:
         return self.data_dir / "setup.json"
 
     @property
-    def secrets_file(self) -> Path:
-        """Keys entered on /setup or in admin, encrypted at rest (PR 2). Write-only."""
-        return self.data_dir / "secrets.enc"
-
-    @property
-    def master_key_file(self) -> Path:
-        """Per-box encryption key, generated on first boot with mode 0600 (PR 2)."""
-        return self.data_dir / "keys" / "master.key"
+    def db_file(self) -> Path:
+        """The one SQLite DB: settings, encrypted secrets, role/skill edits, memory, chat, logs."""
+        return self.data_dir / DEFAULT_DB_NAME
 
 
 def read_version(path: Path | None = None) -> str:

@@ -5,12 +5,17 @@ A role image builds `FROM` a pinned core `X.Y` and adds files under `/box`. It n
 patches core code; needing more is a core change with a new core version, never a fork.
 
 ```dockerfile
-ARG BASE_IMAGE=<ns>/gvs-box-base
 ARG CORE=0.1                    # pin X.Y (picks up patches); never latest
-FROM ${BASE_IMAGE}:${CORE} AS base
-FROM base
+ARG BASE_IMAGE=gvs-box-base:${CORE}
+FROM ${BASE_IMAGE}
 COPY boxes/<slug>/ /box/
 ```
+
+Local `make build` tags `gvs-box-base:<X.Y>` first so that default FROM resolves. Bake
+overrides `BASE_IMAGE` to the bare name `gvs-box-base` and feeds
+`contexts = { "gvs-box-base" = "target:base" }` so a dry run never pulls from Hub. Do
+not use `FROM ${BASE_IMAGE}:${CORE} AS base` / `FROM base`: that makes `base` a stage
+and shadows the named context.
 
 `box.yaml` pins the same version: `core: "0.1"`. The core refuses to start (and
 `/health` returns 503) if it doesn't satisfy the pin: 0.x needs the same minor, from
@@ -36,8 +41,15 @@ everything above. Contracts in `core/sdk/` change only with a minor (new point) 
 (breaking) core version bump.
 
 ## First-boot setup is core, not an extension
-Every box starts at `/setup` until `/data` holds a configuration: root password, LLM
-provider + model, the LLM key, and the tool credentials the box's `connectors` declare,
-then any box steps under `wizard`, then a self-test. Keys are stored only in
-`/data/secrets.enc`, encrypted at rest with a per-box key (`/data/keys/master.key`, 0600).
-A role can add steps but cannot skip or replace the core flow.
+Every box starts at `/setup` until `/data` holds a configuration. The **box admin**
+creates the box-admin login, picks the LLM provider + model, enters the LLM key, and
+enters the tool credentials the box's `connectors` declare, then any box steps under
+`wizard`, then a self-test. Keys are stored encrypted in the one SQLite DB under `/data`.
+A role can add steps but cannot skip or replace the core flow. Root (`root-gvs`) is
+GVS-only key-pair login and is not part of `/setup`.
+
+## Storage
+Everything the core saves lives in **one** SQLite file, `/data/box.sqlite3`: settings,
+encrypted secrets, role and skill edits, memory (short-term, long-term summaries, user
+facts), chat history and logs. On first boot the image's `role.md` and
+`skills/*/SKILL.md` are seeded into that DB so later edits apply without a rebuild.

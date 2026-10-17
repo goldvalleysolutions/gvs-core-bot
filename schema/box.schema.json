@@ -91,7 +91,7 @@
               "type": "string",
               "pattern": "^[A-Z][A-Z0-9_]*$"
             },
-            "description": "Secret NAMES only; values live only in the box (encrypted /data/secrets.enc)."
+            "description": "Secret NAMES only; values live encrypted in the box SQLite DB under /data."
           }
         }
       }

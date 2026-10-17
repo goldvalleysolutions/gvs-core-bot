@@ -4,7 +4,8 @@
 - ``openai_compat``: any OpenAI-compatible Chat Completions API, picked by ``base_url``
   presets (OpenRouter, OpenAI, xAI Grok); only the base URL and key change.
 - ``anthropic``: native Anthropic Messages API.
-- ``spend``: monthly spend cap; at the cap the box falls back to ``stub``.
+- ``spend``: monthly spend cap (default $25, admin may override); at the cap the box
+  falls back to ``stub``.
 
 PR 1 is the layout plus a minimal stdlib-only ``openai_compat.chat`` (tested with mocked
 HTTP only). No vendor SDKs, and no provider keys anywhere except the box's own ``/data``.

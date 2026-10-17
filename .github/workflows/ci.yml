@@ -119,3 +119,44 @@ jobs:
         run: scripts/smoke.sh gvs-box-base:local 18080 60
       - name: docker run + curl -f /health = 200 within 60 s (hello-in-a-box)
         run: scripts/smoke.sh hello-in-a-box:local 18081 60
+
+  # Prove the release Bake graph wires hello FROM to the in-graph base (no Hub pull).
+  # cacheonly + amd64 only: no push, no QEMU, no Docker Hub login.
+  bake:
+    name: bake dry-run (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Read VERSION
+        run: |
+          v="$(tr -d '[:space:]' < VERSION)"
+          { echo "VERSION=$v"; echo "MINOR=${v%.*}"; } >> "$GITHUB_ENV"
+      - name: Print bake graph (hello FROM is a named context, not a Hub pull)
+        env:
+          NS: dry-run
+        run: |
+          docker buildx bake --file docker-bake.hcl --print | tee /tmp/bake.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          data = json.loads(Path("/tmp/bake.json").read_text())
+          hello = data["target"]["hello"]
+          args, contexts = hello["args"], hello["contexts"]
+          assert args["BASE_IMAGE"] == "gvs-box-base", args
+          assert ":" not in args["BASE_IMAGE"] and "/" not in args["BASE_IMAGE"], args
+          ctx = contexts["gvs-box-base"]
+          assert ctx == "target:base" or (isinstance(ctx, dict) and ctx.get("target") == "base"), contexts
+          print("OK bake --print: hello BASE_IMAGE=gvs-box-base -> target:base (no Hub pull)")
+          PY
+      - name: Dry-run bake (cacheonly, amd64, no push)
+        env:
+          NS: dry-run
+        run: |
+          docker buildx bake --file docker-bake.hcl \
+            --set "*.platform=linux/amd64" \
+            --set "*.output=type=cacheonly"

@@ -43,6 +43,6 @@ def test_connector_modes_match_schema() -> None:
 
 
 def test_wizard_base_steps_and_admin_levels() -> None:
-    assert BASE_STEPS[0] == "root_account" and BASE_STEPS[-1] == "self_test"
+    assert BASE_STEPS[0] == "box_admin" and BASE_STEPS[-1] == "self_test"
     assert LEVELS == ("box_admin", "root")
     assert "admin_panels" in SCHEMA["properties"]

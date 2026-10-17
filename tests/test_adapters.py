@@ -94,6 +94,7 @@ def test_anthropic_is_a_placeholder() -> None:
 
 def test_spend_cap() -> None:
     cap = SpendCap()
+    assert DEFAULT_MONTHLY_CAP_USD == 25.0
     assert cap.monthly_cap_usd == DEFAULT_MONTHLY_CAP_USD
     assert not cap.reached()
     cap.spent_usd = DEFAULT_MONTHLY_CAP_USD

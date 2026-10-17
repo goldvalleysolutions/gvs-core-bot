@@ -5,4 +5,4 @@ A box adds extra steps as ``/box/wizard/<step>.yaml`` (form schema, optional
 ``validate()`` hook) listed in ``box.yaml`` under ``wizard``.
 """
 
-BASE_STEPS: tuple[str, ...] = ("root_account", "model", "connectors", "theme", "self_test")
+BASE_STEPS: tuple[str, ...] = ("box_admin", "model", "connectors", "theme", "self_test")

@@ -1,14 +1,14 @@
 """Monthly spend cap (placeholder; PR 2).
 
-Cost is computed from token usage per call. At the cap the box falls back to the
-stub provider and logs ``cap_reached``.
+Default is ``DEFAULT_MONTHLY_CAP_USD`` ($25). A box admin may override it.
+At the cap the box falls back to the stub provider and logs ``cap_reached``.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-DEFAULT_MONTHLY_CAP_USD = 10.0
+from core.config import DEFAULT_MONTHLY_CAP_USD
 
 
 @dataclass

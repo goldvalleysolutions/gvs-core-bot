@@ -26,6 +26,14 @@ def test_hello_manifest_validates() -> None:
     manifest = load_manifest(HELLO)
     assert manifest["slug"] == "hello"
     assert set(B3_REQUIRED) <= set(manifest)
+    assert manifest["tools_allowed"] == ["clock.now", "notes", "email.send"]
+    assert "web" not in " ".join(manifest["tools_allowed"])
+    assert "browse" not in " ".join(manifest["tools_allowed"])
+    smtp = manifest["connectors"]["smtp"]
+    assert smtp["mode"] == "stub"
+    assert smtp["secrets"] == [
+        "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM",
+    ]  # fmt: skip
 
 
 def test_lint_cli_ok(capsys: pytest.CaptureFixture[str]) -> None:
@@ -120,7 +128,7 @@ def test_core_pin_mismatch_refuses(hello_copy: Path) -> None:
 def test_empty_wizard_tools_connectors_allowed(hello_copy: Path) -> None:
     path = hello_copy / "box.yaml"
     text = path.read_text()
-    path.write_text(text.replace("  - clock.now\n  - notes.append\n  - notes.read\n", ""))
+    path.write_text(text.replace("  - clock.now\n  - notes\n  - email.send\n", ""))
     path.write_text(path.read_text().replace("tools_allowed:\n", "tools_allowed: []\n"))
     manifest = load_manifest(hello_copy)
     assert manifest["wizard"] == [] and manifest["tools_allowed"] == []

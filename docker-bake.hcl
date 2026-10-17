@@ -1,7 +1,9 @@
 # Multi-arch build used by .github/workflows/release.yml.
 # Core image: <ns>/gvs-box-base. Role image: <ns>/<slug>-in-a-box, FROM the pinned core.
-# The hello target gets the freshly built base through the `base` named context, so the
-# release (and its dry run) never depends on a base image already being on Docker Hub.
+# The hello target overrides BASE_IMAGE to the bare name `gvs-box-base` and feeds the
+# freshly built base through that named context, so the release (and its dry run)
+# never depends on a base image already being on Docker Hub. A tagged context key
+# (name:tag) is normalized to a registry ref and would not match.
 variable "NS" { default = "dry-run" }
 variable "VERSION" { default = "0.0.0" }
 variable "MINOR" { default = "0.0" }
@@ -26,9 +28,9 @@ target "base" {
 target "hello" {
   inherits   = ["_common"]
   dockerfile = "boxes/hello/Dockerfile"
-  contexts   = { base = "target:base" }
+  contexts   = { "gvs-box-base" = "target:base" }
   args = {
-    BASE_IMAGE = "${NS}/gvs-box-base"
+    BASE_IMAGE = "gvs-box-base"
     CORE       = MINOR
     IMAGE_TAG  = "${NS}/hello-in-a-box:${VERSION}"
   }

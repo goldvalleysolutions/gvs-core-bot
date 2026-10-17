@@ -1,4 +1,7 @@
-"""``/setup`` page (placeholder). Lists the steps this box needs; forms arrive in PR 2."""
+"""``/setup`` page (placeholder).
+
+Lists the steps this box needs; forms are not in this build yet.
+"""
 
 from __future__ import annotations
 
@@ -10,13 +13,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
 from core.setup.middleware import SETUP_PATH
+from core.ui.theme import FOOTER_TEXT
 
 router = APIRouter()
 
 BASE_STEPS: tuple[str, ...] = (
-    "Create the root password",
+    "Create the box-admin login",
     "Pick the LLM provider and model (stub needs no key)",
-    "Enter the LLM API key (stored only in /data, encrypted, write-only)",
+    "Enter the LLM API key (stored encrypted in /data, write-only)",
 )
 SELF_TEST_STEP = "Run the self-test"
 
@@ -43,5 +47,8 @@ def setup_page(request: Request) -> Response:
     items = "".join(f"<li>{html.escape(s)}</li>" for s in setup_steps(manifest))
     return HTMLResponse(
         f"<!doctype html><title>Set up {title}</title><h1>Set up {title}</h1>"
-        f"<ol>{items}</ol><p>Setup forms arrive in PR 2.</p>"
+        f"<ol>{items}</ol>"
+        "<p>Setup forms are not in this build yet; this page lists the steps.</p>"
+        "<p>Root (<code>root-gvs</code>) is GVS-only key-pair login; there is no root password.</p>"
+        f"<footer>{html.escape(FOOTER_TEXT)}</footer>"
     )

@@ -10,11 +10,20 @@ services, connectors, setup steps and admin panels. The reference role is **Hell
 
 ## First thing a user sees: `/setup`
 First-boot setup is a **core flow** (`core/setup/`). With no configuration in `/data`, every
-route except `/health` and static assets redirects to `/setup`, where the user creates the root
-password, picks the LLM provider and model, enters its key, and enters the tool credentials the
-box's `box.yaml` declares, then a self-test. Keys live only in `/data/secrets.enc`, encrypted at
-rest with a per-box key (`/data/keys/master.key`, 0600), write-only and masked in the UI. Never add a
-route that bypasses this, and keep `/health` working on a fresh volume.
+route except `/health`, OpenAPI docs and static assets redirects to `/setup`. The **box
+admin** (not root) creates the box-admin login, picks the LLM provider and model, enters
+its key, and enters the tool credentials the box's `box.yaml` declares, then a self-test.
+Keys are stored encrypted in the one SQLite DB under `/data`, write-only and masked in the
+UI. Never add a route that bypasses this, and keep `/health` working on a fresh volume.
+
+Root is `root-gvs`: GVS-only, invisible to clients, **no password** and **no self-hoster
+key option**. It authenticates with a GVS-signed short-lived token verified against a
+public key shipped in the image (`core/auth/token.py`).
+
+## Storage
+**One** SQLite DB (`/data/box.sqlite3`) holds everything the core saves: settings,
+encrypted secrets, role and skill edits, memory, chat history and logs. Image `role.md`
+and `skills/*/SKILL.md` are seeded into that DB on first boot. Do not add a second store.
 
 ## Code rules
 1. **Small modules.** Core code lives in
@@ -34,7 +43,7 @@ route that bypasses this, and keep `/health` working on a fresh volume.
 7. **Audits at 0.** `make lint`, `make test`, `make audit` (pip-audit) and gitleaks must all be
    clean. Fix or upgrade; never add ignores to get green without a written reason in the PR.
 8. **No secrets.** Never commit keys, tokens, passwords or `.env` files. Manifests list secret
-   *names* only; values live only in the box's encrypted `/data/secrets.enc` at run time.
+   *names* only; values live encrypted in the box's `/data` SQLite DB at run time.
 9. **Pinned everything.** Python deps are pinned in `pyproject.toml` and locked with hashes in
    `requirements*.txt` (`make lock`). GitHub Actions are pinned to a full commit SHA with a
    version comment. Role images pin `CORE` (X.Y), never `latest`.

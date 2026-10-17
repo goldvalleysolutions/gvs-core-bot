@@ -6,13 +6,13 @@ from collections.abc import Callable
 from typing import Any
 
 ENTRY_POINT_GROUP = "gvs_box_base.tools"
-BUILTIN_TOOLS: tuple[str, ...] = ("clock.now", "notes.append", "notes.read")
+BUILTIN_TOOLS: tuple[str, ...] = ("clock.now", "notes", "email.send")
 
 _REGISTRY: dict[str, Callable[..., Any]] = {}
 
 
 def tool(name: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Register a tool function under ``name`` (for example ``"notes.append"``)."""
+    """Register a tool function under ``name`` (for example ``"notes"``)."""
 
     def register(fn: Callable[..., Any]) -> Callable[..., Any]:
         if name in _REGISTRY:

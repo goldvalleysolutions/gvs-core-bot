@@ -14,16 +14,6 @@ _Screenshot: coming in PR 3._
 
 ## Quick start
 
-```bash
-docker run -d -p 8080:8080 -v hello-data:/data <ns>/hello-in-a-box
-```
-
-Open <http://localhost:8080>. **The first thing you see is the setup screen** (`/setup`):
-every page redirects there until setup is done. Create the root password, pick the LLM
-provider and model (the stub model needs no key and costs $0), enter its key if it has one,
-and enter any tool credentials this box needs. Keys are stored only in your `/data` volume,
-encrypted, write-only and masked. Setup ends with a self-test. `curl -f http://localhost:8080/health` works before and after setup.
-
 Until publishing is enabled, build it yourself (Docker or Colima, arm64 or amd64):
 
 ```bash
@@ -33,10 +23,26 @@ make build          # builds gvs-box-base:0.1.0 (+ :0.1), then hello-in-a-box FR
 docker run -d -p 8080:8080 -v hello-data:/data hello-in-a-box
 ```
 
+Open <http://localhost:8080>. **The first thing you see is the setup screen** (`/setup`):
+every page redirects there until setup is done. The **box admin** creates the box-admin
+login, picks the LLM provider and model (the stub model needs no key and costs $0),
+enters its key if it has one, and enters any tool credentials this box needs (Hello:
+SMTP host, port, user, password, from). Keys are stored encrypted in the box's `/data`
+volume, write-only and masked. Setup ends with a self-test.
+`curl -f http://localhost:8080/health` works before and after setup. The core API is
+REST with OpenAPI at `/docs`.
+
+Once publishing is on, the same image is:
+
+```bash
+docker run -d -p 8080:8080 -v hello-data:/data <ns>/hello-in-a-box
+```
+
 ## Prerequisites for live mode
 
 The stub model needs nothing and costs $0. For live mode, enter one of these on `/setup`
-(or later in admin):
+(or later in admin). Default spend cap is **$25/month** (box admin may override); at the
+cap the box falls back to the stub model.
 
 | Provider | Where to get a key | Cost |
 |---|---|---|
@@ -47,7 +53,7 @@ Keys are stored only in your box's `/data` volume: never in the image, the repo 
 
 ## Admin levels
 
-| | Box admin (client staff) | Root (GVS / owner) |
+| | Box admin (client staff) | Root (`root-gvs`, GVS only) |
 |---|---|---|
 | LLM provider, model, API key | ✅ | ✅ |
 | Tool / connector credentials | ✅ | ✅ |
@@ -55,7 +61,12 @@ Keys are stored only in your box's `/data` volume: never in the image, the repo 
 | Role, skills, allowed tools | ❌ | ✅ |
 | Memory, activity logs, chats, users | ❌ | ✅ |
 
-Root is created on the first-boot `/setup` screen.
+Box admin is created on the first-boot `/setup` screen. **Root is GVS-only:** it
+authenticates with a GVS-signed short-lived token verified against a public key shipped
+in the image. There is **no root password** and **no self-hoster key option**. Root is
+invisible to clients and is not created on `/setup`.
+
+A **Powered by Gold Valley Solutions** footer always shows and cannot be hidden.
 
 ## Configuration
 
@@ -63,9 +74,10 @@ Root is created on the first-boot `/setup` screen.
 |---|---|---|
 | Box manifest | `boxes/<slug>/box.yaml` | Validated by `make lint-box BOX=<slug>` against `schema/box.schema.json` |
 | Images | `<ns>/gvs-box-base`, `<ns>/<slug>-in-a-box` | Role images build `FROM` a pinned core `X.Y` (`ARG CORE`, `core:` in `box.yaml`); see [docs/extending.md](docs/extending.md) |
-| Setup state | `/data/setup.json`, `/data/secrets.enc`, `/data/keys/master.key` | Created by `/setup`; keys encrypted at rest with a per-box key (0600). Delete the volume to start over |
-| Data | `/data` volume | SQLite by default; Postgres optional via `DATABASE_URL` (later PR) |
+| Data | `/data/box.sqlite3` | **One** SQLite DB for settings, encrypted secrets, role/skill edits, memory, chat history and logs. Image role and skill files are seeded into it on first boot. Delete the volume to start over |
 | Port | `8080` | Runs as a non-root user |
+| API | `/docs` | REST + OpenAPI (FastAPI) |
+| Spend cap | box admin | Default $25/month; override in admin; fallback to stub at the cap |
 | Version | `VERSION` | Drives image tags `X.Y.Z`, `X.Y`, `latest` |
 
 ## Development

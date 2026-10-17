@@ -20,7 +20,7 @@ def test_health_returns_200_with_hello_box(tmp_path: Path) -> None:
     assert body["version"] == "0.1.0"
     assert body["image_tag"] == "test:1"
     assert body["model"] == {"provider": "stub", "status": "ok"}
-    assert body["connectors"] == {}
+    assert body["connectors"] == {"smtp": {"mode": "stub", "status": "ok"}}
     assert body["box"] == {"slug": "hello", "version": "0.1.0", "core": "0.1"}
 
 
@@ -31,15 +31,9 @@ def test_health_base_image_without_box(tmp_path: Path) -> None:
     assert resp.json()["box"] is None
 
 
-def test_health_lists_connectors(hello_copy: Path, tmp_path: Path) -> None:
-    manifest = hello_copy / "box.yaml"
-    manifest.write_text(
-        manifest.read_text().replace(
-            "connectors: {}", "connectors:\n  email: { mode: stub, secrets: [POSTMARK_TOKEN] }"
-        )
-    )
-    body = TestClient(create_app(make_settings(hello_copy, tmp_path))).get("/health").json()
-    assert body["connectors"] == {"email": {"mode": "stub", "status": "ok"}}
+def test_health_lists_connectors(tmp_path: Path) -> None:
+    body = TestClient(create_app(make_settings(HELLO, tmp_path))).get("/health").json()
+    assert body["connectors"] == {"smtp": {"mode": "stub", "status": "ok"}}
 
 
 def test_health_503_when_manifest_invalid(hello_copy: Path, tmp_path: Path) -> None:

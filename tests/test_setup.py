@@ -38,9 +38,15 @@ def test_setup_page_lists_box_steps(fresh: TestClient) -> None:
     resp = fresh.get("/setup")
     assert resp.status_code == 200
     assert "Set up Hello in a Box" in resp.text
-    assert "Create the root password" in resp.text
+    assert "Create the box-admin login" in resp.text
+    assert "Create the root password" not in resp.text
     assert "LLM API key" in resp.text
+    assert "SMTP_HOST" in resp.text
     assert "Run the self-test" in resp.text
+    assert "Setup forms are not in this build yet" in resp.text
+    assert "Powered by Gold Valley Solutions" in resp.text
+    assert "root-gvs" in resp.text
+    assert "PR 2" not in resp.text
 
 
 def test_configured_box_does_not_redirect(tmp_path: Path) -> None:
@@ -54,18 +60,19 @@ def test_configured_box_does_not_redirect(tmp_path: Path) -> None:
 def test_setup_steps_include_declared_tool_credentials() -> None:
     manifest = {
         "connectors": {"email": {"mode": "stub", "secrets": ["POSTMARK_TOKEN"]}},
-        "wizard": ["root_account", "hours"],  # core step names are not repeated
+        "wizard": ["box_admin", "hours"],  # core step names are not repeated
     }
     steps = setup_steps(manifest)
-    assert steps[0] == "Create the root password"
+    assert steps[0] == "Create the box-admin login"
     assert "Tool credentials for email: POSTMARK_TOKEN" in steps
     assert steps[-2:] == ["Box step: hours", "Run the self-test"]
-    assert "Box step: root_account" not in steps
+    assert "Box step: box_admin" not in steps
 
 
 @pytest.mark.parametrize(
     ("path", "exempt"),
     [("/health", True), ("/setup", True), ("/setup/llm", True), ("/static/app.css", True),
+     ("/docs", True), ("/openapi.json", True),
      ("/", False), ("/healthz", False), ("/setupx", False)],
 )  # fmt: skip
 def test_exempt_paths(path: str, exempt: bool) -> None:

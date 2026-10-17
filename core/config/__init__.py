@@ -5,6 +5,8 @@ package, so there is exactly one place that knows where config lives.
 """
 
 from core.config.loader import (
+    DEFAULT_DB_NAME,
+    DEFAULT_MONTHLY_CAP_USD,
     ManifestError,
     Settings,
     core_satisfies,
@@ -14,6 +16,8 @@ from core.config.loader import (
 )
 
 __all__ = [
+    "DEFAULT_DB_NAME",
+    "DEFAULT_MONTHLY_CAP_USD",
     "ManifestError",
     "Settings",
     "core_satisfies",

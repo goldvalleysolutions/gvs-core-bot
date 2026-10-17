@@ -52,7 +52,7 @@ def _health(settings: Settings) -> tuple[int, dict[str, Any]]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create the app. Tests pass their own ``Settings``; the image uses env vars."""
     settings = settings or load_settings()
-    app = FastAPI(title="gvs-box-base", version=settings.version, docs_url=None, redoc_url=None)
+    app = FastAPI(title="gvs-box-base", version=settings.version)  # REST + /docs OpenAPI
 
     def is_configured() -> bool:
         return settings.setup_file.is_file()

@@ -1,7 +1,8 @@
 """Redirect every request to ``/setup`` until first-boot setup is done.
 
 Exempt: ``/health`` (Docker HEALTHCHECK and CI must work on a fresh volume), the
-``/setup`` pages themselves, and static assets.
+``/setup`` pages themselves, OpenAPI docs (``/docs``, ``/openapi.json``) and
+static assets.
 """
 
 from __future__ import annotations
@@ -14,8 +15,10 @@ from starlette.responses import RedirectResponse, Response
 from starlette.types import ASGIApp
 
 SETUP_PATH = "/setup"
-EXEMPT_PATHS: frozenset[str] = frozenset({"/health", SETUP_PATH, "/favicon.ico"})
-EXEMPT_PREFIXES: tuple[str, ...] = (SETUP_PATH + "/", "/static/")
+EXEMPT_PATHS: frozenset[str] = frozenset(
+    {"/health", SETUP_PATH, "/favicon.ico", "/docs", "/redoc", "/openapi.json"}
+)
+EXEMPT_PREFIXES: tuple[str, ...] = (SETUP_PATH + "/", "/static/", "/docs/", "/redoc/")
 
 
 def is_exempt(path: str) -> bool:
