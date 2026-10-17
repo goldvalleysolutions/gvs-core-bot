@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gvs-box-base"
+description = "Role in a Box core: the stable base image every [Role] in a Box product builds on."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Gold Valley Solutions LLC" }]
+requires-python = ">=3.12,<3.13"
+dynamic = ["version"]
+# Direct dependencies, pinned exactly. Full transitive locks with hashes live in
+# requirements.txt (runtime) and requirements-dev.txt (dev); regenerate with `make lock`.
+dependencies = [
+  "fastapi==0.143.3",
+  "uvicorn==0.54.0",
+  "pyyaml==6.0.3",
+  "jsonschema==4.26.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "ruff==0.17.1",
+  "pytest==9.1.1",
+  "httpx2==2.13.1",
+  "pip-audit==2.10.1",
+]
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
+
+[tool.setuptools.packages.find]
+include = ["core*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
