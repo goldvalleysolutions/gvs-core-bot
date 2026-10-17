@@ -21,7 +21,9 @@ htmlcov/
 *.env
 secrets.env
 secrets.enc
-keys/
+keys/*
+!keys/gvs_root.pub
+!keys/README.md
 *.key
 *.pem
 # Editors / OS

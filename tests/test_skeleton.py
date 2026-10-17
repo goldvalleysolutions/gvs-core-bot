@@ -13,6 +13,7 @@ from tests.conftest import REPO
 
 PACKAGES = [
     "sdk", "plugins", "config", "setup", "loop", "llm", "tools", "memory", "admin", "auth", "ui",
+    "store", "services", "api",
 ]  # fmt: skip
 MODULES = [
     "core.loop.agent",
@@ -32,11 +33,21 @@ MODULES = [
     "core.auth.token",
     "core.auth.users",
     "core.tools.registry",
+    "core.tools.builtins",
     "core.memory.store",
+    "core.memory.layers",
     "core.admin.roles",
+    "core.admin.screens",
     "core.ui.theme",
+    "core.ui.html",
     "core.config.loader",
     "core.config.lint",
+    "core.store.db",
+    "core.store.crypto",
+    "core.services.ask",
+    "core.services.lookup",
+    "core.services.actions",
+    "core.api.rest",
     "core.app",
 ]
 

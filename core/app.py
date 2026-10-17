@@ -1,32 +1,42 @@
-"""FastAPI app for the box core.
-
-PR 1 (skeleton) serves ``GET /health`` and the first-boot ``/setup`` placeholder; every
-other route redirects to ``/setup`` until ``/data`` holds a configuration. Chat and
-admin routes arrive in PR 2.
-"""
+"""FastAPI app: one store, thin REST, setup, admin, chat, /health, OpenAPI."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
+from urllib.parse import parse_qs
+from uuid import uuid4
 
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
 
+from core.admin import GVS_PATHS
+from core.admin import router as admin_router
+from core.api import router as api_router
+from core.auth.users import UID_COOKIE, current_actor, visitor_key
 from core.config import ManifestError, Settings, load_manifest, load_settings
 from core.llm import stub
+from core.plugins import load_box
+from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
+from core.store import BoxStore
+from core.ui.html import esc, page
+from core.ui.theme import theme_css
 
 
-def _health(settings: Settings) -> tuple[int, dict[str, Any]]:
-    """Build the /health payload: version, image tag, model and connectors."""
+def _health(settings: Settings, store: BoxStore | None) -> tuple[int, dict[str, Any]]:
+    configured = bool(store and store.is_configured())
     body: dict[str, Any] = {
         "status": "ok",
         "version": settings.version,
         "image_tag": settings.image_tag,
         "box": None,
-        "setup_complete": settings.setup_file.is_file(),
-        "model": {"provider": stub.ADAPTER_NAME, "status": "ok"},
+        "setup_complete": configured,
+        "model": {
+            "provider": (store.get_setting("llm_provider") if store else None) or stub.ADAPTER_NAME,
+            "status": "ok",
+        },
         "connectors": {},
     }
     if not settings.box_manifest.exists():
@@ -42,37 +52,121 @@ def _health(settings: Settings) -> tuple[int, dict[str, Any]]:
         "version": manifest["version"],
         "core": manifest["core"],
     }
+    smtp_status = "ok" if store and store.smtp_ready() else "not_configured"
     body["connectors"] = {
-        name: {"mode": conn["mode"], "status": "ok"}
+        name: {"mode": conn["mode"], "status": smtp_status if name == "smtp" else "ok"}
         for name, conn in manifest["connectors"].items()
     }
     return 200, body
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Create the app. Tests pass their own ``Settings``; the image uses env vars."""
     settings = settings or load_settings()
-    app = FastAPI(title="gvs-box-base", version=settings.version)  # REST + /docs OpenAPI
+    store = BoxStore(settings.data_dir)
+    loaded: dict[str, Any] = {"manifest": None, "routers": [], "wizard": [], "panels": []}
+    plugin_error: str | None = None
+    if settings.box_manifest.exists():
+        try:
+            loaded = load_box(settings.box_dir, settings.version)
+            store.seed_role_skills(settings.box_dir, loaded["manifest"])
+            store.set_setting("tools_allowed", json.dumps(loaded["manifest"]["tools_allowed"]))
+        except ManifestError as exc:
+            plugin_error = str(exc)
+
+    app = FastAPI(title="gvs-box-base", version=settings.version, redoc_url=None)
 
     def is_configured() -> bool:
-        return settings.setup_file.is_file()
+        return store.is_configured()
 
     def manifest() -> dict[str, Any] | None:
+        if loaded.get("manifest"):
+            return loaded["manifest"]
         if not settings.box_manifest.exists():
             return None
         return load_manifest(settings.box_dir, core_version=settings.version)
 
+    app.state.store = store
+    app.state.settings = settings
+    app.state.loaded = loaded
+    app.state.plugin_error = plugin_error
     app.state.is_configured = is_configured
     app.state.manifest = manifest
     app.add_middleware(SetupRedirectMiddleware, is_configured=is_configured)
     app.include_router(setup_router)
+    app.include_router(admin_router)
+    app.include_router(api_router)
+    for prefix, extra in loaded.get("routers") or []:
+        app.include_router(extra, prefix=prefix.rstrip("/"))
 
     @app.get("/health")
     def health() -> JSONResponse:
-        status, body = _health(settings)
+        if plugin_error:
+            return JSONResponse({"status": "error", "error": plugin_error}, status_code=503)
+        status, body = _health(settings, store)
         return JSONResponse(body, status_code=status)
 
+    @app.get("/static/theme.css")
+    def css() -> Response:
+        return Response(theme_css(store.theme_yaml()), media_type="text/css")
+
+    @app.get("/")
+    def chat_get(request: Request) -> Response:
+        actor = current_actor(request)
+        uid = visitor_key(request)
+        name = loaded.get("manifest", {}) or {}
+        title = name.get("name") or "Box"
+        nav = "<p><a href='/admin'>Admin</a> · <a href='/docs'>API</a></p>"
+        if actor and actor.is_gvs:
+            nav = "<p><a href='/admin'>Admin</a> · <a href='/gvs/role'>Role</a></p>"
+        html = page(
+            title,
+            f"<h1>{esc(title)}</h1>{nav}"
+            "<form method=post><p><input name=text size=60 autofocus></p>"
+            "<p><button>Send</button></p></form>",
+        )
+        if UID_COOKIE not in request.cookies:
+            html.set_cookie(
+                UID_COOKIE, uid if uid != "visitor" else uuid4().hex, httponly=True, samesite="lax"
+            )
+        return html
+
+    @app.post("/")
+    async def chat_post(request: Request) -> Response:
+        raw = (await request.body()).decode()
+        form = {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+        text = form.get("text") or ""
+        uid = visitor_key(request)
+        actor = current_actor(request)
+        allowed = json.loads(store.get_setting("tools_allowed") or "[]")
+        result = ask(
+            store,
+            text,
+            user_key=uid,
+            actor=actor.name if actor else "visitor",
+            allowed=allowed,
+        )
+        name = (loaded.get("manifest") or {}).get("name") or "Box"
+        html = page(
+            name,
+            f"<h1>{esc(name)}</h1><p>{esc(result['text'])}</p>"
+            "<form method=post><p><input name=text size=60 autofocus></p>"
+            "<p><button>Send</button></p></form>",
+        )
+        return html
+
+    orig = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        schema = orig()
+        schema["paths"] = {p: v for p, v in schema["paths"].items() if "/gvs" not in p}
+        return schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
+    app.state.gvs_paths = GVS_PATHS
     return app
 
 
-app = create_app()
+try:
+    app = create_app()
+except OSError:
+    app = FastAPI(title="gvs-box-base")

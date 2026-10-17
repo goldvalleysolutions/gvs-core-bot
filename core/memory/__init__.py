@@ -1,8 +1,5 @@
-"""Memory is always on. Three layers, all in the one SQLite DB under ``/data``:
+"""Memory is always on: short-term, long-term (summaries + lessons), user facts."""
 
-- short-term: recent turns in the current conversation
-- long-term: rolling summaries of older conversation
-- user facts: durable facts about the person the box is helping
+from core.memory.layers import extract_facts, load_messages, save_turn, system_prompt
 
-Image ``role.md`` and ``skills/*/SKILL.md`` are seeded into the same DB on first boot.
-"""
+__all__ = ["extract_facts", "load_messages", "save_turn", "system_prompt"]

@@ -1,6 +1,30 @@
-"""Users, roles and sessions for the two admin levels.
+"""Two admin levels: box admin (password) and GVS (signed token)."""
 
-Box admin is created on ``/setup``. Root is ``root-gvs``: GVS-only, invisible to
-clients, authenticated with a GVS-signed short-lived token (``core.auth.token``).
-There is no root password.
-"""
+from core.auth.token import MAX_TTL_S, TokenError, sign_token, verify_token
+from core.auth.users import (
+    BOX_ADMIN_ROLE,
+    GVS_ROLE,
+    ROOT_ROLE,
+    ROOT_USERNAME,
+    Actor,
+    current_actor,
+    login_admin,
+    login_gvs,
+    require,
+)
+
+__all__ = [
+    "BOX_ADMIN_ROLE",
+    "GVS_ROLE",
+    "MAX_TTL_S",
+    "ROOT_ROLE",
+    "ROOT_USERNAME",
+    "Actor",
+    "TokenError",
+    "current_actor",
+    "login_admin",
+    "login_gvs",
+    "require",
+    "sign_token",
+    "verify_token",
+]

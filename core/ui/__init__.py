@@ -1,4 +1,6 @@
-"""Chat and wizard UI, GVS theme by default; ``theme.yaml`` rebrands (PR 2).
+"""Chat and admin HTML, GVS theme, fixed footer."""
 
-The ``Powered by Gold Valley Solutions`` footer always shows and cannot be hidden.
-"""
+from core.ui.html import mask_secret, page
+from core.ui.theme import DEFAULT_THEME, FOOTER_TEXT, load_theme, theme_css
+
+__all__ = ["DEFAULT_THEME", "FOOTER_TEXT", "load_theme", "mask_secret", "page", "theme_css"]

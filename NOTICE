@@ -4,6 +4,9 @@ Copyright 2026 Gold Valley Solutions LLC
 This product includes software developed by Gold Valley Solutions LLC.
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
+Third-party runtime libraries (see requirements.txt for pins and hashes):
+  cryptography (Apache-2.0 OR BSD-3-Clause) — AES-GCM secrets and Ed25519 tokens
+
 Code copied in from other projects keeps its original copyright and license
 notice in the file header and is listed here:
   (none yet)

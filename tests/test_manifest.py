@@ -125,6 +125,10 @@ def test_core_pin_mismatch_refuses(hello_copy: Path) -> None:
         load_manifest(hello_copy, core_version="0.2.0")
 
 
+def test_core_pin_mismatch_refuses_start(hello_copy: Path) -> None:
+    test_core_pin_mismatch_refuses(hello_copy)
+
+
 def test_empty_wizard_tools_connectors_allowed(hello_copy: Path) -> None:
     path = hello_copy / "box.yaml"
     text = path.read_text()

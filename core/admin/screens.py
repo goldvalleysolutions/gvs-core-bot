@@ -1,0 +1,259 @@
+"""Box-admin and GVS HTML screens. GVS paths 404 for everyone else."""
+
+from __future__ import annotations
+
+import json
+from urllib.parse import parse_qs
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+
+from core.auth.token import TokenError
+from core.auth.users import (
+    current_actor,
+    login_admin,
+    login_gvs,
+    require,
+    set_session_cookie,
+)
+from core.ui.html import esc, mask_secret, page
+from core.ui.theme import FOOTER_TEXT
+
+router = APIRouter()
+NOT_FOUND = page("Not found", "<h1>Not found</h1>", status=404)
+
+
+async def _form(request: Request) -> dict[str, str]:
+    raw = (await request.body()).decode()
+    return {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+
+
+def _nav(gvs: bool) -> str:
+    links = [
+        ("/", "Chat"),
+        ("/admin", "Settings"),
+        ("/admin/approvals", "Approvals"),
+        ("/docs", "API"),
+    ]
+    if gvs:
+        links += [
+            ("/gvs/role", "Role"),
+            ("/gvs/skills", "Skills"),
+            ("/gvs/memory", "Memory"),
+            ("/gvs/activity", "Activity"),
+        ]
+    return "<nav>" + " ".join(f"<a href='{h}'>{n}</a>" for h, n in links) + "</nav>"
+
+
+@router.get("/admin/login")
+def admin_login_page(request: Request) -> HTMLResponse:
+    if current_actor(request):
+        return RedirectResponse("/admin", status_code=303)  # type: ignore[return-value]
+    return page(
+        "Admin login",
+        "<h1>Box admin login</h1>"
+        "<form method=post><p>Username <input name=username></p>"
+        "<p>Password <input type=password name=password></p>"
+        "<p><button>Log in</button></p></form>",
+    )
+
+
+@router.post("/admin/login")
+async def admin_login(request: Request) -> Response:
+    form = await _form(request)
+    sid = login_admin(
+        request.app.state.store, form.get("username") or "", form.get("password") or ""
+    )
+    if not sid:
+        return page("Admin login", "<h1>Box admin login</h1><p>Could not sign in.</p>", status=401)
+    resp = RedirectResponse("/admin", status_code=303)
+    set_session_cookie(resp, sid)
+    return resp
+
+
+@router.get("/admin")
+def admin_home(request: Request) -> HTMLResponse:
+    actor = current_actor(request)
+    if not require(actor, "box_admin"):
+        return RedirectResponse("/admin/login", status_code=303)  # type: ignore[return-value]
+    store = request.app.state.store
+    key = store.get_secret("LLM_API_KEY")
+    allow = ", ".join(store.allowlist())
+    body = (
+        f"{_nav(actor.is_gvs)}<h1>Box settings</h1>"
+        f"<p>Provider: {esc(store.get_setting('llm_provider'))} · "
+        f"model: {esc(store.get_setting('llm_model'))} · "
+        f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
+        f"<p>API key: {esc(mask_secret(key)) or 'not set'}</p>"
+        f"<p>Email allowlist: {esc(allow)}</p>"
+        "<form method=post action=/admin/settings>"
+        "<p>Provider <select name=provider><option>stub</option>"
+        "<option>openai_compat</option><option>anthropic</option></select></p>"
+        "<p>Model <input name=model></p>"
+        "<p>API key <input type=password name=api_key></p>"
+        "<p>Spend cap <input name=spend_cap></p>"
+        "<p>Theme YAML</p><p><textarea name=theme rows=6 cols=60></textarea></p>"
+        "<p>Allowlist (comma-separated) <input name=allowlist></p>"
+        "<p>SMTP_HOST <input name=SMTP_HOST> SMTP_PORT <input name=SMTP_PORT size=5></p>"
+        "<p>SMTP_USER <input name=SMTP_USER> "
+        "SMTP_PASSWORD <input type=password name=SMTP_PASSWORD></p>"
+        "<p>SMTP_FROM <input name=SMTP_FROM></p>"
+        "<p><button>Save</button></p></form>"
+    )
+    return page("Box settings", body)
+
+
+@router.post("/admin/settings")
+async def admin_save(request: Request) -> Response:
+    actor = current_actor(request)
+    if not require(actor, "box_admin"):
+        return NOT_FOUND
+    store = request.app.state.store
+    form = await _form(request)
+    if form.get("provider"):
+        store.set_setting("llm_provider", form["provider"])
+    if form.get("model"):
+        store.set_setting("llm_model", form["model"])
+    if form.get("spend_cap"):
+        store.set_setting("spend_cap", form["spend_cap"])
+    if form.get("api_key"):
+        store.put_secret("LLM_API_KEY", form["api_key"])
+    if form.get("theme"):
+        store.set_theme(form["theme"])
+    if form.get("allowlist"):
+        emails = [e.strip() for e in form["allowlist"].split(",") if e.strip()]
+        store.set_setting("email_allowlist", json.dumps(emails))
+    for name in ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"):
+        if form.get(name):
+            store.put_secret(name, form[name])
+    return RedirectResponse("/admin", status_code=303)
+
+
+@router.get("/admin/approvals")
+def approvals_page(request: Request) -> HTMLResponse:
+    actor = current_actor(request)
+    if not require(actor, "box_admin"):
+        return RedirectResponse("/admin/login", status_code=303)  # type: ignore[return-value]
+    rows = request.app.state.store.list_approvals("pending")
+    items = []
+    for row in rows:
+        items.append(
+            "<li>"
+            f"{esc(row['tool'])} {esc(row['args'])} "
+            f"<form method=post action='/admin/approvals/{esc(row['id'])}/approve' "
+            "style='display:inline'><button>Approve</button></form> "
+            f"<form method=post action='/admin/approvals/{esc(row['id'])}/reject' "
+            "style='display:inline'><button>Reject</button></form></li>"
+        )
+    pending = "".join(items) or "<li>None pending</li>"
+    body = f"{_nav(actor.is_gvs)}<h1>Approvals</h1><ul>{pending}</ul>"
+    return page("Approvals", body)
+
+
+@router.post("/admin/approvals/{aid}/approve")
+def approvals_approve(aid: str, request: Request) -> Response:
+    from core.services import approve as do_approve
+
+    actor = current_actor(request)
+    if not require(actor, "box_admin"):
+        return NOT_FOUND
+    allowed = json.loads(request.app.state.store.get_setting("tools_allowed") or "[]")
+    do_approve(request.app.state.store, aid, actor.name, allowed)
+    return RedirectResponse("/admin/approvals", status_code=303)
+
+
+@router.post("/admin/approvals/{aid}/reject")
+def approvals_reject(aid: str, request: Request) -> Response:
+    from core.services import reject as do_reject
+
+    actor = current_actor(request)
+    if not require(actor, "box_admin"):
+        return NOT_FOUND
+    do_reject(request.app.state.store, aid, actor.name)
+    return RedirectResponse("/admin/approvals", status_code=303)
+
+
+@router.get("/gvs/login")
+def gvs_login(request: Request) -> Response:
+    token = request.query_params.get("token")
+    if not token:
+        return NOT_FOUND
+    try:
+        sid = login_gvs(request.app.state.store, token)
+    except TokenError:
+        return NOT_FOUND
+    resp = RedirectResponse("/gvs/role", status_code=303)
+    set_session_cookie(resp, sid)
+    return resp
+
+
+def _gvs(request: Request) -> HTMLResponse | None:
+    actor = current_actor(request)
+    if not require(actor, "gvs"):
+        return NOT_FOUND
+    return None
+
+
+@router.get("/gvs/role")
+def gvs_role(request: Request) -> HTMLResponse:
+    denied = _gvs(request)
+    if denied:
+        return denied
+    text = request.app.state.store.role_text()
+    return page(
+        "Role",
+        f"{_nav(True)}<h1>Role</h1>"
+        f"<form method=post><textarea name=text rows=16 cols=80>{esc(text)}</textarea>"
+        "<p><button>Save</button></p></form>",
+    )
+
+
+@router.post("/gvs/role")
+async def gvs_role_save(request: Request) -> Response:
+    if _gvs(request):
+        return NOT_FOUND
+    form = await _form(request)
+    request.app.state.store.set_role(form.get("text") or "")
+    return RedirectResponse("/gvs/role", status_code=303)
+
+
+@router.get("/gvs/skills")
+def gvs_skills(request: Request) -> HTMLResponse:
+    if _gvs(request):
+        return NOT_FOUND
+    blocks = []
+    for skill in request.app.state.store.skills():
+        blocks.append(f"<h2>{esc(skill['name'])}</h2><pre>{esc(skill['text'][:800])}</pre>")
+    return page("Skills", f"{_nav(True)}<h1>Skills</h1>{''.join(blocks)}")
+
+
+@router.get("/gvs/memory")
+def gvs_memory(request: Request) -> HTMLResponse:
+    if _gvs(request):
+        return NOT_FOUND
+    store = request.app.state.store
+    facts = store.facts("visitor")
+    return page(
+        "Memory",
+        f"{_nav(True)}<h1>Memory</h1><p>Facts: {esc(facts)}</p>"
+        f"<p>Summaries: {esc(store.summaries('visitor'))}</p>",
+    )
+
+
+@router.get("/gvs/activity")
+def gvs_activity(request: Request) -> HTMLResponse:
+    if _gvs(request):
+        return NOT_FOUND
+    rows = "".join(
+        f"<li>{esc(r['ts'])} {esc(r['action'])} {esc(r['detail'][:120])}</li>"
+        for r in request.app.state.store.activity()
+    )
+    return page("Activity", f"{_nav(True)}<h1>Activity</h1><ul>{rows}</ul>")
+
+
+@router.get("/gvs")
+@router.get("/gvs/users")
+def gvs_home(request: Request) -> HTMLResponse:
+    if _gvs(request):
+        return NOT_FOUND
+    return page("GVS", f"{_nav(True)}<h1>GVS</h1><p>{esc(FOOTER_TEXT)}</p>")

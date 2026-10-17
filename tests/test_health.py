@@ -19,9 +19,16 @@ def test_health_returns_200_with_hello_box(tmp_path: Path) -> None:
     assert body["status"] == "ok"
     assert body["version"] == "0.1.0"
     assert body["image_tag"] == "test:1"
-    assert body["model"] == {"provider": "stub", "status": "ok"}
-    assert body["connectors"] == {"smtp": {"mode": "stub", "status": "ok"}}
+    assert body["model"]["provider"] == "stub"
+    assert body["model"]["status"] == "ok"
+    assert body["connectors"] == {"smtp": {"mode": "stub", "status": "not_configured"}}
     assert body["box"] == {"slug": "hello", "version": "0.1.0", "core": "0.1"}
+
+
+def test_health_smtp_not_configured_before_setup(tmp_path: Path) -> None:
+    body = TestClient(create_app(make_settings(HELLO, tmp_path))).get("/health").json()
+    assert body["setup_complete"] is False
+    assert body["connectors"]["smtp"]["status"] == "not_configured"
 
 
 def test_health_base_image_without_box(tmp_path: Path) -> None:
@@ -33,7 +40,7 @@ def test_health_base_image_without_box(tmp_path: Path) -> None:
 
 def test_health_lists_connectors(tmp_path: Path) -> None:
     body = TestClient(create_app(make_settings(HELLO, tmp_path))).get("/health").json()
-    assert body["connectors"] == {"smtp": {"mode": "stub", "status": "ok"}}
+    assert body["connectors"] == {"smtp": {"mode": "stub", "status": "not_configured"}}
 
 
 def test_health_503_when_manifest_invalid(hello_copy: Path, tmp_path: Path) -> None:

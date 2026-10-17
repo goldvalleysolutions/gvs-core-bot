@@ -87,9 +87,36 @@ def test_openai_compat_request_is_mocked(monkeypatch: pytest.MonkeyPatch) -> Non
     }
 
 
-def test_anthropic_is_a_placeholder() -> None:
-    with pytest.raises(NotImplementedError, match="PR 2"):
+def test_anthropic_needs_key_and_model() -> None:
+    with pytest.raises(ValueError, match="needs an api_key and a model"):
         AnthropicAdapter().chat([Message("user", "hi")], [], "m")
+
+
+def test_anthropic_request_is_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, object] = {}
+
+    class FakeResponse(io.BytesIO):
+        def __enter__(self) -> FakeResponse:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+    def fake_urlopen(request: urllib.request.Request, timeout: int) -> FakeResponse:
+        seen["url"] = request.full_url
+        seen["key"] = request.get_header("X-api-key") or request.headers.get("x-api-key")
+        payload = {
+            "content": [{"type": "text", "text": "bonjour"}],
+            "usage": {"input_tokens": 3, "output_tokens": 1},
+        }
+        return FakeResponse(json.dumps(payload).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    adapter = AnthropicAdapter(api_key="k")
+    reply = adapter.chat([Message("user", "ping")], [], "claude-sonnet-4-5")
+    assert reply.text == "bonjour"
+    assert adapter.list_models()
+    assert adapter.cost(reply.usage) > 0
 
 
 def test_spend_cap() -> None:

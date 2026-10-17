@@ -1,10 +1,4 @@
-"""OpenAI-compatible adapter: one implementation for every vendor that speaks the
-Chat Completions API, picked by ``base_url`` (presets: OpenRouter, OpenAI, xAI Grok).
-
-PR 1 has a minimal, stdlib-only ``chat()`` (no SDK), exercised only with mocked HTTP in
-tests; tools, retries, the model list and pricing arrive in PR 2. The API key is entered
-by the user on ``/setup`` and passed in from ``/data`` (never from CI, env files or the image).
-"""
+"""OpenAI-compatible adapter (OpenRouter, OpenAI, xAI) via stdlib HTTP. CI mocks urlopen."""
 
 from __future__ import annotations
 
@@ -20,39 +14,65 @@ BASE_URLS: dict[str, str] = {
     "openai": "https://api.openai.com/v1",
     "xai": "https://api.x.ai/v1",
 }
+CURATED_MODELS: dict[str, list[str]] = {
+    "openrouter": ["openai/gpt-4o-mini", "openai/gpt-4o", "x-ai/grok-2"],
+    "openai": ["gpt-4o-mini", "gpt-4o"],
+    "xai": ["grok-2", "grok-2-mini"],
+}
 DEFAULT_TIMEOUT_S = 30
+DEFAULT_PRICE = (0.15, 0.60)  # USD / 1M in, out
 
 
 class OpenAICompatAdapter:
     name = ADAPTER_NAME
 
     def __init__(self, base_url: str = "openrouter", api_key: str = "", max_tokens: int = 256):
+        self.preset = base_url if base_url in BASE_URLS else "custom"
         self.base_url = BASE_URLS.get(base_url, base_url).rstrip("/")
         if not self.base_url.startswith(("https://", "http://")):
             raise ValueError(f"base_url must be http(s): {self.base_url!r}")
         self.api_key = api_key
         self.max_tokens = max_tokens
 
+    def _request(self, path: str, body: dict[str, Any] | None = None) -> Any:
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(  # noqa: S310
+            f"{self.base_url}{path}",
+            data=data,
+            headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
+            method="GET" if body is None else "POST",
+        )
+        with urllib.request.urlopen(request, timeout=DEFAULT_TIMEOUT_S) as resp:  # noqa: S310
+            return json.load(resp)
+
     def chat(self, messages: list[Message], tools: list[dict[str, Any]], model: str) -> Reply:
         if not self.api_key or not model:
             raise ValueError("openai_compat needs an api_key and a model")
-        body = {
+        body: dict[str, Any] = {
             "model": model,
             "max_tokens": self.max_tokens,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
         }
-        request = urllib.request.Request(  # noqa: S310 - scheme checked in __init__
-            f"{self.base_url}/chat/completions",
-            data=json.dumps(body).encode(),
-            headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=DEFAULT_TIMEOUT_S) as resp:  # noqa: S310
-            data = json.load(resp)
+        if tools:
+            body["tools"] = [
+                {
+                    "type": "function",
+                    "function": {"name": t["name"], "parameters": t.get("schema") or {}},
+                }
+                for t in tools
+            ]
+        data = self._request("/chat/completions", body)
         usage = data.get("usage") or {}
         cost = usage.get("cost")
+        message = data["choices"][0]["message"]
+        calls = []
+        for item in message.get("tool_calls") or []:
+            fn = item.get("function") or {}
+            args = fn.get("arguments") or "{}"
+            calls.append({"name": fn.get("name", ""), "args": json.loads(args) if args else {}})
         return Reply(
-            text=data["choices"][0]["message"].get("content") or "",
+            text=message.get("content") or "",
+            tool_calls=calls,
             usage=Usage(
                 input_tokens=int(usage.get("prompt_tokens", 0)),
                 output_tokens=int(usage.get("completion_tokens", 0)),
@@ -61,9 +81,18 @@ class OpenAICompatAdapter:
         )
 
     def list_models(self) -> list[str]:
-        raise NotImplementedError("model picker arrives in PR 2")
+        fallback = CURATED_MODELS.get(self.preset, CURATED_MODELS["openrouter"])
+        if not self.api_key:
+            return list(fallback)
+        try:
+            data = self._request("/models")
+            ids = [m["id"] for m in data.get("data", []) if "id" in m]
+            return ids or list(fallback)
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            return list(fallback)
 
     def cost(self, usage: Usage) -> float:
         if usage.cost_usd is not None:
             return usage.cost_usd
-        raise NotImplementedError("price table arrives in PR 2")
+        inn, out = DEFAULT_PRICE
+        return (usage.input_tokens * inn + usage.output_tokens * out) / 1_000_000
