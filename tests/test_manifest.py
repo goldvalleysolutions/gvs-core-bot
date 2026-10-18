@@ -125,6 +125,24 @@ def test_core_pin_mismatch_refuses(hello_copy: Path) -> None:
         load_manifest(hello_copy, core_version="0.2.0")
 
 
+def test_core_pin_mismatch_refuses_start(hello_copy: Path, tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from core.app import create_app
+    from tests.conftest import make_settings
+
+    settings = make_settings(hello_copy, tmp_path)
+    settings = type(settings)(**{**settings.__dict__, "version": "0.2.0"})
+    client = TestClient(create_app(settings), follow_redirects=False)
+    health = client.get("/health")
+    assert health.status_code == 503
+    assert "box pins core" in health.json()["error"]
+    for path in ("/setup", "/", "/admin"):
+        resp = client.get(path)
+        assert resp.status_code == 503, path
+        assert "box pins core" in resp.json()["error"]
+
+
 def test_empty_wizard_tools_connectors_allowed(hello_copy: Path) -> None:
     path = hello_copy / "box.yaml"
     text = path.read_text()

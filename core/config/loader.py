@@ -1,11 +1,9 @@
 """Load runtime settings and validate ``box.yaml`` against ``schema/box.schema.json``.
 
 Settings come from environment variables (set in the Dockerfile) with safe
-defaults for local runs. Everything the box-admin configures (login, LLM provider,
-model and key, tool credentials) and everything the core saves lives in **one
-SQLite DB** under ``/data`` (``box.sqlite3``); PR 2 reads and writes it here.
-The default LLM spend cap is $25/month (admin may override; at the cap the box
-falls back to the stub model).
+defaults for local runs. Everything the box-admin configures and everything the
+core saves lives in **one SQLite DB** (``/data/box.db``) with secrets encrypted
+by ``/data/box.key``. The default LLM spend cap is $25/month.
 """
 
 from __future__ import annotations
@@ -24,7 +22,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = REPO_ROOT / "schema" / "box.schema.json"
 MAX_CUSTOM_TOOLS = 3
 DEFAULT_MONTHLY_CAP_USD = 25.0
-DEFAULT_DB_NAME = "box.sqlite3"
+DEFAULT_DB_NAME = "box.db"
+DEFAULT_KEY_NAME = "box.key"
 
 
 class ManifestError(ValueError):
@@ -53,14 +52,14 @@ class Settings:
         return self.box_dir / "box.yaml"
 
     @property
-    def setup_file(self) -> Path:
-        """Written by the first-boot setup flow; its absence means "not configured yet"."""
-        return self.data_dir / "setup.json"
-
-    @property
     def db_file(self) -> Path:
         """The one SQLite DB: settings, encrypted secrets, role/skill edits, memory, chat, logs."""
         return self.data_dir / DEFAULT_DB_NAME
+
+    @property
+    def key_file(self) -> Path:
+        """Master key for AES-GCM secrets (mode 0600)."""
+        return self.data_dir / DEFAULT_KEY_NAME
 
 
 def read_version(path: Path | None = None) -> str:

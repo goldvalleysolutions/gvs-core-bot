@@ -3,5 +3,11 @@
 useDefault = true
 
 [allowlist]
-description = "local virtualenv and tool caches"
-paths = ['''^\.venv/''', '''\.(ruff|pytest)_cache/''', '''__pycache__/''']
+description = "local virtualenv, tool caches, and CI test fixtures"
+paths = [
+    '''^\.venv/''',
+    '''\.(ruff|pytest)_cache/''',
+    '''__pycache__/''',
+    '''^tests/fixtures/gvs_test_ed25519$''',
+]
+regexes = ['''key-abcdef1234''']

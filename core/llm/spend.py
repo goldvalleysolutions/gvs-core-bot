@@ -1,14 +1,12 @@
-"""Monthly spend cap (placeholder; PR 2).
-
-Default is ``DEFAULT_MONTHLY_CAP_USD`` ($25). A box admin may override it.
-At the cap the box falls back to the stub provider and logs ``cap_reached``.
-"""
+"""Monthly spend cap. Default $25. At the cap the box falls back to stub."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from core.config import DEFAULT_MONTHLY_CAP_USD
+
+__all__ = ["DEFAULT_MONTHLY_CAP_USD", "SpendCap"]
 
 
 @dataclass

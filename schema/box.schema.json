@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/mike-gvs/gvs-box-base/schema/box.schema.json",
+  "$id": "https://github.com/goldvalleysolutions/gvs-box-base/schema/box.schema.json",
   "title": "GVS box manifest (box.yaml)",
   "description": "Role in a Box manifest (box standard B3). Every required key below must be present.",
   "type": "object",

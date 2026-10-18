@@ -1,8 +1,24 @@
-"""Tool registry and allowlist (extension point).
+"""Tool registry, allowlist and core built-ins (clock, notes, email.send)."""
 
-Tools register with ``@tool("name")`` from ``core.tools.registry``: built-ins live in
-``core/tools/``, box tools in ``/box/tools/*.py`` (0-3 files), and packaged tools via
-the ``gvs_box_base.tools`` Python entry-point group. Only names in ``tools_allowed``
-are offered to the LLM, and every call is checked again at run time; anything else is
-refused and logged as blocked (PR 2).
-"""
+from core.tools import builtins as _builtins  # noqa: F401 — register built-ins
+from core.tools.registry import (
+    BUILTIN_TOOLS,
+    Blocked,
+    ToolSpec,
+    call,
+    get_spec,
+    registered,
+    schemas_for,
+    tool,
+)
+
+__all__ = [
+    "BUILTIN_TOOLS",
+    "Blocked",
+    "ToolSpec",
+    "call",
+    "get_spec",
+    "registered",
+    "schemas_for",
+    "tool",
+]

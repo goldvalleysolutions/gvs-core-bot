@@ -5,10 +5,11 @@ for that job, memory, and a two-level admin. This repo is the shared core image
 (`gvs-box-base`) that every **[Role] in a Box** product builds on. **Hello in a Box**
 (`boxes/hello/`), a tiny café greeter, proves it works.
 
-> **Status: PR 1 skeleton, private repo.** The images build, serve `GET /health` and send you
-> to a placeholder `/setup` page; the setup forms, chat and admin arrive in PR 2 and PR 3.
+> **Status: PR 2 core, private repo.** `/setup`, chat, box admin, the GVS signed-token
+> login (`cli/gvs-root`), REST + OpenAPI, and `/health` are in this build. MCP arrives in PR 3.
 > **There is no public Docker Hub image yet.** It is published only after Mike merges `test`
 > into `main` *and* turns publishing on (`PUBLISH_ENABLED`). Until then, build it locally.
+> Images publish as `goldvalleysolutions/<slug>-in-a-box`.
 
 _Screenshot: coming in PR 3._
 
@@ -17,7 +18,7 @@ _Screenshot: coming in PR 3._
 Until publishing is enabled, build it yourself (Docker or Colima, arm64 or amd64):
 
 ```bash
-git clone git@github.com:mike-gvs/gvs-box-base.git
+git clone git@github.com:goldvalleysolutions/gvs-box-base.git
 cd gvs-box-base
 make build          # builds gvs-box-base:0.1.0 (+ :0.1), then hello-in-a-box FROM it
 docker run -d -p 8080:8080 -v hello-data:/data hello-in-a-box
@@ -35,7 +36,7 @@ REST with OpenAPI at `/docs`.
 Once publishing is on, the same image is:
 
 ```bash
-docker run -d -p 8080:8080 -v hello-data:/data <ns>/hello-in-a-box
+docker run -d -p 8080:8080 -v hello-data:/data goldvalleysolutions/hello-in-a-box
 ```
 
 ## Prerequisites for live mode
@@ -53,18 +54,20 @@ Keys are stored only in your box's `/data` volume: never in the image, the repo 
 
 ## Admin levels
 
-| | Box admin (client staff) | Root (`root-gvs`, GVS only) |
+| | Box admin (client staff) | GVS operator (signed token) |
 |---|---|---|
 | LLM provider, model, API key | ✅ | ✅ |
 | Tool / connector credentials | ✅ | ✅ |
-| Theme, spend cap, health | ✅ | ✅ |
+| Theme, spend cap, health, approvals | ✅ | ✅ |
 | Role, skills, allowed tools | ❌ | ✅ |
 | Memory, activity logs, chats, users | ❌ | ✅ |
 
-Box admin is created on the first-boot `/setup` screen. **Root is GVS-only:** it
-authenticates with a GVS-signed short-lived token verified against a public key shipped
-in the image. There is **no root password** and **no self-hoster key option**. Root is
-invisible to clients and is not created on `/setup`.
+Box admin is created on the first-boot `/setup` screen. The GVS operator login is
+GVS-only: `cli/gvs-root login <box-url> --box-id <id>` signs a short-lived Ed25519
+token (at most 15 minutes, one-time nonce, bound to that box) against the public
+key shipped in the image (`keys/gvs_root.pub`). The CLI reads `~/.ssh/gvs_root` on
+Mike's machines (`--key` to override). There is no password for that login and no
+self-hoster key option. Clients never see it; `/setup` does not create it.
 
 A **Powered by Gold Valley Solutions** footer always shows and cannot be hidden.
 
@@ -73,8 +76,8 @@ A **Powered by Gold Valley Solutions** footer always shows and cannot be hidden.
 | Item | Where | Notes |
 |---|---|---|
 | Box manifest | `boxes/<slug>/box.yaml` | Validated by `make lint-box BOX=<slug>` against `schema/box.schema.json` |
-| Images | `<ns>/gvs-box-base`, `<ns>/<slug>-in-a-box` | Role images build `FROM` a pinned core `X.Y` (`ARG CORE`, `core:` in `box.yaml`); see [docs/extending.md](docs/extending.md) |
-| Data | `/data/box.sqlite3` | **One** SQLite DB for settings, encrypted secrets, role/skill edits, memory, chat history and logs. Image role and skill files are seeded into it on first boot. Delete the volume to start over |
+| Images | `goldvalleysolutions/gvs-box-base`, `goldvalleysolutions/<slug>-in-a-box` | Role images build `FROM` a pinned core `X.Y` (`ARG CORE`, `core:` in `box.yaml`); see [docs/extending.md](docs/extending.md) |
+| Data | `/data/box.db` + `/data/box.key` | **One** SQLite DB for settings, encrypted secrets, role/skill edits, memory, chat history and logs. Master key is 0600. Image role and skill files are seeded into it on first boot. Delete the volume to start over |
 | Port | `8080` | Runs as a non-root user |
 | API | `/docs` | REST + OpenAPI (FastAPI) |
 | Spend cap | box admin | Default $25/month; override in admin; fallback to stub at the cap |
@@ -83,7 +86,7 @@ A **Powered by Gold Valley Solutions** footer always shows and cannot be hidden.
 ## Development
 
 ```bash
-git clone git@github.com:mike-gvs/gvs-box-base.git && cd gvs-box-base
+git clone git@github.com:goldvalleysolutions/gvs-box-base.git && cd gvs-box-base
 python3.12 -m venv .venv && . .venv/bin/activate
 make install        # pinned, hash-checked dev dependencies
 make check          # ruff + pytest + pip-audit + lint-box BOX=hello

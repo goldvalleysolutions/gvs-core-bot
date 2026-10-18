@@ -40,6 +40,7 @@ WORKDIR /app
 COPY VERSION LICENSE NOTICE ./
 COPY schema/ ./schema/
 COPY core/ ./core/
+COPY keys/gvs_root.pub ./keys/gvs_root.pub
 USER 10001:10001
 EXPOSE 8080
 VOLUME ["/data"]

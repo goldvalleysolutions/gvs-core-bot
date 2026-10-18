@@ -18,6 +18,7 @@ dependencies = [
   "uvicorn==0.54.0",
   "pyyaml==6.0.3",
   "jsonschema==4.26.0",
+  "cryptography==50.0.2",
 ]
 
 [project.optional-dependencies]
@@ -43,9 +44,12 @@ extend-exclude = [".venv"]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S105"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers"
+markers = [
+    "shipped_root_key: verify against the image-shipped keys/gvs_root.pub (not the CI test key)",
+]

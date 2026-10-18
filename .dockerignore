@@ -16,7 +16,8 @@ data
 *.env
 secrets.env
 secrets.enc
-keys/
+keys/*
+!keys/gvs_root.pub
 *.key
 *.pem
 *.md

@@ -16,19 +16,20 @@ its key, and enters the tool credentials the box's `box.yaml` declares, then a s
 Keys are stored encrypted in the one SQLite DB under `/data`, write-only and masked in the
 UI. Never add a route that bypasses this, and keep `/health` working on a fresh volume.
 
-Root is `root-gvs`: GVS-only, invisible to clients, **no password** and **no self-hoster
-key option**. It authenticates with a GVS-signed short-lived token verified against a
-public key shipped in the image (`core/auth/token.py`).
+The GVS operator login is GVS-only, invisible to clients, **no password** and **no
+self-hoster key option**. It authenticates with a GVS-signed short-lived Ed25519 token
+(at most 15 minutes, box-bound, one-time nonce) verified against `keys/gvs_root.pub`
+(`core/auth/token.py`, CLI `cli/gvs-root`, default private key `~/.ssh/gvs_root`).
 
 ## Storage
-**One** SQLite DB (`/data/box.sqlite3`) holds everything the core saves: settings,
+**One** SQLite DB (`/data/box.db`) holds everything the core saves: settings,
 encrypted secrets, role and skill edits, memory, chat history and logs. Image `role.md`
 and `skills/*/SKILL.md` are seeded into that DB on first boot. Do not add a second store.
 
 ## Code rules
 1. **Small modules.** Core code lives in
-   `core/{sdk,plugins,config,setup,loop,llm,tools,memory,admin,auth,ui}/` plus `core/app.py`. One job per module; split a file before
-   it passes ~300 lines. Keep core Python (excluding tests) at or under ~2,500 lines (`cloc core/`).
+   `core/{sdk,plugins,config,setup,loop,llm,tools,memory,admin,auth,ui,store,services,api}/` plus `core/app.py`. One job per module; split a file before
+   it passes ~300 lines. Keep core Python (excluding tests) at or under ~3,000 lines (`cloc core/`).
 2. **One config loader.** Settings, `VERSION` and `box.yaml` are read only through
    `core/config/`. No other module reads env vars or config files directly.
 3. **No box code in core.** `core/` never imports from `boxes/` and never hard-codes

@@ -1,0 +1,321 @@
+"""The one SQLite store: settings, encrypted secrets, memory, logs, users."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from core.config import DEFAULT_DB_NAME, DEFAULT_KEY_NAME, DEFAULT_MONTHLY_CAP_USD
+from core.store.crypto import MasterKey
+from core.store.schema import SCHEMA
+
+PBKDF2_ROUNDS = 200_000
+
+
+def hash_password(password: str, salt: bytes | None = None) -> str:
+    salt = salt or hashlib.sha256(uuid.uuid4().bytes).digest()[:16]
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ROUNDS)
+    return salt.hex() + "$" + dk.hex()
+
+
+def verify_password(password: str, stored: str) -> bool:
+    salt_hex, _dk_hex = stored.split("$", 1)
+    return hmac.compare_digest(hash_password(password, bytes.fromhex(salt_hex)), stored)
+
+
+class BoxStore:
+    """Everything the core saves. Only ``box.db`` and ``box.key`` are written."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = data_dir
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.db_path = data_dir / DEFAULT_DB_NAME
+        self.key_path = data_dir / DEFAULT_KEY_NAME
+        self.key = MasterKey(self.key_path)
+        self.cx = sqlite3.connect(self.db_path, check_same_thread=False)
+        self.cx.row_factory = sqlite3.Row
+        self.cx.execute("PRAGMA journal_mode=DELETE")
+        self.cx.execute("PRAGMA foreign_keys=ON")
+        self.cx.executescript(SCHEMA)
+        if self.get_setting("box_id") is None:
+            self.set_setting("box_id", str(uuid.uuid4()))
+            self.set_setting("configured", "0")
+            self.set_setting("spend_cap", str(DEFAULT_MONTHLY_CAP_USD))
+            self.set_setting("llm_provider", "stub")
+            self.set_setting("llm_model", "stub")
+        self.cx.commit()
+
+    def close(self) -> None:
+        self.cx.close()
+
+    def core_files(self) -> set[str]:
+        return {p.name for p in self.data_dir.iterdir() if p.is_file()}
+
+    def get_setting(self, key: str) -> str | None:
+        row = self.cx.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return None if row is None else row["value"]
+
+    def set_setting(self, key: str, value: str) -> None:
+        self.cx.execute("INSERT OR REPLACE INTO settings(key, value) VALUES(?,?)", (key, value))
+        self.cx.commit()
+
+    @property
+    def box_id(self) -> str:
+        return self.get_setting("box_id") or ""
+
+    def is_configured(self) -> bool:
+        return self.get_setting("configured") == "1"
+
+    def mark_configured(self) -> None:
+        self.set_setting("configured", "1")
+
+    def put_secret(self, name: str, value: str) -> None:
+        self.cx.execute(
+            "INSERT OR REPLACE INTO secrets(name, blob) VALUES(?,?)",
+            (name, self.key.encrypt(value)),
+        )
+        self.cx.commit()
+
+    def get_secret(self, name: str) -> str | None:
+        row = self.cx.execute("SELECT blob FROM secrets WHERE name=?", (name,)).fetchone()
+        return None if row is None else self.key.decrypt(row["blob"])
+
+    def smtp_ready(self) -> bool:
+        return bool(self.get_secret("SMTP_HOST"))
+
+    def create_admin(self, username: str, password: str, email: str) -> int:
+        cur = self.cx.execute(
+            "INSERT INTO users(username, password_hash, email, role) VALUES(?,?,?,?)",
+            (username, hash_password(password), email, "box_admin"),
+        )
+        self.cx.commit()
+        self.set_setting("email_allowlist", json.dumps([email]))
+        return int(cur.lastrowid)
+
+    def user_by_name(self, username: str) -> dict[str, Any] | None:
+        row = self.cx.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        return dict(row) if row else None
+
+    def create_session(self, user_id: int, role: str, ttl: int = 86400) -> str:
+        sid = uuid.uuid4().hex
+        self.cx.execute(
+            "INSERT INTO sessions(id, user_id, role, expires) VALUES(?,?,?,?)",
+            (sid, user_id, role, time.time() + ttl),
+        )
+        self.cx.commit()
+        return sid
+
+    def session(self, sid: str) -> dict[str, Any] | None:
+        row = self.cx.execute("SELECT * FROM sessions WHERE id=?", (sid,)).fetchone()
+        if row is None or row["expires"] < time.time():
+            return None
+        return dict(row)
+
+    def seed_role_skills(self, box_dir: Path, manifest: dict[str, Any]) -> None:
+        role = (box_dir / manifest["role"]).read_text(encoding="utf-8")
+        existing = self.cx.execute("SELECT edited, shipped FROM role_doc WHERE id=1").fetchone()
+        if existing is None:
+            self.cx.execute(
+                "INSERT INTO role_doc(id, text, shipped, edited) VALUES(1,?,?,0)", (role, role)
+            )
+        elif existing["edited"] == 0 and existing["shipped"] != role:
+            self.cx.execute("UPDATE role_doc SET text=?, shipped=? WHERE id=1", (role, role))
+        skills_root = box_dir / manifest["skills"]
+        for path in sorted(skills_root.glob("*/SKILL.md")):
+            name = path.parent.name
+            text = path.read_text(encoding="utf-8")
+            row = self.cx.execute(
+                "SELECT edited, shipped FROM skills WHERE name=?", (name,)
+            ).fetchone()
+            if row is None:
+                self.cx.execute(
+                    "INSERT INTO skills(name, text, shipped, edited) VALUES(?,?,?,0)",
+                    (name, text, text),
+                )
+            elif row["edited"] == 0 and row["shipped"] != text:
+                self.cx.execute(
+                    "UPDATE skills SET text=?, shipped=? WHERE name=?", (text, text, name)
+                )
+        theme_path = box_dir / manifest["theme"]
+        if theme_path.is_file() and self.cx.execute("SELECT 1 FROM theme_doc").fetchone() is None:
+            self.cx.execute(
+                "INSERT INTO theme_doc(id, yaml) VALUES(1,?)",
+                (theme_path.read_text(encoding="utf-8"),),
+            )
+        self.cx.commit()
+
+    def role_text(self) -> str:
+        row = self.cx.execute("SELECT text FROM role_doc WHERE id=1").fetchone()
+        return "" if row is None else row["text"]
+
+    def set_role(self, text: str) -> None:
+        self.cx.execute("UPDATE role_doc SET text=?, edited=1 WHERE id=1", (text,))
+        self.cx.commit()
+
+    def skills(self) -> list[dict[str, str]]:
+        rows = self.cx.execute("SELECT name, text FROM skills ORDER BY name").fetchall()
+        return [dict(r) for r in rows]
+
+    def set_skill(self, name: str, text: str) -> None:
+        self.cx.execute("UPDATE skills SET text=?, edited=1 WHERE name=?", (text, name))
+        self.cx.commit()
+
+    def add_message(self, user_key: str, role: str, content: str) -> None:
+        self.cx.execute(
+            "INSERT INTO messages(user_key, role, content, ts) VALUES(?,?,?,?)",
+            (user_key, role, content, time.time()),
+        )
+        self.cx.commit()
+
+    def recent_messages(self, user_key: str, n: int = 20) -> list[dict[str, Any]]:
+        rows = self.cx.execute(
+            "SELECT role, content FROM messages WHERE user_key=? ORDER BY id DESC LIMIT ?",
+            (user_key, n),
+        ).fetchall()
+        return [dict(r) for r in reversed(rows)]
+
+    def add_summary(self, user_key: str, text: str) -> None:
+        self.cx.execute(
+            "INSERT INTO summaries(user_key, text, ts) VALUES(?,?,?)",
+            (user_key, text, time.time()),
+        )
+        self.cx.commit()
+
+    def summaries(self, user_key: str) -> list[str]:
+        rows = self.cx.execute(
+            "SELECT text FROM summaries WHERE user_key=? ORDER BY id DESC LIMIT 10", (user_key,)
+        ).fetchall()
+        return [r["text"] for r in rows]
+
+    def add_lesson(self, user_key: str, text: str) -> None:
+        self.cx.execute(
+            "INSERT INTO lessons(user_key, text, ts) VALUES(?,?,?)",
+            (user_key, text, time.time()),
+        )
+        self.cx.commit()
+
+    def lessons(self, user_key: str) -> list[str]:
+        rows = self.cx.execute(
+            "SELECT text FROM lessons WHERE user_key=? ORDER BY id DESC LIMIT 10", (user_key,)
+        ).fetchall()
+        return [r["text"] for r in rows]
+
+    def set_fact(self, user_key: str, key: str, value: str) -> None:
+        self.cx.execute(
+            "INSERT OR REPLACE INTO facts(user_key, key, value) VALUES(?,?,?)",
+            (user_key, key, value),
+        )
+        self.cx.commit()
+
+    def facts(self, user_key: str) -> dict[str, str]:
+        rows = self.cx.execute(
+            "SELECT key, value FROM facts WHERE user_key=?", (user_key,)
+        ).fetchall()
+        return {r["key"]: r["value"] for r in rows}
+
+    def log(self, actor: str, action: str, detail: str, source: str = "chat") -> None:
+        self.cx.execute(
+            "INSERT INTO activity(ts, actor, action, detail, source) VALUES(?,?,?,?,?)",
+            (time.time(), actor, action, detail, source),
+        )
+        self.cx.commit()
+
+    def activity(self, limit: int = 100) -> list[dict[str, Any]]:
+        rows = self.cx.execute(
+            "SELECT * FROM activity ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def count_action(self, action: str, since: float) -> int:
+        row = self.cx.execute(
+            "SELECT COUNT(*) AS n FROM activity WHERE action=? AND ts>=?", (action, since)
+        ).fetchone()
+        return int(row["n"])
+
+    def use_nonce(self, nonce: str) -> bool:
+        if self.cx.execute("SELECT 1 FROM used_nonces WHERE nonce=?", (nonce,)).fetchone():
+            return False
+        self.cx.execute("INSERT INTO used_nonces(nonce, ts) VALUES(?,?)", (nonce, time.time()))
+        self.cx.commit()
+        return True
+
+    def add_note(self, text: str) -> None:
+        self.cx.execute("INSERT INTO notes(text, ts) VALUES(?,?)", (text, time.time()))
+        self.cx.commit()
+
+    def list_notes(self) -> list[str]:
+        rows = self.cx.execute("SELECT text FROM notes ORDER BY id").fetchall()
+        return [r["text"] for r in rows]
+
+    def add_spend(self, usd: float) -> None:
+        month = time.strftime("%Y-%m")
+        self.cx.execute(
+            "INSERT INTO spend(month, usd) VALUES(?,?) ON CONFLICT(month) DO UPDATE SET usd=usd+?",
+            (month, usd, usd),
+        )
+        self.cx.commit()
+
+    def spent_usd(self) -> float:
+        row = self.cx.execute(
+            "SELECT usd FROM spend WHERE month=?", (time.strftime("%Y-%m"),)
+        ).fetchone()
+        return 0.0 if row is None else float(row["usd"])
+
+    def spend_cap(self) -> float:
+        return float(self.get_setting("spend_cap") or DEFAULT_MONTHLY_CAP_USD)
+
+    def cap_reached(self) -> bool:
+        return self.spent_usd() >= self.spend_cap()
+
+    def add_approval(self, tool: str, args: dict[str, Any], actor: str) -> str:
+        aid = uuid.uuid4().hex
+        self.cx.execute(
+            "INSERT INTO approvals(id, tool, args, status, actor, ts) VALUES(?,?,?,?,?,?)",
+            (aid, tool, json.dumps(args), "pending", actor, time.time()),
+        )
+        self.cx.commit()
+        return aid
+
+    def get_approval(self, aid: str) -> dict[str, Any] | None:
+        row = self.cx.execute("SELECT * FROM approvals WHERE id=?", (aid,)).fetchone()
+        return dict(row) if row else None
+
+    def list_approvals(self, status: str | None = None) -> list[dict[str, Any]]:
+        if status:
+            rows = self.cx.execute(
+                "SELECT * FROM approvals WHERE status=? ORDER BY ts DESC", (status,)
+            ).fetchall()
+        else:
+            rows = self.cx.execute("SELECT * FROM approvals ORDER BY ts DESC").fetchall()
+        return [dict(r) for r in rows]
+
+    def set_approval(self, aid: str, status: str, result: str = "") -> None:
+        self.cx.execute("UPDATE approvals SET status=?, result=? WHERE id=?", (status, result, aid))
+        self.cx.commit()
+
+    def theme_yaml(self) -> str:
+        row = self.cx.execute("SELECT yaml FROM theme_doc WHERE id=1").fetchone()
+        return "" if row is None else row["yaml"]
+
+    def set_theme(self, yaml_text: str) -> None:
+        self.cx.execute("INSERT OR REPLACE INTO theme_doc(id, yaml) VALUES(1,?)", (yaml_text,))
+        self.cx.commit()
+
+    def admin_email(self) -> str:
+        row = self.cx.execute(
+            "SELECT email FROM users WHERE role='box_admin' ORDER BY id LIMIT 1"
+        ).fetchone()
+        return "" if row is None else row["email"]
+
+    def allowlist(self) -> list[str]:
+        raw = self.get_setting("email_allowlist")
+        if not raw:
+            email = self.admin_email()
+            return [email] if email else []
+        return json.loads(raw)

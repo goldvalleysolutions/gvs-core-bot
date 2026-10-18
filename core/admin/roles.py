@@ -1,3 +1,12 @@
-"""Placeholder for admin roles and permission checks (PR 2)."""
+"""Admin levels: box admin (client) and GVS (signed token)."""
 
-ROLES: tuple[str, ...] = ("box_admin", "root")
+ROLES: tuple[str, ...] = ("box_admin", "gvs")
+GVS_PATHS: tuple[str, ...] = (
+    "/gvs",
+    "/gvs/login",
+    "/gvs/role",
+    "/gvs/skills",
+    "/gvs/memory",
+    "/gvs/activity",
+    "/gvs/users",
+)

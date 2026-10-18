@@ -13,6 +13,7 @@ from tests.conftest import REPO
 
 PACKAGES = [
     "sdk", "plugins", "config", "setup", "loop", "llm", "tools", "memory", "admin", "auth", "ui",
+    "store", "services", "api",
 ]  # fmt: skip
 MODULES = [
     "core.loop.agent",
@@ -30,13 +31,24 @@ MODULES = [
     "core.setup.middleware",
     "core.setup.routes",
     "core.auth.token",
+    "core.auth.csrf",
     "core.auth.users",
     "core.tools.registry",
+    "core.tools.builtins",
     "core.memory.store",
+    "core.memory.layers",
     "core.admin.roles",
+    "core.admin.screens",
     "core.ui.theme",
+    "core.ui.html",
     "core.config.loader",
     "core.config.lint",
+    "core.store.db",
+    "core.store.crypto",
+    "core.services.ask",
+    "core.services.lookup",
+    "core.services.actions",
+    "core.api.rest",
     "core.app",
 ]
 
@@ -59,6 +71,7 @@ def test_base_dockerfile_rules() -> None:
     assert re.search(r"^EXPOSE 8080$", text, re.M)
     assert 'VOLUME ["/data"]' in text
     assert "HEALTHCHECK" in text and "/health" in text
+    assert "COPY keys/gvs_root.pub ./keys/gvs_root.pub" in text
 
 
 _ARG_RE = re.compile(r"^ARG\s+([A-Za-z_][A-Za-z0-9_]*)(?:=(\S+))?\s*$")
