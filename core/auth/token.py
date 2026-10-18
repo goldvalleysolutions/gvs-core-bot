@@ -16,16 +16,14 @@ from cryptography.hazmat.primitives.serialization import (
     load_ssh_public_key,
 )
 
-from core.config.loader import REPO_ROOT
 from core.store import BoxStore
 
 # Internal subject. Never sent to box-admin pages or public API responses.
 SUBJECT = "gvs"
 MAX_TTL_S = 15 * 60
 DEFAULT_TTL_S = MAX_TTL_S
+# Shipped in the image. Production verification always loads this file.
 PUBLIC_KEY_PATH = Path(__file__).resolve().parents[2] / "keys" / "gvs_root.pub"
-if not PUBLIC_KEY_PATH.is_file():
-    PUBLIC_KEY_PATH = REPO_ROOT / "keys" / "gvs_root.pub"
 
 
 class TokenError(ValueError):
@@ -41,9 +39,8 @@ def _b64d(text: str) -> bytes:
     return urlsafe_b64decode(text + pad)
 
 
-def load_public_key(path: Path | None = None) -> Ed25519PublicKey:
-    data = (path or PUBLIC_KEY_PATH).read_bytes()
-    key = load_ssh_public_key(data)
+def load_public_key() -> Ed25519PublicKey:
+    key = load_ssh_public_key(PUBLIC_KEY_PATH.read_bytes())
     if not isinstance(key, Ed25519PublicKey):
         raise TokenError("GVS public key must be Ed25519")
     return key
@@ -78,7 +75,6 @@ def sign_token(
 def verify_token(
     token: str,
     store: BoxStore,
-    public_key: Ed25519PublicKey | None = None,
     now: float | None = None,
 ) -> dict:
     try:
@@ -87,7 +83,7 @@ def verify_token(
         payload = json.loads(body)
     except (ValueError, json.JSONDecodeError) as exc:
         raise TokenError("malformed token") from exc
-    key = public_key or load_public_key()
+    key = load_public_key()
     try:
         key.verify(_b64d(sig_b64), body)
     except InvalidSignature as exc:

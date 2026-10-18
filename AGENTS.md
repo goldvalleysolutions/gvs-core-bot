@@ -19,7 +19,7 @@ UI. Never add a route that bypasses this, and keep `/health` working on a fresh 
 The GVS operator login is GVS-only, invisible to clients, **no password** and **no
 self-hoster key option**. It authenticates with a GVS-signed short-lived Ed25519 token
 (at most 15 minutes, box-bound, one-time nonce) verified against `keys/gvs_root.pub`
-(`core/auth/token.py`, CLI `cli/gvs-root`).
+(`core/auth/token.py`, CLI `cli/gvs-root`, default private key `~/.ssh/gvs_root`).
 
 ## Storage
 **One** SQLite DB (`/data/box.db`) holds everything the core saves: settings,

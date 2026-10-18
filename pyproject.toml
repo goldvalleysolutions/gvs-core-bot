@@ -50,3 +50,6 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "RUF"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers"
+markers = [
+    "shipped_root_key: verify against the image-shipped keys/gvs_root.pub (not the CI test key)",
+]

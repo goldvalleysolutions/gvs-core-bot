@@ -64,9 +64,10 @@ Keys are stored only in your box's `/data` volume: never in the image, the repo 
 
 Box admin is created on the first-boot `/setup` screen. The GVS operator login is
 GVS-only: `cli/gvs-root login <box-url> --box-id <id>` signs a short-lived Ed25519
-token (at most 15 minutes, one-time nonce, bound to that box) against a public key
-shipped in the image. There is no password for that login and no self-hoster key
-option. Clients never see it; `/setup` does not create it.
+token (at most 15 minutes, one-time nonce, bound to that box) against the public
+key shipped in the image (`keys/gvs_root.pub`). The CLI reads `~/.ssh/gvs_root` on
+Mike's machines (`--key` to override). There is no password for that login and no
+self-hoster key option. Clients never see it; `/setup` does not create it.
 
 A **Powered by Gold Valley Solutions** footer always shows and cannot be hidden.
 

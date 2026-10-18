@@ -46,7 +46,8 @@ creates the box-admin login, picks the LLM provider + model, enters the LLM key,
 enters the tool credentials the box's `connectors` declare, then any box steps under
 `wizard`, then a self-test. Keys are stored encrypted in the one SQLite DB under `/data`.
 A role can add steps but cannot skip or replace the core flow. The GVS operator
-login (`cli/gvs-root`) is GVS-only and is not part of `/setup`.
+login (`cli/gvs-root`, default private key `~/.ssh/gvs_root` on Mike's machines)
+is GVS-only and is not part of `/setup`.
 
 ## Storage
 Everything the core saves lives in **one** SQLite file, `/data/box.db`: settings,

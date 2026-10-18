@@ -23,8 +23,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--box-id", required=True, help="Target box id (from /data/box.db)")
     parser.add_argument(
         "--key",
-        default=str(Path.home() / ".ssh" / "gvs_root_ed25519"),
-        help="OpenSSH Ed25519 private key (default ~/.ssh/gvs_root_ed25519)",
+        default=str(Path.home() / ".ssh" / "gvs_root"),
+        help="OpenSSH Ed25519 private key (default ~/.ssh/gvs_root)",
     )
     parser.add_argument("--ttl", type=int, default=MAX_TTL_S, help="Lifetime in seconds (max 900)")
     args = parser.parse_args(argv)

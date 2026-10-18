@@ -70,6 +70,7 @@ def test_base_dockerfile_rules() -> None:
     assert re.search(r"^EXPOSE 8080$", text, re.M)
     assert 'VOLUME ["/data"]' in text
     assert "HEALTHCHECK" in text and "/health" in text
+    assert "COPY keys/gvs_root.pub ./keys/gvs_root.pub" in text
 
 
 _ARG_RE = re.compile(r"^ARG\s+([A-Za-z_][A-Za-z0-9_]*)(?:=(\S+))?\s*$")

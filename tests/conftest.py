@@ -6,14 +6,35 @@ import shutil
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
 from core.app import create_app
+from core.auth.token import load_private_key
 from core.config import Settings
 
 REPO = Path(__file__).resolve().parents[1]
 HELLO = REPO / "boxes" / "hello"
 TEST_KEY = REPO / "tests" / "fixtures" / "gvs_test_ed25519"
+
+
+@pytest.fixture(autouse=True)
+def _ci_test_root_key(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """CI/local pytest uses the test key pair; production always loads keys/gvs_root.pub."""
+    if request.node.get_closest_marker("shipped_root_key"):
+        return
+    pub_dir = tmp_path_factory.getbasetemp() / "ci-gvs-root"
+    pub_dir.mkdir(exist_ok=True)
+    pub_path = pub_dir / "gvs_test.pub"
+    if not pub_path.exists():
+        pub = load_private_key(TEST_KEY).public_key()
+        blob = pub.public_bytes(Encoding.OpenSSH, PublicFormat.OpenSSH)
+        pub_path.write_bytes(blob + b" gvs-test\n")
+    monkeypatch.setattr("core.auth.token.PUBLIC_KEY_PATH", pub_path)
 
 
 @pytest.fixture
