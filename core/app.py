@@ -98,6 +98,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for prefix, extra in loaded.get("routers") or []:
         app.include_router(extra, prefix=prefix.rstrip("/"))
 
+    if plugin_error:
+
+        @app.middleware("http")
+        async def refuse_bad_pin(request: Request, call_next):  # type: ignore[no-untyped-def]
+            path = request.url.path
+            if path == "/health" or path.startswith("/static/"):
+                return await call_next(request)
+            return JSONResponse({"status": "error", "error": plugin_error}, status_code=503)
+
     @app.get("/health")
     def health() -> JSONResponse:
         if plugin_error:

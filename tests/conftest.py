@@ -53,21 +53,38 @@ def app_client(box_dir: Path, data_dir: Path, follow: bool = False) -> TestClien
     return TestClient(create_app(make_settings(box_dir, data_dir)), follow_redirects=follow)
 
 
+def html_post(client: TestClient, path: str, data: dict[str, str] | None = None) -> object:
+    """POST an HTML form with the CSRF token from the gvs_csrf cookie."""
+    if not client.cookies.get("gvs_csrf"):
+        client.get("/setup")
+        if not client.cookies.get("gvs_csrf"):
+            client.get("/admin/login")
+    payload = dict(data or {})
+    payload["csrf"] = client.cookies.get("gvs_csrf") or ""
+    return client.post(path, data=payload)
+
+
 def complete_setup(
     client: TestClient,
     email: str = "admin@example.com",
     smtp: dict[str, str] | None = None,
 ) -> None:
-    client.post(
+    client.get("/setup")
+    html_post(
+        client,
         "/setup",
-        data={"step": "box_admin", "username": "admin", "password": "secret12", "email": email},
+        {"step": "box_admin", "username": "admin", "password": "secret12", "email": email},
     )
-    client.post(
+    html_post(
+        client,
         "/setup",
-        data={"step": "model", "provider": "stub", "model": "stub", "spend_cap": "25"},
+        {"step": "model", "provider": "stub", "model": "stub", "spend_cap": "25"},
     )
     payload = {"step": "connectors"}
     if smtp:
         payload.update(smtp)
-    client.post("/setup", data=payload)
-    client.post("/setup", data={"step": "self_test"})
+    html_post(client, "/setup", payload)
+    page = client.get("/setup")
+    if "value=wizard" in page.text:
+        html_post(client, "/setup", {"step": "wizard"})
+    html_post(client, "/setup", {"step": "self_test"})

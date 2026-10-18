@@ -26,7 +26,7 @@ from core.auth.token import (
 )
 from core.config import Settings, load_settings
 from core.store import BoxStore
-from tests.conftest import HELLO, TEST_KEY, app_client, complete_setup, make_settings
+from tests.conftest import HELLO, TEST_KEY, app_client, complete_setup, html_post, make_settings
 
 SHIPPED_FINGERPRINT = "SHA256:NN0qF5gxLnrGskRjrW4pr0842HTFjNvdaXVRnkrnddY"
 
@@ -107,7 +107,7 @@ def test_box_admin_scope(tmp_path: Path) -> None:
     data = tmp_path / "data"
     client = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
     complete_setup(client)
-    login = client.post("/admin/login", data={"username": "admin", "password": "secret12"})
+    login = html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     assert login.status_code == 303
     for path in GVS_PATHS:
         if path == "/gvs/login":
@@ -182,14 +182,15 @@ def test_root_pubkey_not_configurable_from_setup_or_admin(
         assert needle not in setup.text.lower()
 
     complete_setup(client)
-    client.post("/admin/login", data={"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     admin = client.get("/admin")
     assert admin.status_code == 200
     for needle in ("gvs_root", "public_key_path", "gvs public key", "root pubkey"):
         assert needle not in admin.text.lower()
-    client.post(
+    html_post(
+        client,
         "/admin/settings",
-        data={"public_key_path": str(evil), "gvs_root_pub": "ssh-ed25519 AAAA"},
+        {"public_key_path": str(evil), "gvs_root_pub": "ssh-ed25519 AAAA"},
     )
     store = client.app.state.store
     store.set_setting("gvs_root_pub", "ssh-ed25519 AAAA")

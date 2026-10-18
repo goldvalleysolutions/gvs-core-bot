@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import ast
+import json
 from pathlib import Path
 
-from tests.conftest import HELLO, REPO, app_client, complete_setup
+from tests.conftest import HELLO, REPO, app_client, complete_setup, html_post
 
 
 def test_openapi_valid(tmp_path: Path) -> None:
@@ -25,11 +26,20 @@ def test_rest_mcp_parity(tmp_path: Path) -> None:
     complete_setup(client)
     from core.services import ask as svc_ask
 
-    via_svc = svc_ask(
-        client.app.state.store, "ping", user_key="t", actor="t", allowed=["clock.now"]
-    )
+    client2 = app_client(HELLO, tmp_path / "data2")
+    complete_setup(client2)
+    allowed_tools = json.loads(client.app.state.store.get_setting("tools_allowed") or "[]")
     via_rest = client.post("/api/ask", json={"text": "ping"}).json()
-    assert via_svc["text"] == via_rest["text"] or "(stub)" in via_rest["text"]
+    via_svc = svc_ask(
+        client2.app.state.store,
+        "ping",
+        user_key="visitor",
+        actor="visitor",
+        source="rest",
+        allowed=allowed_tools,
+    )
+    assert via_svc["text"] == via_rest["text"]
+    assert via_rest["text"]
     api_dir = REPO / "core" / "api"
     for path in api_dir.rglob("*.py"):
         text = path.read_text()
@@ -42,7 +52,7 @@ def test_rest_mcp_parity(tmp_path: Path) -> None:
 def test_approvals_queue(tmp_path: Path) -> None:
     client = app_client(HELLO, tmp_path / "data")
     complete_setup(client)
-    client.post("/admin/login", data={"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     pending = client.post(
         "/api/actions",
         json={"tool": "notes", "args": {"text": "buy milk"}, "require_approval": True},
@@ -53,6 +63,22 @@ def test_approvals_queue(tmp_path: Path) -> None:
     done = client.post(f"/api/approvals/{pending['id']}/approve").json()
     assert done["status"] == "approved"
     assert "buy milk" in " ".join(client.app.state.store.list_notes())
+
+
+def test_write_with_approval_rejected(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    pending = client.post(
+        "/api/actions",
+        json={"tool": "notes", "args": {"text": "do not write this"}, "require_approval": True},
+    ).json()
+    assert pending["status"] == "pending_approval"
+    done = client.post(f"/api/approvals/{pending['id']}/reject").json()
+    assert done["status"] == "rejected"
+    assert "do not write this" not in " ".join(client.app.state.store.list_notes())
+    logs = client.app.state.store.activity()
+    assert any(r["action"] == "approval" and "rejected" in r["detail"] for r in logs)
 
 
 def test_model_picker(tmp_path: Path) -> None:
@@ -71,7 +97,7 @@ def test_no_root_mention_client_pages(tmp_path: Path) -> None:
         resp = client.get(path)
         assert "root" not in resp.text.lower(), path
     complete_setup(client)
-    client.post("/admin/login", data={"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     for path in ("/", "/admin", "/admin/approvals", "/openapi.json", "/health", "/api/items"):
         resp = client.get(path)
         assert "root" not in resp.text.lower(), (path, resp.text[:200])

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from core.app import create_app
 from core.setup import setup_steps
 from core.setup.middleware import is_exempt
-from tests.conftest import HELLO, complete_setup, make_settings
+from tests.conftest import HELLO, complete_setup, html_post, make_settings
 
 
 @pytest.fixture
@@ -62,7 +62,7 @@ def test_setup_defaults_green(tmp_path: Path) -> None:
     assert client.get("/health").json()["setup_complete"] is True
     assert client.get("/setup").status_code == 303
     assert client.get("/").status_code == 200
-    assert "self-test" not in client.get("/").text.lower() or True
+    assert "self-test" not in client.get("/").text.lower()
 
 
 def test_box_steps_after_core_steps(hello_copy: Path, tmp_path: Path) -> None:
@@ -113,3 +113,71 @@ def test_setup_steps_include_declared_tool_credentials() -> None:
 )  # fmt: skip
 def test_exempt_paths(path: str, exempt: bool) -> None:
     assert is_exempt(path) is exempt
+
+
+def _user_count(client: TestClient) -> int:
+    row = client.app.state.store.cx.execute("SELECT COUNT(*) AS n FROM users").fetchone()
+    return int(row["n"])
+
+
+def test_setup_self_test_first_post_stays_unconfigured(fresh: TestClient) -> None:
+    resp = html_post(fresh, "/setup", {"step": "self_test"})
+    store = fresh.app.state.store
+    assert store.get_setting("configured") == "0"
+    assert store.is_configured() is False
+    assert _user_count(fresh) == 0
+    assert fresh.get("/").status_code == 303
+    assert resp.status_code != 303 or resp.headers.get("location") != "/"
+
+
+def test_setup_steps_out_of_order_rejected(fresh: TestClient) -> None:
+    store = fresh.app.state.store
+    resp = html_post(
+        fresh,
+        "/setup",
+        {"step": "model", "provider": "anthropic", "model": "claude", "spend_cap": "1"},
+    )
+    assert store.is_configured() is False
+    assert _user_count(fresh) == 0
+    assert (store.get_setting("setup_step") or "box_admin") == "box_admin"
+    assert store.get_setting("llm_provider") == "stub"
+    assert store.get_setting("llm_model") == "stub"
+    assert resp.status_code == 400
+
+
+def test_setup_post_without_csrf_rejected(fresh: TestClient) -> None:
+    fresh.get("/setup")
+    resp = fresh.post(
+        "/setup",
+        data={
+            "step": "box_admin",
+            "username": "admin",
+            "password": "secret12",
+            "email": "admin@example.com",
+        },
+    )
+    assert resp.status_code == 403
+    assert _user_count(fresh) == 0
+    assert fresh.app.state.store.is_configured() is False
+
+
+def test_setup_cannot_rerun_after_configured(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    client = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    complete_setup(client)
+    assert client.app.state.store.is_configured() is True
+    before = _user_count(client)
+    resp = client.post(
+        "/setup",
+        data={
+            "step": "box_admin",
+            "username": "intruder",
+            "password": "secret12",
+            "email": "other@example.com",
+        },
+    )
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/"
+    assert _user_count(client) == before
+    assert client.app.state.store.user_by_name("intruder") is None

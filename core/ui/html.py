@@ -14,14 +14,17 @@ def esc(value: Any) -> str:
     return html_lib.escape("" if value is None else str(value))
 
 
-def page(title: str, body: str, status: int = 200) -> HTMLResponse:
+def page(title: str, body: str, status: int = 200, csrf: str | None = None) -> HTMLResponse:
     doc = (
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
         f"<meta name=viewport content='width=device-width,initial-scale=1'>"
         f"<title>{esc(title)}</title><link rel=stylesheet href=/static/theme.css></head>"
         f"<body><main>{body}</main><footer>{esc(FOOTER_TEXT)}</footer></body></html>"
     )
-    return HTMLResponse(doc, status_code=status)
+    resp = HTMLResponse(doc, status_code=status)
+    if csrf:
+        resp.set_cookie("gvs_csrf", csrf, httponly=True, samesite="lax", path="/")
+    return resp
 
 
 def mask_secret(value: str | None) -> str:

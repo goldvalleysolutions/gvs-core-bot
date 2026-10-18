@@ -31,6 +31,7 @@ MODULES = [
     "core.setup.middleware",
     "core.setup.routes",
     "core.auth.token",
+    "core.auth.csrf",
     "core.auth.users",
     "core.tools.registry",
     "core.tools.builtins",

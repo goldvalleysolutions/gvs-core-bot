@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.conftest import HELLO, app_client, complete_setup
+from tests.conftest import HELLO, app_client, complete_setup, html_post
 
 
 def test_lane_blocks_unlisted_tool(tmp_path: Path) -> None:
@@ -60,17 +60,35 @@ def test_role_edit_changes_reply(tmp_path: Path) -> None:
     store = client.app.state.store
     token = sign_token(load_private_key(TEST_KEY), store.box_id, secrets.token_urlsafe(8))
     client.get(f"/gvs/login?token={token}")
-    client.post("/gvs/role", data={"text": "You are Maple, a maple-syrup greeter."})
+    html_post(client, "/gvs/role", {"text": "You are Maple, a maple-syrup greeter."})
     resp = client.post("/api/ask", json={"text": "who are you?"})
     assert "Maple" in resp.json()["text"]
+    assert any(r["action"] == "role_edit" for r in store.activity())
+
+
+def test_skill_edit_is_logged(tmp_path: Path) -> None:
+    import secrets
+
+    from core.auth.token import load_private_key, sign_token
+    from tests.conftest import TEST_KEY
+
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    store = client.app.state.store
+    token = sign_token(load_private_key(TEST_KEY), store.box_id, secrets.token_urlsafe(8))
+    client.get(f"/gvs/login?token={token}")
+    html_post(client, "/gvs/skills", {"name": "faq", "text": "Updated FAQ skill body"})
+    names = {row["name"]: row["text"] for row in store.skills()}
+    assert names["faq"] == "Updated FAQ skill body"
+    assert any(r["action"] == "skill_edit" and "faq" in r["detail"] for r in store.activity())
 
 
 def test_theme_edit_changes_css(tmp_path: Path) -> None:
     client = app_client(HELLO, tmp_path / "data")
     complete_setup(client)
-    client.post("/admin/login", data={"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     before = client.get("/static/theme.css").text
-    client.post("/admin/settings", data={"theme": "colors: {accent: '#ff00aa'}\n"})
+    html_post(client, "/admin/settings", {"theme": "colors: {accent: '#ff00aa'}\n"})
     after = client.get("/static/theme.css").text
     assert "#ff00aa" in after
     assert after != before
@@ -79,8 +97,8 @@ def test_theme_edit_changes_css(tmp_path: Path) -> None:
 def test_footer_cannot_be_hidden(tmp_path: Path) -> None:
     client = app_client(HELLO, tmp_path / "data")
     complete_setup(client)
-    client.post("/admin/login", data={"username": "admin", "password": "secret12"})
-    client.post("/admin/settings", data={"theme": "hide_footer: true\nbrand_name: Hidden\n"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/settings", {"theme": "hide_footer: true\nbrand_name: Hidden\n"})
     for path in ("/", "/admin"):
         text = client.get(path).text
         assert "Powered by Gold Valley Solutions" in text
@@ -91,8 +109,8 @@ def test_footer_cannot_be_hidden(tmp_path: Path) -> None:
 def test_key_masked_in_admin(tmp_path: Path) -> None:
     client = app_client(HELLO, tmp_path / "data")
     complete_setup(client)
-    client.post("/admin/login", data={"username": "admin", "password": "secret12"})
-    client.post("/admin/settings", data={"api_key": "key-abcdef1234"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/settings", {"api_key": "key-abcdef1234"})
     text = client.get("/admin").text
     assert "1234" in text
     assert "key-abcdef1234" not in text

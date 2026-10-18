@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from core.auth import csrf
 from core.auth.token import TokenError
 from core.auth.users import (
     current_actor,
@@ -16,11 +17,13 @@ from core.auth.users import (
     require,
     set_session_cookie,
 )
+from core.sdk.admin_panel import render_panels
 from core.ui.html import esc, mask_secret, page
 from core.ui.theme import FOOTER_TEXT
 
 router = APIRouter()
 NOT_FOUND = page("Not found", "<h1>Not found</h1>", status=404)
+REJECTED = page("Rejected", "<h1>Rejected</h1>", status=403)
 
 
 async def _form(request: Request) -> dict[str, str]:
@@ -45,6 +48,11 @@ def _nav(gvs: bool) -> str:
     return "<nav>" + " ".join(f"<a href='{h}'>{n}</a>" for h, n in links) + "</nav>"
 
 
+def _open(request: Request, action: str = "", extra: str = "") -> str:
+    act = f" action={action}" if action else ""
+    return f"<form method=post{act}>{csrf.field(request)}{extra}"
+
+
 @router.get("/admin/login")
 def admin_login_page(request: Request) -> HTMLResponse:
     if current_actor(request):
@@ -52,15 +60,19 @@ def admin_login_page(request: Request) -> HTMLResponse:
     return page(
         "Admin login",
         "<h1>Box admin login</h1>"
-        "<form method=post><p>Username <input name=username></p>"
+        f"{_open(request)}"
+        "<p>Username <input name=username></p>"
         "<p>Password <input type=password name=password></p>"
         "<p><button>Log in</button></p></form>",
+        csrf=csrf.token(request),
     )
 
 
 @router.post("/admin/login")
 async def admin_login(request: Request) -> Response:
     form = await _form(request)
+    if not csrf.valid(request, form):
+        return REJECTED
     sid = login_admin(
         request.app.state.store, form.get("username") or "", form.get("password") or ""
     )
@@ -79,6 +91,7 @@ def admin_home(request: Request) -> HTMLResponse:
     store = request.app.state.store
     key = store.get_secret("LLM_API_KEY")
     allow = ", ".join(store.allowlist())
+    panels = render_panels(request.app.state.loaded.get("panels") or [], actor.is_gvs)
     body = (
         f"{_nav(actor.is_gvs)}<h1>Box settings</h1>"
         f"<p>Provider: {esc(store.get_setting('llm_provider'))} · "
@@ -86,7 +99,7 @@ def admin_home(request: Request) -> HTMLResponse:
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
         f"<p>API key: {esc(mask_secret(key)) or 'not set'}</p>"
         f"<p>Email allowlist: {esc(allow)}</p>"
-        "<form method=post action=/admin/settings>"
+        f"{_open(request, '/admin/settings')}"
         "<p>Provider <select name=provider><option>stub</option>"
         "<option>openai_compat</option><option>anthropic</option></select></p>"
         "<p>Model <input name=model></p>"
@@ -98,9 +111,9 @@ def admin_home(request: Request) -> HTMLResponse:
         "<p>SMTP_USER <input name=SMTP_USER> "
         "SMTP_PASSWORD <input type=password name=SMTP_PASSWORD></p>"
         "<p>SMTP_FROM <input name=SMTP_FROM></p>"
-        "<p><button>Save</button></p></form>"
+        f"{panels}<p><button>Save</button></p></form>"
     )
-    return page("Box settings", body)
+    return page("Box settings", body, csrf=csrf.token(request))
 
 
 @router.post("/admin/settings")
@@ -108,8 +121,10 @@ async def admin_save(request: Request) -> Response:
     actor = current_actor(request)
     if not require(actor, "box_admin"):
         return NOT_FOUND
-    store = request.app.state.store
     form = await _form(request)
+    if not csrf.valid(request, form):
+        return REJECTED
+    store = request.app.state.store
     if form.get("provider"):
         store.set_setting("llm_provider", form["provider"])
     if form.get("model"):
@@ -126,6 +141,9 @@ async def admin_save(request: Request) -> Response:
     for name in ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"):
         if form.get(name):
             store.put_secret(name, form[name])
+    for key, value in form.items():
+        if key.startswith("panel_") and value:
+            store.set_setting(key, value)
     return RedirectResponse("/admin", status_code=303)
 
 
@@ -137,38 +155,45 @@ def approvals_page(request: Request) -> HTMLResponse:
     rows = request.app.state.store.list_approvals("pending")
     items = []
     for row in rows:
+        aid = esc(row["id"])
         items.append(
             "<li>"
             f"{esc(row['tool'])} {esc(row['args'])} "
-            f"<form method=post action='/admin/approvals/{esc(row['id'])}/approve' "
-            "style='display:inline'><button>Approve</button></form> "
-            f"<form method=post action='/admin/approvals/{esc(row['id'])}/reject' "
-            "style='display:inline'><button>Reject</button></form></li>"
+            f"{_open(request, f'/admin/approvals/{aid}/approve')}"
+            "<button>Approve</button></form> "
+            f"{_open(request, f'/admin/approvals/{aid}/reject')}"
+            "<button>Reject</button></form></li>"
         )
     pending = "".join(items) or "<li>None pending</li>"
     body = f"{_nav(actor.is_gvs)}<h1>Approvals</h1><ul>{pending}</ul>"
-    return page("Approvals", body)
+    return page("Approvals", body, csrf=csrf.token(request))
 
 
 @router.post("/admin/approvals/{aid}/approve")
-def approvals_approve(aid: str, request: Request) -> Response:
+async def approvals_approve(aid: str, request: Request) -> Response:
     from core.services import approve as do_approve
 
     actor = current_actor(request)
     if not require(actor, "box_admin"):
         return NOT_FOUND
+    form = await _form(request)
+    if not csrf.valid(request, form):
+        return REJECTED
     allowed = json.loads(request.app.state.store.get_setting("tools_allowed") or "[]")
     do_approve(request.app.state.store, aid, actor.name, allowed)
     return RedirectResponse("/admin/approvals", status_code=303)
 
 
 @router.post("/admin/approvals/{aid}/reject")
-def approvals_reject(aid: str, request: Request) -> Response:
+async def approvals_reject(aid: str, request: Request) -> Response:
     from core.services import reject as do_reject
 
     actor = current_actor(request)
     if not require(actor, "box_admin"):
         return NOT_FOUND
+    form = await _form(request)
+    if not csrf.valid(request, form):
+        return REJECTED
     do_reject(request.app.state.store, aid, actor.name)
     return RedirectResponse("/admin/approvals", status_code=303)
 
@@ -203,8 +228,9 @@ def gvs_role(request: Request) -> HTMLResponse:
     return page(
         "Role",
         f"{_nav(True)}<h1>Role</h1>"
-        f"<form method=post><textarea name=text rows=16 cols=80>{esc(text)}</textarea>"
+        f"{_open(request)}<textarea name=text rows=16 cols=80>{esc(text)}</textarea>"
         "<p><button>Save</button></p></form>",
+        csrf=csrf.token(request),
     )
 
 
@@ -213,7 +239,10 @@ async def gvs_role_save(request: Request) -> Response:
     if _gvs(request):
         return NOT_FOUND
     form = await _form(request)
+    if not csrf.valid(request, form):
+        return REJECTED
     request.app.state.store.set_role(form.get("text") or "")
+    request.app.state.store.log("gvs", "role_edit", "role saved", source="gvs")
     return RedirectResponse("/gvs/role", status_code=303)
 
 
@@ -223,8 +252,32 @@ def gvs_skills(request: Request) -> HTMLResponse:
         return NOT_FOUND
     blocks = []
     for skill in request.app.state.store.skills():
-        blocks.append(f"<h2>{esc(skill['name'])}</h2><pre>{esc(skill['text'][:800])}</pre>")
-    return page("Skills", f"{_nav(True)}<h1>Skills</h1>{''.join(blocks)}")
+        hidden = f"<input type=hidden name=name value='{esc(skill['name'])}'>"
+        blocks.append(
+            f"<h2>{esc(skill['name'])}</h2>"
+            f"{_open(request, extra=hidden)}"
+            f"<textarea name=text rows=12 cols=80>{esc(skill['text'])}</textarea>"
+            "<p><button>Save</button></p></form>"
+        )
+    return page(
+        "Skills",
+        f"{_nav(True)}<h1>Skills</h1>{''.join(blocks)}",
+        csrf=csrf.token(request),
+    )
+
+
+@router.post("/gvs/skills")
+async def gvs_skills_save(request: Request) -> Response:
+    if _gvs(request):
+        return NOT_FOUND
+    form = await _form(request)
+    if not csrf.valid(request, form):
+        return REJECTED
+    name, text = form.get("name") or "", form.get("text") or ""
+    if name:
+        request.app.state.store.set_skill(name, text)
+        request.app.state.store.log("gvs", "skill_edit", f"name={name}", source="gvs")
+    return RedirectResponse("/gvs/skills", status_code=303)
 
 
 @router.get("/gvs/memory")
