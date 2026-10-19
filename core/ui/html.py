@@ -65,6 +65,23 @@ def page(
     return resp
 
 
+def rejected(request: Any) -> HTMLResponse:
+    return page("Rejected", "<h1>Rejected</h1>", status=403, box=box_name(request))
+
+
+def not_found(request: Any) -> HTMLResponse:
+    return page("Not found", "<h1>Not found</h1>", status=404, box=box_name(request))
+
+
+def server_error(request: Any) -> HTMLResponse:
+    return page(
+        "Error",
+        "<h1>Something went wrong</h1><p class=muted>Please try again.</p>",
+        status=500,
+        box=box_name(request),
+    )
+
+
 def mask_secret(value: str | None) -> str:
     if not value:
         return ""

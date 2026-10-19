@@ -7,7 +7,7 @@ import json
 import pytest
 
 from core.sdk import ENTRY_POINT_GROUP, tool
-from core.sdk.admin_panel import LEVELS
+from core.sdk.admin_panel import LEVELS, render_panels
 from core.sdk.connector import MODES, Connector
 from core.sdk.service import SERVICES_KEY, mount_path
 from core.sdk.wizard import BASE_STEPS
@@ -46,3 +46,13 @@ def test_wizard_base_steps_and_admin_levels() -> None:
     assert BASE_STEPS[0] == "box_admin" and BASE_STEPS[-1] == "self_test"
     assert LEVELS == ("box_admin", "root")
     assert "admin_panels" in SCHEMA["properties"]
+
+
+def test_admin_panel_labels_are_tied_to_inputs() -> None:
+    html = render_panels(
+        [{"title": "Hours", "fields": [{"name": "hours", "label": "Hours of work"}]}],
+        False,
+    )
+    assert "<label for=panel_hours>Hours of work</label>" in html
+    assert "id=panel_hours" in html
+    assert "name='panel_hours'" in html

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from core.admin import GVS_PATHS
 from core.admin import router as admin_router
@@ -21,8 +24,18 @@ from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
 from core.store import BoxStore
-from core.ui.html import esc, labeled, page
+from core.ui.html import esc, labeled, not_found, page, server_error
 from core.ui.theme import theme_css
+
+_FONTS_DIR = Path(__file__).resolve().parent / "ui" / "fonts"
+_FONT_FILES = frozenset(p.name for p in _FONTS_DIR.glob("*.woff2"))
+
+
+def _wants_html(request: Request) -> bool:
+    path = request.url.path
+    if path.startswith("/api") or path.startswith("/docs") or path == "/openapi.json":
+        return False
+    return "text/html" in (request.headers.get("accept") or "").lower()
 
 
 def _health(settings: Settings, store: BoxStore | None) -> tuple[int, dict[str, Any]]:
@@ -117,6 +130,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/static/theme.css")
     def css() -> Response:
         return Response(theme_css(store.theme_yaml()), media_type="text/css")
+
+    @app.get("/static/fonts/{name}")
+    def font(name: str) -> Response:
+        if name not in _FONT_FILES:
+            return Response(status_code=404)
+        return FileResponse(
+            _FONTS_DIR / name,
+            media_type="font/woff2",
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_errors(request: Request, exc: StarletteHTTPException) -> Response:
+        if _wants_html(request):
+            if exc.status_code == 404:
+                return not_found(request)
+            if exc.status_code >= 500:
+                return server_error(request)
+        return await http_exception_handler(request, exc)
 
     @app.get("/")
     def chat_get(request: Request) -> Response:

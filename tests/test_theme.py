@@ -4,8 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+from starlette.requests import Request
+
+from core.app import create_app
+from core.ui.html import not_found, rejected, server_error
 from core.ui.theme import DEFAULTS, theme_css
-from tests.conftest import HELLO, app_client, complete_setup, html_post
+from tests.conftest import HELLO, app_client, complete_setup, html_post, make_settings
 
 
 def test_default_palette_matches_gvs_site() -> None:
@@ -23,11 +28,25 @@ def test_theme_css_is_offline_and_uses_tokens() -> None:
     assert "--bg:#FFFFFF" in compact
     assert "--text:#0F172A" in compact
     assert "Inter" in css
+    assert "@font-face" in css
+    assert "font-display: swap" in css
+    assert "/static/fonts/InterVariable.woff2" in css
     assert "googleapis" not in css.lower()
     assert "cdn." not in css.lower()
     assert "gstatic" not in css.lower()
     assert ".card" in css
     assert ":focus-visible" in css
+
+
+def test_static_serves_inter_and_ofl(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    font = client.get("/static/fonts/InterVariable.woff2")
+    assert font.status_code == 200
+    assert font.content[:4] == b"wOF2"
+    assert "font/woff2" in font.headers["content-type"]
+    ofl = (Path(__file__).resolve().parents[1] / "core" / "ui" / "fonts" / "OFL.txt").read_text()
+    assert "SIL Open Font License" in ofl
+    assert client.get("/static/fonts/missing.woff2").status_code == 404
 
 
 def test_box_theme_yaml_overrides_accent(tmp_path: Path) -> None:
@@ -37,3 +56,61 @@ def test_box_theme_yaml_overrides_accent(tmp_path: Path) -> None:
     html_post(client, "/admin/settings", {"theme": "colors: {accent: '#ff00aa'}\n"})
     css = client.get("/static/theme.css").text
     assert "#ff00aa" in css
+
+
+def _request_for(app: object) -> Request:
+    return Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [],
+            "query_string": b"",
+            "app": app,
+        }
+    )
+
+
+def test_error_pages_use_box_name_not_status_word(tmp_path: Path) -> None:
+    app = create_app(make_settings(HELLO, tmp_path / "data"))
+    request = _request_for(app)
+    brand = "<a class=brand href=/>Hello in a Box</a>"
+    for fn, code, heading in (
+        (rejected, 403, "Rejected"),
+        (not_found, 404, "Not found"),
+        (server_error, 500, "Something went wrong"),
+    ):
+        resp = fn(request)
+        assert resp.status_code == code
+        body = bytes(resp.body).decode()
+        assert brand in body
+        assert heading in body
+        assert "Powered by Gold Valley Solutions" in body
+        assert "/static/theme.css" in body
+        assert "<a class=brand href=/>Rejected</a>" not in body
+        assert "<a class=brand href=/>Not found</a>" not in body
+
+
+def test_html_404_for_browsers_json_for_api(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    html = client.get("/no-such-page", headers={"accept": "text/html"})
+    assert html.status_code == 404
+    assert "text/html" in html.headers["content-type"]
+    assert "Hello in a Box" in html.text
+    assert "Not found" in html.text
+    assert "Powered by Gold Valley Solutions" in html.text
+    json_page = client.get("/no-such-page", headers={"accept": "application/json"})
+    assert json_page.status_code == 404
+    assert json_page.json()["detail"] == "Not Found"
+    api = client.get("/api/no-such", headers={"accept": "text/html"})
+    assert api.status_code == 404
+    assert api.json()["detail"] == "Not Found"
+
+
+def test_setup_csrf_reject_keeps_box_brand(tmp_path: Path) -> None:
+    client = TestClient(create_app(make_settings(HELLO, tmp_path / "data")), follow_redirects=False)
+    resp = client.post("/setup", data={"csrf": "nope", "step": "box_admin"})
+    assert resp.status_code == 403
+    assert "<a class=brand href=/>Hello in a Box</a>" in resp.text
+    assert "Rejected" in resp.text

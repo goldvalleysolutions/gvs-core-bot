@@ -18,12 +18,10 @@ from core.auth.users import (
     set_session_cookie,
 )
 from core.sdk.admin_panel import render_panels
-from core.ui.html import box_name, esc, labeled, mask_secret, page
+from core.ui.html import box_name, esc, labeled, mask_secret, not_found, page, rejected
 from core.ui.theme import FOOTER_TEXT
 
 router = APIRouter()
-NOT_FOUND = page("Not found", "<h1>Not found</h1>", status=404)
-REJECTED = page("Rejected", "<h1>Rejected</h1>", status=403)
 
 
 async def _form(request: Request) -> dict[str, str]:
@@ -74,7 +72,7 @@ def admin_login_page(request: Request) -> HTMLResponse:
 async def admin_login(request: Request) -> Response:
     form = await _form(request)
     if not csrf.valid(request, form):
-        return REJECTED
+        return rejected(request)
     sid = login_admin(
         request.app.state.store, form.get("username") or "", form.get("password") or ""
     )
@@ -137,10 +135,10 @@ def admin_home(request: Request) -> HTMLResponse:
 async def admin_save(request: Request) -> Response:
     actor = current_actor(request)
     if not require(actor, "box_admin"):
-        return NOT_FOUND
+        return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
-        return REJECTED
+        return rejected(request)
     store = request.app.state.store
     if form.get("provider"):
         store.set_setting("llm_provider", form["provider"])
@@ -198,10 +196,10 @@ async def approvals_approve(aid: str, request: Request) -> Response:
 
     actor = current_actor(request)
     if not require(actor, "box_admin"):
-        return NOT_FOUND
+        return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
-        return REJECTED
+        return rejected(request)
     allowed = json.loads(request.app.state.store.get_setting("tools_allowed") or "[]")
     do_approve(request.app.state.store, aid, actor.name, allowed)
     return RedirectResponse("/admin/approvals", status_code=303)
@@ -213,10 +211,10 @@ async def approvals_reject(aid: str, request: Request) -> Response:
 
     actor = current_actor(request)
     if not require(actor, "box_admin"):
-        return NOT_FOUND
+        return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
-        return REJECTED
+        return rejected(request)
     do_reject(request.app.state.store, aid, actor.name)
     return RedirectResponse("/admin/approvals", status_code=303)
 
@@ -225,11 +223,11 @@ async def approvals_reject(aid: str, request: Request) -> Response:
 def gvs_login(request: Request) -> Response:
     token = request.query_params.get("token")
     if not token:
-        return NOT_FOUND
+        return not_found(request)
     try:
         sid = login_gvs(request.app.state.store, token)
     except TokenError:
-        return NOT_FOUND
+        return not_found(request)
     resp = RedirectResponse("/gvs/role", status_code=303)
     set_session_cookie(resp, sid)
     return resp
@@ -238,7 +236,7 @@ def gvs_login(request: Request) -> Response:
 def _gvs(request: Request) -> HTMLResponse | None:
     actor = current_actor(request)
     if not require(actor, "gvs"):
-        return NOT_FOUND
+        return not_found(request)
     return None
 
 
@@ -263,10 +261,10 @@ def gvs_role(request: Request) -> HTMLResponse:
 @router.post("/gvs/role")
 async def gvs_role_save(request: Request) -> Response:
     if _gvs(request):
-        return NOT_FOUND
+        return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
-        return REJECTED
+        return rejected(request)
     request.app.state.store.set_role(form.get("text") or "")
     request.app.state.store.log("gvs", "role_edit", "role saved", source="gvs")
     return RedirectResponse("/gvs/role", status_code=303)
@@ -275,7 +273,7 @@ async def gvs_role_save(request: Request) -> Response:
 @router.get("/gvs/skills")
 def gvs_skills(request: Request) -> HTMLResponse:
     if _gvs(request):
-        return NOT_FOUND
+        return not_found(request)
     blocks = []
     for skill in request.app.state.store.skills():
         hidden = f"<input type=hidden name=name value='{esc(skill['name'])}'>"
@@ -299,10 +297,10 @@ def gvs_skills(request: Request) -> HTMLResponse:
 @router.post("/gvs/skills")
 async def gvs_skills_save(request: Request) -> Response:
     if _gvs(request):
-        return NOT_FOUND
+        return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
-        return REJECTED
+        return rejected(request)
     name, text = form.get("name") or "", form.get("text") or ""
     if name:
         request.app.state.store.set_skill(name, text)
@@ -313,7 +311,7 @@ async def gvs_skills_save(request: Request) -> Response:
 @router.get("/gvs/memory")
 def gvs_memory(request: Request) -> HTMLResponse:
     if _gvs(request):
-        return NOT_FOUND
+        return not_found(request)
     store = request.app.state.store
     facts = store.facts("visitor")
     return page(
@@ -328,7 +326,7 @@ def gvs_memory(request: Request) -> HTMLResponse:
 @router.get("/gvs/activity")
 def gvs_activity(request: Request) -> HTMLResponse:
     if _gvs(request):
-        return NOT_FOUND
+        return not_found(request)
     rows = "".join(
         f"<li>{esc(r['ts'])} {esc(r['action'])} {esc(r['detail'][:120])}</li>"
         for r in request.app.state.store.activity()
@@ -345,7 +343,7 @@ def gvs_activity(request: Request) -> HTMLResponse:
 @router.get("/gvs/users")
 def gvs_home(request: Request) -> HTMLResponse:
     if _gvs(request):
-        return NOT_FOUND
+        return not_found(request)
     return page(
         "GVS",
         f"<div class=panel><h1>GVS</h1><p>{esc(FOOTER_TEXT)}</p></div>",

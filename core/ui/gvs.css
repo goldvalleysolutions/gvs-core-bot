@@ -1,4 +1,12 @@
 /* Gold Valley Solutions layout. Colors/font come from :root set in theme_css(). */
+/* Inter Variable 4.1 latin subset; SIL OFL 1.1 in core/ui/fonts/OFL.txt. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/static/fonts/InterVariable.woff2) format("woff2");
+}
 *, *::before, *::after { box-sizing: border-box; }
 html {
   font-family: var(--font);

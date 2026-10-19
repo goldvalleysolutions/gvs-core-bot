@@ -12,7 +12,7 @@ from core.auth import csrf
 from core.llm import get_adapter
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
 from core.setup.middleware import SETUP_PATH
-from core.ui.html import esc, labeled, page
+from core.ui.html import esc, labeled, page, rejected
 
 router = APIRouter()
 
@@ -23,7 +23,6 @@ BASE_STEPS: tuple[str, ...] = (
 )
 SELF_TEST_STEP = "Run the self-test"
 STEPS = ("box_admin", "model", "connectors", "wizard", "self_test")
-REJECTED = page("Rejected", "<h1>Rejected</h1>", status=403)
 
 
 def setup_steps(manifest: dict[str, Any] | None) -> list[str]:
@@ -197,7 +196,7 @@ async def setup_post(request: Request) -> Response:
     store = state.store
     form = await _form(request)
     if not csrf.valid(request, form):
-        return REJECTED
+        return rejected(request)
     current = _current(store)
     posted = form.get("step") or ""
     manifest = state.manifest()
