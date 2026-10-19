@@ -13,7 +13,7 @@ FIELD = "csrf"
 
 
 def token(request: Request) -> str:
-    existing = request.cookies.get(COOKIE)
+    existing = getattr(request.state, "csrf", None) or request.cookies.get(COOKIE)
     if existing:
         return existing
     minted = secrets.token_urlsafe(32)
