@@ -47,6 +47,10 @@ def test_setup_page_lists_box_steps(fresh: TestClient) -> None:
     assert "Powered by Gold Valley Solutions" in resp.text
     assert "root" not in resp.text.lower()
     assert "PR 2" not in resp.text
+    assert "<header" in resp.text
+    assert "for=username" in resp.text
+    assert "aria-current=step" in resp.text
+    assert "Step 1 of" in resp.text
 
 
 def test_setup_first_boot(fresh: TestClient) -> None:

@@ -10,3 +10,9 @@ Third-party runtime libraries (see requirements.txt for pins and hashes):
 Code copied in from other projects keeps its original copyright and license
 notice in the file header and is listed here:
   (none yet)
+
+Vendored fonts:
+  Inter Variable 4.1 latin subset (SIL Open Font License 1.1)
+    Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+    Source: https://github.com/rsms/inter/releases/tag/v4.1
+    License: core/ui/fonts/OFL.txt

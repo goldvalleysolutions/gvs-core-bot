@@ -26,5 +26,8 @@ def render_panels(panels: list[dict[str, Any]], is_gvs: bool) -> str:
         for field in panel.get("fields") or []:
             name = field.get("name") or "field"
             label = field.get("label") or name
-            bits.append(f"<p>{esc(label)} <input name='panel_{esc(name)}'></p>")
+            fid = f"panel_{esc(name)}"
+            bits.append(
+                f"<p><label for={fid}>{esc(label)}</label><input id={fid} name='{fid}'></p>"
+            )
     return "".join(bits)

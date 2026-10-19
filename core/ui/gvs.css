@@ -1,0 +1,119 @@
+/* Gold Valley Solutions layout. Colors/font come from :root set in theme_css(). */
+/* Inter Variable 4.1 latin subset; SIL OFL 1.1 in core/ui/fonts/OFL.txt. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/static/fonts/InterVariable.woff2) format("woff2");
+}
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.5;
+}
+a { color: var(--accent); }
+a:hover { text-decoration: underline; }
+header.site {
+  background: #000;
+  color: #fff;
+  padding: 0.75rem 1.25rem;
+}
+header.site a.brand {
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  letter-spacing: -0.02em;
+}
+header.site a.brand:hover { color: var(--accent); }
+header.site nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+header.site nav a { color: #fff; font-weight: 300; text-decoration: none; }
+header.site nav a:hover { color: var(--accent); }
+main {
+  flex: 1;
+  padding: 1.5rem 1.25rem 2rem;
+  width: min(52rem, 100%);
+  margin: 0 auto;
+}
+body.auth main {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+}
+.card {
+  width: min(28rem, 100%);
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  padding: 1.75rem 1.5rem;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.08);
+}
+.panel {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  padding: 1.5rem;
+}
+h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 1rem; }
+h2 { font-size: 1.1rem; font-weight: 600; margin: 1.25rem 0 0.5rem; }
+p { margin: 0.65rem 0; }
+.muted { color: #475569; font-size: 0.95rem; }
+label { display: block; font-weight: 500; font-size: 0.9rem; margin-bottom: 0.35rem; }
+input, select, textarea {
+  font: inherit;
+  width: 100%;
+  background: #fff;
+  color: var(--text);
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.65rem;
+}
+button, .btn {
+  font: inherit;
+  font-weight: 500;
+  background: var(--accent);
+  color: #fff;
+  border: 2px solid var(--accent);
+  border-radius: 0.5rem;
+  padding: 0.45rem 1.15rem;
+  cursor: pointer;
+}
+button:hover, .btn:hover { background: #fff; color: var(--accent); }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+ol.steps { padding-left: 1.25rem; margin: 0 0 1.25rem; color: #475569; }
+ol.steps li.current {
+  color: var(--text);
+  font-weight: 600;
+}
+.progress { font-size: 0.85rem; color: #475569; margin-bottom: 0.75rem; }
+footer.site {
+  margin-top: auto;
+  background: #000;
+  color: #94a3b8;
+  padding: 0.75rem 1.25rem;
+  font-size: 0.75rem;
+  text-align: center;
+}
+@media (max-width: 40rem) {
+  main { padding: 1rem; }
+  h1 { font-size: 1.45rem; }
+}

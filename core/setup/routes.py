@@ -12,7 +12,7 @@ from core.auth import csrf
 from core.llm import get_adapter
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
 from core.setup.middleware import SETUP_PATH
-from core.ui.html import esc, page
+from core.ui.html import esc, labeled, page, rejected
 
 router = APIRouter()
 
@@ -23,7 +23,6 @@ BASE_STEPS: tuple[str, ...] = (
 )
 SELF_TEST_STEP = "Run the self-test"
 STEPS = ("box_admin", "model", "connectors", "wizard", "self_test")
-REJECTED = page("Rejected", "<h1>Rejected</h1>", status=403)
 
 
 def setup_steps(manifest: dict[str, Any] | None) -> list[str]:
@@ -54,6 +53,16 @@ def _title(manifest: dict[str, Any] | None) -> str:
     return manifest["name"] if manifest else "gvs-box-base"
 
 
+def _form_keys(manifest: dict[str, Any] | None, loaded: dict[str, Any] | None) -> list[str]:
+    keys = ["box_admin", "model"]
+    if (manifest or {}).get("connectors"):
+        keys.append("connectors")
+    if loaded and loaded.get("wizard"):
+        keys.append("wizard")
+    keys.append("self_test")
+    return keys
+
+
 def _shell(
     request: Request,
     title: str,
@@ -61,14 +70,39 @@ def _shell(
     form_html: str,
     flash: str = "",
     status: int = 200,
+    current: str = "box_admin",
 ) -> HTMLResponse:
-    items = "".join(f"<li>{esc(s)}</li>" for s in steps)
+    keys = _form_keys(request.app.state.manifest(), request.app.state.loaded)
+    total = len(keys)
+    number = keys.index(current) + 1 if current in keys else 1
+    n_conn = len((request.app.state.manifest() or {}).get("connectors") or {})
+    n_wiz = len(request.app.state.loaded.get("wizard") or [])
+    current_li: set[int] = set()
+    if current == "box_admin":
+        current_li.add(0)
+    elif current == "model":
+        current_li.update({1, 2})
+    elif current == "connectors":
+        current_li.update(range(3, 3 + max(n_conn, 1)))
+    elif current == "wizard":
+        start = 3 + n_conn
+        current_li.update(range(start, start + max(n_wiz, 1)))
+    else:
+        current_li.add(len(steps) - 1)
+    items = []
+    for i, s in enumerate(steps):
+        mark = " class=current aria-current=step" if i in current_li else ""
+        items.append(f"<li{mark}>{esc(s)}</li>")
     note = f"<p><strong>{esc(flash)}</strong></p>" if flash else ""
     return page(
         f"Set up {title}",
-        f"<h1>Set up {esc(title)}</h1>{note}<ol>{items}</ol>{form_html}",
+        f"<h1>Set up {esc(title)}</h1>"
+        f"<p class=progress>Step {number} of {total}</p>"
+        f"{note}<ol class=steps>{''.join(items)}</ol>{form_html}",
         status=status,
         csrf=csrf.token(request),
+        box=title,
+        card=True,
     )
 
 
@@ -94,23 +128,31 @@ def setup_page(request: Request) -> Response:
     if step == "box_admin":
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=box_admin>"
-            "<p>Username <input name=username required></p>"
-            "<p>Password <input type=password name=password required minlength=8></p>"
-            "<p>Email <input type=email name=email required></p>"
-            "<p><button>Save and continue</button></p></form>"
+            + labeled("username", "Username", required=True, extra="autocomplete=username")
+            + labeled(
+                "password",
+                "Password",
+                kind="password",
+                required=True,
+                extra="minlength=8 autocomplete=new-password",
+            )
+            + labeled("email", "Email", kind="email", required=True, extra="autocomplete=email")
+            + "<p><button>Save and continue</button></p></form>"
         )
     elif step == "model":
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=model>"
-            "<p>Provider <select name=provider>"
+            "<p><label for=provider>Provider</label>"
+            "<select id=provider name=provider>"
             "<option value=stub selected>stub</option>"
             "<option value=openai_compat>openai_compat</option>"
             "<option value=anthropic>anthropic</option></select></p>"
-            "<p>Preset (openai_compat) <select name=preset>"
+            "<p><label for=preset>Preset (openai_compat)</label>"
+            "<select id=preset name=preset>"
             "<option>openrouter</option><option>openai</option><option>xai</option></select></p>"
-            "<p>Model <input name=model value=stub></p>"
-            "<p>API key <input type=password name=api_key></p>"
-            "<p>Monthly spend cap (USD) <input name=spend_cap value=25></p>"
+            f"{labeled('model', 'Model', value='stub')}"
+            f"{labeled('api_key', 'API key', kind='password', extra='autocomplete=off')}"
+            f"{labeled('spend_cap', 'Monthly spend cap (USD)', value='25')}"
             "<p><button>Save and continue</button></p></form>"
         )
     elif step == "connectors":
@@ -118,22 +160,20 @@ def setup_page(request: Request) -> Response:
         for name, conn in (manifest or {}).get("connectors", {}).items():
             fields.append(f"<h2>{esc(name)}</h2>")
             for secret in conn["secrets"]:
-                fields.append(f"<p>{esc(secret)} <input name='{esc(secret)}'></p>")
+                fields.append(labeled(secret, secret))
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=connectors>"
             + "".join(fields)
             + "<p><button>Save and continue</button></p>"
-            "<p>Leave blank to skip; email stays disabled until SMTP is set.</p></form>"
+            "<p class=muted>Leave blank to skip; email stays disabled until SMTP is set.</p></form>"
         )
     elif step == "wizard":
         bits = []
         for item in state.loaded.get("wizard") or []:
             bits.append(f"<h2>{esc(item.get('title') or item['name'])}</h2>")
             for field in item.get("fields") or [{"name": item["name"], "label": item["name"]}]:
-                bits.append(
-                    f"<p>{esc(field.get('label') or field['name'])} "
-                    f"<input name='wiz_{esc(field['name'])}'></p>"
-                )
+                fname = f"wiz_{field['name']}"
+                bits.append(labeled(fname, field.get("label") or field["name"]))
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=wizard>"
             + "".join(bits)
@@ -145,7 +185,7 @@ def setup_page(request: Request) -> Response:
             "<p>Self-test: stub model plus each connector.</p>"
             "<p><button>Run self-test</button></p></form>"
         )
-    return _shell(request, title, steps, form)
+    return _shell(request, title, steps, form, current=step)
 
 
 @router.post(SETUP_PATH)
@@ -156,17 +196,24 @@ async def setup_post(request: Request) -> Response:
     store = state.store
     form = await _form(request)
     if not csrf.valid(request, form):
-        return REJECTED
+        return rejected(request)
     current = _current(store)
     posted = form.get("step") or ""
     manifest = state.manifest()
     title, steps = _title(manifest), setup_steps(manifest)
     if posted and posted != current:
-        return _shell(request, title, steps, "<p>That step is not next.</p>", status=400)
+        return _shell(
+            request, title, steps, "<p>That step is not next.</p>", status=400, current=current
+        )
     if current == "box_admin":
         if len(form.get("password") or "") < 8 or not form.get("email"):
             return _shell(
-                request, title, steps, "<p>Need username, password, email.</p>", status=400
+                request,
+                title,
+                steps,
+                "<p>Need username, password, email.</p>",
+                status=400,
+                current=current,
             )
         store.create_admin(form.get("username") or "admin", form["password"], form["email"])
         _advance(store, "model")
@@ -192,13 +239,25 @@ async def setup_post(request: Request) -> Response:
         _advance(store, "self_test")
     elif current == "self_test":
         if not _has_admin(store) or not store.get_setting("llm_provider"):
-            return _shell(request, title, steps, "<p>Finish earlier steps first.</p>", status=400)
+            return _shell(
+                request,
+                title,
+                steps,
+                "<p>Finish earlier steps first.</p>",
+                status=400,
+                current=current,
+            )
         adapter = get_adapter(store.get_setting("llm_provider") or "stub")
         reply = adapter.chat([], [], store.get_setting("llm_model") or "stub")
         green = bool(reply.text) or adapter.name == "stub"
         if not green:
             return _shell(
-                request, title, steps, "<p>Self-test failed. Check the model.</p>", status=400
+                request,
+                title,
+                steps,
+                "<p>Self-test failed. Check the model.</p>",
+                status=400,
+                current=current,
             )
         store.mark_configured()
         store.log("setup", "configured", "self-test green", source="setup")
