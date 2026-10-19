@@ -101,6 +101,10 @@ until Mike enables publishing.
 
 **Working with health records?** When you run a project yourself, you choose an AI provider and host that fit your compliance needs. Our hosting and builds don't process patient health information.
 
+## Troubleshooting
+
+**`docker run` exits 132 with no logs (Apple Silicon / Docker Desktop).** Exit 132 is SIGILL. `python` in the image is fine; `import cryptography.hazmat.bindings._rust` is what dies. cryptography 47+ Linux aarch64 wheels bundle OpenSSL 4.x, which executes the SVE instruction `cntb` when the VM advertises SVE. Docker Desktop's Linux VM (AppleHV) reports those features but does not implement them ([pyca/cryptography#14733](https://github.com/pyca/cryptography/issues/14733)). This image sets `OPENSSL_armcap=0` so OpenSSL uses its generic ARM path. Rebuild with `make build`, or on an older image pass `-e OPENSSL_armcap=0`.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). © 2026 Gold Valley Solutions LLC.

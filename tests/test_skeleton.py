@@ -72,6 +72,15 @@ def test_base_dockerfile_rules() -> None:
     assert 'VOLUME ["/data"]' in text
     assert "HEALTHCHECK" in text and "/health" in text
     assert "COPY keys/gvs_root.pub ./keys/gvs_root.pub" in text
+    # Apple Silicon Docker Desktop: OpenSSL 4.x SVE probe SIGILLs without this.
+    # pyca/cryptography#14733. Do not drop it when bumping cryptography.
+    assert "OPENSSL_armcap=0" in text
+
+
+def test_smoke_imports_cryptography_rust_binding() -> None:
+    text = (REPO / "scripts" / "smoke.sh").read_text()
+    assert "import cryptography.hazmat.bindings._rust" in text
+    assert "/health" in text
 
 
 _ARG_RE = re.compile(r"^ARG\s+([A-Za-z_][A-Za-z0-9_]*)(?:=(\S+))?\s*$")

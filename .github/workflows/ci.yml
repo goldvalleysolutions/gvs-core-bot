@@ -115,9 +115,9 @@ jobs:
             got="$(docker image inspect --format '{{.Architecture}}' "$img")"
             echo "$img: $got"; [ "$got" = "$want" ]
           done
-      - name: docker run + curl -f /health = 200 within 60 s (base)
+      - name: cryptography _rust import + /health = 200 (base)
         run: scripts/smoke.sh gvs-box-base:local 18080 60
-      - name: docker run + curl -f /health = 200 within 60 s (hello-in-a-box)
+      - name: cryptography _rust import + /health = 200 (hello-in-a-box)
         run: scripts/smoke.sh hello-in-a-box:local 18081 60
 
   # Prove the release Bake graph wires hello FROM to the in-graph base (no Hub pull).

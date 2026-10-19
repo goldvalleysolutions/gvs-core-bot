@@ -24,9 +24,17 @@ LABEL org.opencontainers.image.title="gvs-box-base" \
       org.opencontainers.image.vendor="Gold Valley Solutions LLC" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${CORE_VERSION}"
+# cryptography 47+ Linux aarch64 wheels statically link OpenSSL 4.x, which
+# probes SVE via `cntb` in OPENSSL_cpuid_setup. Docker Desktop on Apple Silicon
+# (AppleHV) advertises SVE but does not execute it, so
+# `import cryptography.hazmat.bindings._rust` dies SIGILL (exit 132, no logs).
+# 50.0.2's manylinux_2_17 / 2_28 / 2_34 aarch64 wheels all contain that probe;
+# cryptography<47 fails pip-audit. OPENSSL_armcap=0 is the documented workaround:
+# https://github.com/pyca/cryptography/issues/14733
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    OPENSSL_armcap=0 \
     GVS_CORE_VERSION=${CORE_VERSION} \
     GVS_IMAGE_TAG=${IMAGE_TAG} \
     GVS_BOX_DIR=/box \

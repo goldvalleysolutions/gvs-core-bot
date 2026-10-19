@@ -48,7 +48,7 @@ build: ## Build gvs-box-base (:X.Y.Z, :X.Y, :local), then hello-in-a-box FROM it
 	docker build $(PLATFORM_FLAG) -t hello-in-a-box:$(VERSION) -t hello-in-a-box:local -t hello-in-a-box \
 	  --build-arg IMAGE_TAG=hello-in-a-box:$(VERSION)-local -f boxes/hello/Dockerfile .
 
-smoke: build ## Build, run both images and require /health = 200 within 60 s
+smoke: build ## Build, import cryptography _rust in both images, /health = 200 within 60 s
 	scripts/smoke.sh gvs-box-base:local 18080 60
 	scripts/smoke.sh hello-in-a-box:local 18081 60
 
