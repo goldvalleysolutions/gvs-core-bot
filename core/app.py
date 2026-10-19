@@ -21,7 +21,7 @@ from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
 from core.store import BoxStore
-from core.ui.html import esc, page
+from core.ui.html import esc, labeled, page
 from core.ui.theme import theme_css
 
 
@@ -124,14 +124,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         uid = visitor_key(request)
         name = loaded.get("manifest", {}) or {}
         title = name.get("name") or "Box"
-        nav = "<p><a href='/admin'>Admin</a> · <a href='/docs'>API</a></p>"
+        links = "<a href=/admin>Admin</a> <a href=/docs>API</a>"
         if actor and actor.is_gvs:
-            nav = "<p><a href='/admin'>Admin</a> · <a href='/gvs/role'>Role</a></p>"
+            links = "<a href=/admin>Admin</a> <a href=/gvs/role>Role</a>"
         html = page(
             title,
-            f"<h1>{esc(title)}</h1>{nav}"
-            "<form method=post><p><input name=text size=60 autofocus></p>"
-            "<p><button>Send</button></p></form>",
+            f"<div class=panel><h1>{esc(title)}</h1>"
+            "<form method=post>"
+            f"{labeled('text', 'Message', extra='autofocus')}"
+            "<p><button>Send</button></p></form></div>",
+            box=title,
+            nav=links,
         )
         if UID_COOKIE not in request.cookies:
             html.set_cookie(
@@ -157,9 +160,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         name = (loaded.get("manifest") or {}).get("name") or "Box"
         html = page(
             name,
-            f"<h1>{esc(name)}</h1><p>{esc(result['text'])}</p>"
-            "<form method=post><p><input name=text size=60 autofocus></p>"
-            "<p><button>Send</button></p></form>",
+            f"<div class=panel><h1>{esc(name)}</h1><p>{esc(result['text'])}</p>"
+            "<form method=post>"
+            f"{labeled('text', 'Message', extra='autofocus')}"
+            "<p><button>Send</button></p></form></div>",
+            box=name,
+            nav="<a href=/admin>Admin</a> <a href=/docs>API</a>",
         )
         return html
 

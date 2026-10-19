@@ -18,7 +18,7 @@ from core.auth.users import (
     set_session_cookie,
 )
 from core.sdk.admin_panel import render_panels
-from core.ui.html import esc, mask_secret, page
+from core.ui.html import box_name, esc, labeled, mask_secret, page
 from core.ui.theme import FOOTER_TEXT
 
 router = APIRouter()
@@ -45,7 +45,7 @@ def _nav(gvs: bool) -> str:
             ("/gvs/memory", "Memory"),
             ("/gvs/activity", "Activity"),
         ]
-    return "<nav>" + " ".join(f"<a href='{h}'>{n}</a>" for h, n in links) + "</nav>"
+    return " ".join(f"<a href='{h}'>{n}</a>" for h, n in links)
 
 
 def _open(request: Request, action: str = "", extra: str = "") -> str:
@@ -61,10 +61,12 @@ def admin_login_page(request: Request) -> HTMLResponse:
         "Admin login",
         "<h1>Box admin login</h1>"
         f"{_open(request)}"
-        "<p>Username <input name=username></p>"
-        "<p>Password <input type=password name=password></p>"
+        f"{labeled('username', 'Username', extra='autocomplete=username')}"
+        f"{labeled('password', 'Password', kind='password', extra='autocomplete=current-password')}"
         "<p><button>Log in</button></p></form>",
         csrf=csrf.token(request),
+        box=box_name(request),
+        card=True,
     )
 
 
@@ -77,7 +79,13 @@ async def admin_login(request: Request) -> Response:
         request.app.state.store, form.get("username") or "", form.get("password") or ""
     )
     if not sid:
-        return page("Admin login", "<h1>Box admin login</h1><p>Could not sign in.</p>", status=401)
+        return page(
+            "Admin login",
+            "<h1>Box admin login</h1><p>Could not sign in.</p>",
+            status=401,
+            box=box_name(request),
+            card=True,
+        )
     resp = RedirectResponse("/admin", status_code=303)
     set_session_cookie(resp, sid)
     return resp
@@ -93,27 +101,36 @@ def admin_home(request: Request) -> HTMLResponse:
     allow = ", ".join(store.allowlist())
     panels = render_panels(request.app.state.loaded.get("panels") or [], actor.is_gvs)
     body = (
-        f"{_nav(actor.is_gvs)}<h1>Box settings</h1>"
-        f"<p>Provider: {esc(store.get_setting('llm_provider'))} · "
+        f"<div class=panel><h1>Box settings</h1>"
+        f"<p class=muted>Provider: {esc(store.get_setting('llm_provider'))} · "
         f"model: {esc(store.get_setting('llm_model'))} · "
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
         f"<p>API key: {esc(mask_secret(key)) or 'not set'}</p>"
         f"<p>Email allowlist: {esc(allow)}</p>"
         f"{_open(request, '/admin/settings')}"
-        "<p>Provider <select name=provider><option>stub</option>"
+        "<p><label for=provider>Provider</label>"
+        "<select id=provider name=provider><option>stub</option>"
         "<option>openai_compat</option><option>anthropic</option></select></p>"
-        "<p>Model <input name=model></p>"
-        "<p>API key <input type=password name=api_key></p>"
-        "<p>Spend cap <input name=spend_cap></p>"
-        "<p>Theme YAML</p><p><textarea name=theme rows=6 cols=60></textarea></p>"
-        "<p>Allowlist (comma-separated) <input name=allowlist></p>"
-        "<p>SMTP_HOST <input name=SMTP_HOST> SMTP_PORT <input name=SMTP_PORT size=5></p>"
-        "<p>SMTP_USER <input name=SMTP_USER> "
-        "SMTP_PASSWORD <input type=password name=SMTP_PASSWORD></p>"
-        "<p>SMTP_FROM <input name=SMTP_FROM></p>"
-        f"{panels}<p><button>Save</button></p></form>"
+        f"{labeled('model', 'Model')}"
+        f"{labeled('api_key', 'API key', kind='password', extra='autocomplete=off')}"
+        f"{labeled('spend_cap', 'Spend cap')}"
+        "<p><label for=theme>Theme YAML</label>"
+        "<textarea id=theme name=theme rows=6></textarea></p>"
+        f"{labeled('allowlist', 'Allowlist (comma-separated)')}"
+        f"{labeled('SMTP_HOST', 'SMTP_HOST')}"
+        f"{labeled('SMTP_PORT', 'SMTP_PORT')}"
+        f"{labeled('SMTP_USER', 'SMTP_USER')}"
+        f"{labeled('SMTP_PASSWORD', 'SMTP_PASSWORD', kind='password')}"
+        f"{labeled('SMTP_FROM', 'SMTP_FROM')}"
+        f"{panels}<p><button>Save</button></p></form></div>"
     )
-    return page("Box settings", body, csrf=csrf.token(request))
+    return page(
+        "Box settings",
+        body,
+        csrf=csrf.token(request),
+        box=box_name(request),
+        nav=_nav(actor.is_gvs),
+    )
 
 
 @router.post("/admin/settings")
@@ -165,8 +182,14 @@ def approvals_page(request: Request) -> HTMLResponse:
             "<button>Reject</button></form></li>"
         )
     pending = "".join(items) or "<li>None pending</li>"
-    body = f"{_nav(actor.is_gvs)}<h1>Approvals</h1><ul>{pending}</ul>"
-    return page("Approvals", body, csrf=csrf.token(request))
+    body = f"<div class=panel><h1>Approvals</h1><ul>{pending}</ul></div>"
+    return page(
+        "Approvals",
+        body,
+        csrf=csrf.token(request),
+        box=box_name(request),
+        nav=_nav(actor.is_gvs),
+    )
 
 
 @router.post("/admin/approvals/{aid}/approve")
@@ -227,10 +250,13 @@ def gvs_role(request: Request) -> HTMLResponse:
     text = request.app.state.store.role_text()
     return page(
         "Role",
-        f"{_nav(True)}<h1>Role</h1>"
-        f"{_open(request)}<textarea name=text rows=16 cols=80>{esc(text)}</textarea>"
-        "<p><button>Save</button></p></form>",
+        f"<div class=panel><h1>Role</h1>"
+        f"{_open(request)}<p><label for=text>Role</label>"
+        f"<textarea id=text name=text rows=16>{esc(text)}</textarea></p>"
+        "<p><button>Save</button></p></form></div>",
         csrf=csrf.token(request),
+        box=box_name(request),
+        nav=_nav(True),
     )
 
 
@@ -253,16 +279,20 @@ def gvs_skills(request: Request) -> HTMLResponse:
     blocks = []
     for skill in request.app.state.store.skills():
         hidden = f"<input type=hidden name=name value='{esc(skill['name'])}'>"
+        sid = esc(skill["name"])
         blocks.append(
-            f"<h2>{esc(skill['name'])}</h2>"
+            f"<h2>{sid}</h2>"
             f"{_open(request, extra=hidden)}"
-            f"<textarea name=text rows=12 cols=80>{esc(skill['text'])}</textarea>"
+            f"<p><label for=text_{sid}>Skill</label>"
+            f"<textarea id=text_{sid} name=text rows=12>{esc(skill['text'])}</textarea></p>"
             "<p><button>Save</button></p></form>"
         )
     return page(
         "Skills",
-        f"{_nav(True)}<h1>Skills</h1>{''.join(blocks)}",
+        f"<div class=panel><h1>Skills</h1>{''.join(blocks)}</div>",
         csrf=csrf.token(request),
+        box=box_name(request),
+        nav=_nav(True),
     )
 
 
@@ -288,8 +318,10 @@ def gvs_memory(request: Request) -> HTMLResponse:
     facts = store.facts("visitor")
     return page(
         "Memory",
-        f"{_nav(True)}<h1>Memory</h1><p>Facts: {esc(facts)}</p>"
-        f"<p>Summaries: {esc(store.summaries('visitor'))}</p>",
+        f"<div class=panel><h1>Memory</h1><p>Facts: {esc(facts)}</p>"
+        f"<p>Summaries: {esc(store.summaries('visitor'))}</p></div>",
+        box=box_name(request),
+        nav=_nav(True),
     )
 
 
@@ -301,7 +333,12 @@ def gvs_activity(request: Request) -> HTMLResponse:
         f"<li>{esc(r['ts'])} {esc(r['action'])} {esc(r['detail'][:120])}</li>"
         for r in request.app.state.store.activity()
     )
-    return page("Activity", f"{_nav(True)}<h1>Activity</h1><ul>{rows}</ul>")
+    return page(
+        "Activity",
+        f"<div class=panel><h1>Activity</h1><ul>{rows}</ul></div>",
+        box=box_name(request),
+        nav=_nav(True),
+    )
 
 
 @router.get("/gvs")
@@ -309,4 +346,9 @@ def gvs_activity(request: Request) -> HTMLResponse:
 def gvs_home(request: Request) -> HTMLResponse:
     if _gvs(request):
         return NOT_FOUND
-    return page("GVS", f"{_nav(True)}<h1>GVS</h1><p>{esc(FOOTER_TEXT)}</p>")
+    return page(
+        "GVS",
+        f"<div class=panel><h1>GVS</h1><p>{esc(FOOTER_TEXT)}</p></div>",
+        box=box_name(request),
+        nav=_nav(True),
+    )
