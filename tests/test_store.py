@@ -4,9 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import cryptography.hazmat.bindings._rust as rust_binding
+
 from core.config import DEFAULT_DB_NAME, DEFAULT_KEY_NAME
 from core.store import KEY_MODE, BoxStore
 from tests.conftest import HELLO, app_client, complete_setup, make_settings
+
+
+def test_cryptography_rust_binding_imports() -> None:
+    """The rust OpenSSL binding must load; SIGILL here is the AppleHV wheel bug."""
+    assert rust_binding is not None
 
 
 def test_single_store(tmp_path: Path) -> None:
