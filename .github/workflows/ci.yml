@@ -51,6 +51,12 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: python -m pip install --require-hashes -r requirements-dev.txt
+      - name: Fetch test for AC-14
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git -c "http.extraheader=AUTHORIZATION: bearer ${GH_TOKEN}" \
+            fetch --depth=1 origin +refs/heads/test:refs/remotes/origin/test
       - run: make test
 
   gitleaks:

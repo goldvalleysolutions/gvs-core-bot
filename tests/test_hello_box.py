@@ -65,6 +65,7 @@ def test_hello_hours_tool_is_registered(tmp_path: Path) -> None:
 
 
 def test_role_pr_does_not_change_core() -> None:
+    # CI pytest fetches origin/test (shallow PR checkouts omit other branches).
     diff = subprocess.check_output(
         ["git", "diff", "--stat", "origin/test", "--", "core/"],
         cwd=REPO,
