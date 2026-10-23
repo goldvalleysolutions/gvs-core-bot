@@ -4,6 +4,7 @@ from core.services.actions import approve, get_request, reject, request_action
 from core.services.ask import ask
 from core.services.lookup import list_items, search
 from core.services.mcp import (
+    ALLOWED_MCP_HOSTS,
     CORE_MCP_TOOLS,
     DEFAULT_MCP_EXPOSE,
     MCP_MODES,
@@ -20,6 +21,7 @@ from core.services.mcp import (
 )
 
 __all__ = [
+    "ALLOWED_MCP_HOSTS",
     "CORE_MCP_TOOLS",
     "DEFAULT_MCP_EXPOSE",
     "MCP_MODES",

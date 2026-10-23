@@ -99,7 +99,7 @@ def email_send(
         (smtp_send or _smtp_send)(cfg, msg)
     except Exception as exc:
         store.log(actor, "email.send", f"to={to} subject={subject} result=error", source=source)
-        raise EmailRefused(f"send failed: {exc}") from exc
+        raise EmailRefused("send failed") from exc
     store.log(actor, "email.send", f"to={to} subject={subject} result=sent", source=source)
     return "sent"
 

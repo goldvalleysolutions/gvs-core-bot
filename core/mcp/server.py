@@ -16,6 +16,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp
 
 from core.services import (
+    ALLOWED_MCP_HOSTS,
     RateLimiter,
     call_mcp,
     list_mcp_tools,
@@ -101,6 +102,22 @@ def build_server(store: BoxStore, manifest_of: Callable[[], dict[str, Any] | Non
     return Server("gvs-box", on_list_tools=on_list_tools, on_call_tool=on_call_tool)
 
 
+def mcp_transport_security() -> TransportSecuritySettings:
+    """SDK Host/Origin allow-lists (DNS-rebinding protection on)."""
+    hosts: list[str] = []
+    origins: list[str] = []
+    for raw in sorted(ALLOWED_MCP_HOSTS):
+        label = f"[{raw}]" if ":" in raw else raw
+        hosts.extend([label, f"{label}:*"])
+        for scheme in ("http", "https"):
+            origins.extend([f"{scheme}://{label}", f"{scheme}://{label}:*"])
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=hosts,
+        allowed_origins=origins,
+    )
+
+
 def mount_mcp(app: Any, store: BoxStore) -> None:
     def manifest_of() -> dict[str, Any] | None:
         getter = getattr(app.state, "manifest", None)
@@ -111,7 +128,7 @@ def mount_mcp(app: Any, store: BoxStore) -> None:
         streamable_http_path="/",
         stateless_http=True,
         json_response=True,
-        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+        transport_security=mcp_transport_security(),
     )
     app.state.mcp_session_manager = server.session_manager
     app.add_middleware(McpGate, store=store)

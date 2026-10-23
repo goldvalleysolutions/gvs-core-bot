@@ -6,6 +6,12 @@ import ast
 import json
 from pathlib import Path
 
+from core.services.mcp import (
+    call_mcp,
+    origin_allowed,
+    set_mcp,
+    verify_token,
+)
 from tests.conftest import HELLO, MCP_BOX, REPO, app_client, complete_setup, html_post
 from tests.fakesmtp import FakeSMTP
 from tests.mcp_helpers import (
@@ -348,6 +354,152 @@ def test_mcp_expose_schema(hello_copy: Path) -> None:
     path.write_text(path.read_text() + "\nmcp:\n  expose: [ask, not.a.real.tool]\n")
     with __import__("pytest").raises(ManifestError, match="mcp.expose"):
         load_manifest(hello_copy)
+
+
+def test_origin_allowed_uses_host_allow_list() -> None:
+    assert origin_allowed(None, "127.0.0.1")
+    assert origin_allowed(None, "127.0.0.1:8080")
+    assert origin_allowed(None, "testserver")
+    assert origin_allowed(None, "[::1]:9")
+    assert origin_allowed("http://127.0.0.1:9", "127.0.0.1:9")
+    assert origin_allowed("http://localhost", "localhost")
+    assert origin_allowed("https://host.docker.internal:8080", "host.docker.internal:8080")
+    # no-Origin + Host==Origin-style attacker host is not safe
+    assert not origin_allowed(None, "evil.example")
+    assert not origin_allowed("http://evil.example", "evil.example")
+    # unknown Origin rejected even when Host is allowed
+    assert not origin_allowed("https://evil.example", "127.0.0.1")
+    assert not origin_allowed("https://evil.example", "testserver")
+    assert not origin_allowed("null", "127.0.0.1")
+    assert not origin_allowed(None, "")
+
+
+def test_mcp_rejects_unknown_origin(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    token = enable_mcp(client)
+    resp = client.get(
+        "/mcp",
+        headers={"Authorization": f"Bearer {token}", "Origin": "https://evil.example"},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "origin_rejected"
+
+
+def test_mcp_rejects_unknown_host(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    token = enable_mcp(client)
+    resp = client.get(
+        "/mcp",
+        headers={"Authorization": f"Bearer {token}", "Host": "evil.example"},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "origin_rejected"
+
+
+def test_mcp_rejects_matching_unknown_host_and_origin(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    token = enable_mcp(client)
+    resp = client.get(
+        "/mcp",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Host": "evil.example",
+            "Origin": "http://evil.example",
+        },
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error"] == "origin_rejected"
+
+
+def test_mcp_missing_origin_ok_when_host_allowed(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    token = enable_mcp(client)
+    resp = client.get("/mcp", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code != 403
+    assert resp.status_code != 401
+
+
+def test_mcp_dns_rebinding_protection_enabled() -> None:
+    from core.mcp.server import mcp_transport_security
+
+    settings = mcp_transport_security()
+    assert settings.enable_dns_rebinding_protection is True
+    assert "127.0.0.1:*" in settings.allowed_hosts
+    assert "testserver" in settings.allowed_hosts
+    assert "http://127.0.0.1:*" in settings.allowed_origins
+    assert "https://evil.example" not in settings.allowed_origins
+
+
+def test_verify_token_compares_hashes_in_constant_time(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    store = client.app.state.store
+    set_mcp(store, enabled=True)
+    issued = client.post("/api/admin/mcp/tokens", json={"name": "one"}).json()
+    other = client.post("/api/admin/mcp/tokens", json={"name": "two"}).json()
+    row = verify_token(store, issued["token"])
+    assert row is not None
+    assert row["name"] == "one"
+    assert "token_hash" not in row
+    assert verify_token(store, other["token"])["name"] == "two"
+    assert verify_token(store, "mcp_not_a_real_token") is None
+    assert verify_token(store, "") is None
+    services = (REPO / "core" / "services" / "mcp.py").read_text()
+    store_src = (REPO / "core" / "store" / "db.py").read_text()
+    assert "compare_digest" in services
+    assert "token_hash=?" not in store_src
+
+
+def test_mcp_enable_disable_and_mode_logged(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    store = client.app.state.store
+    assert client.post("/api/admin/mcp", json={"enabled": True}).status_code == 200
+    logs = store.activity()
+    assert any(r["action"] == "mcp.enabled" and r["source"] == "admin" for r in logs)
+    assert client.post("/api/admin/mcp", json={"mode": "write_without_approval"}).status_code == 200
+    logs = store.activity()
+    assert any(
+        r["action"] == "mcp.mode"
+        and "write_without_approval" in r["detail"]
+        and r["source"] == "admin"
+        for r in logs
+    )
+    assert client.post("/api/admin/mcp", json={"enabled": False}).status_code == 200
+    logs = store.activity()
+    assert any(r["action"] == "mcp.disabled" and r["source"] == "admin" for r in logs)
+
+
+def test_call_mcp_unexpected_error_is_generic(tmp_path: Path, monkeypatch: object) -> None:
+    client = app_client(MCP_BOX, tmp_path / "data")
+    complete_setup(client)
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    store = client.app.state.store
+    set_mcp(store, enabled=True, mode="write_without_approval")
+
+    def boom(*_a: object, **_k: object) -> None:
+        raise RuntimeError("SMTP AUTH failed user=alice secret=xyz host=10.0.0.8")
+
+    monkeypatch.setattr("core.services.mcp.request_action", boom)
+    result = call_mcp(
+        store,
+        "notes",
+        {"text": "x"},
+        "mcp:ci",
+        ["notes"],
+        {"mcp": {"expose": ["ask", "search", "list_items", "notes"]}},
+    )
+    assert result == {"status": "error", "error": "request failed"}
+    blob = str(result)
+    assert "SMTP" not in blob
+    assert "alice" not in blob
+    assert "10.0.0.8" not in blob
 
 
 def test_mcp_adapters_have_no_sql() -> None:

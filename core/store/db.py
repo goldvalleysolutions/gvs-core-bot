@@ -348,11 +348,10 @@ class BoxStore:
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def mcp_token_by_hash(self, token_hash: str) -> dict[str, Any] | None:
-        row = self.cx.execute(
-            "SELECT * FROM mcp_tokens WHERE token_hash=?", (token_hash,)
-        ).fetchone()
-        return dict(row) if row else None
+    def mcp_token_rows(self) -> list[dict[str, Any]]:
+        """All token rows including hashes. Auth compares in the service layer."""
+        rows = self.cx.execute("SELECT id, name, token_hash, revoked FROM mcp_tokens").fetchall()
+        return [dict(r) for r in rows]
 
     def get_mcp_token(self, tid: str) -> dict[str, Any] | None:
         row = self.cx.execute("SELECT * FROM mcp_tokens WHERE id=?", (tid,)).fetchone()
