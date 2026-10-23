@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,7 @@ def test_hello_manifest_validates() -> None:
     manifest = load_manifest(HELLO)
     assert manifest["slug"] == "hello"
     assert set(B3_REQUIRED) <= set(manifest)
-    assert manifest["tools_allowed"] == ["clock.now", "notes", "email.send"]
+    assert manifest["tools_allowed"] == ["clock.now", "notes", "email.send", "hours.today"]
     assert "web" not in " ".join(manifest["tools_allowed"])
     assert "browse" not in " ".join(manifest["tools_allowed"])
     smtp = manifest["connectors"]["smtp"]
@@ -83,8 +84,11 @@ def test_missing_referenced_file(hello_copy: Path) -> None:
 
 
 def test_too_many_custom_tools(hello_copy: Path) -> None:
-    for i in range(4):
-        (hello_copy / "tools" / f"t{i}.py").write_text("")
+    tools = hello_copy / "tools"
+    n = 0
+    while len(list(tools.glob("*.py"))) < 4:
+        (tools / f"extra_{n}.py").write_text("")
+        n += 1
     with pytest.raises(ManifestError, match="4 tool files found, the limit is 3"):
         load_manifest(hello_copy)
 
@@ -146,7 +150,8 @@ def test_core_pin_mismatch_refuses_start(hello_copy: Path, tmp_path: Path) -> No
 def test_empty_wizard_tools_connectors_allowed(hello_copy: Path) -> None:
     path = hello_copy / "box.yaml"
     text = path.read_text()
-    path.write_text(text.replace("  - clock.now\n  - notes\n  - email.send\n", ""))
-    path.write_text(path.read_text().replace("tools_allowed:\n", "tools_allowed: []\n"))
+    text = text.replace("wizard: [hours]", "wizard: []")
+    text = re.sub(r"tools_allowed:\n(?:  - .+\n)+", "tools_allowed: []\n", text)
+    path.write_text(text)
     manifest = load_manifest(hello_copy)
     assert manifest["wizard"] == [] and manifest["tools_allowed"] == []

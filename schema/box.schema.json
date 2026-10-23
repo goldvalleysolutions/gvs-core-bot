@@ -162,6 +162,20 @@
           "description": "Tools offered over MCP. Names must be core MCP tools or in tools_allowed."
         }
       }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Usage profile for the README cost table.",
+      "properties": {
+        "runs": {
+          "type": "string"
+        },
+        "turns_per_chat": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
     }
   }
 }

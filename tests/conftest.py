@@ -96,5 +96,8 @@ def complete_setup(
     html_post(client, "/setup", payload)
     page = client.get("/setup")
     if "value=wizard" in page.text:
-        html_post(client, "/setup", {"step": "wizard"})
+        wiz = {"step": "wizard"}
+        if "wiz_hours" in page.text:
+            wiz["wiz_hours"] = "7:00-15:00"
+        html_post(client, "/setup", wiz)
     html_post(client, "/setup", {"step": "self_test"})
