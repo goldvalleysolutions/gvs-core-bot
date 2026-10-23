@@ -21,7 +21,7 @@ Evidence = CI run link, test name, command output or screenshot. Not "works on m
 | AC-10 | Release on `main`: `X.Y.Z`, `X.Y`, `latest` + GitHub release (gated by `PUBLISH_ENABLED`) | `release.yml`; dry-run log | ⬜ |
 | AC-11 | README quick start ≤ 5 min | README diff; timed fresh run | ⬜ |
 | AC-12 | gitleaks clean, audits 0, ruff clean, core ≤ ~2,500 lines | CI log; `cloc core/` | ⬜ |
-| AC-13 | Mike's 6-step Hello in a Box test on arm64 | Screenshots per step (PR 3) | ⬜ |
+| AC-13 | Mike's Hello in a Box test on arm64 (steps 1–9 incl. MCP) | `test_hello_eight_steps`, `test_hello_step_9_mcp`; CI `hello-steps` | ⬜ |
 | AC-14 | Strict core/role separation via `core/sdk` | `test_extension_points.py`; `git diff --stat core/` = 0 in role PRs | ⬜ |
 | AC-15 | Core version pin enforced | `test_core_pin_mismatch_refuses`, `test_health_503_when_core_pin_not_satisfied` | ⬜ |
 | AC-16 | Apache-2.0 LICENSE + NOTICE; no ATeam dependency | `test_license_is_apache_2`; `rg -n -i ateam core/ requirements*.txt` | ⬜ |

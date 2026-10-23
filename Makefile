@@ -7,7 +7,7 @@ MINOR := $(basename $(VERSION))
 PLATFORM_FLAG := $(if $(PLATFORM),--platform $(PLATFORM),)
 
 .DEFAULT_GOAL := help
-.PHONY: help install lock test lint format lint-box audit secrets build smoke check mcp-e2e
+.PHONY: help install lock test lint format lint-box audit secrets build smoke check hello-steps mcp-e2e
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -51,6 +51,9 @@ build: ## Build gvs-box-base (:X.Y.Z, :X.Y, :local), then hello-in-a-box FROM it
 smoke: build ## Build, import cryptography _rust in both images, /health = 200 within 60 s
 	scripts/smoke.sh gvs-box-base:local 18080 60
 	scripts/smoke.sh hello-in-a-box:local 18081 60
+
+hello-steps: ## AC-13 steps 1–9 against hello-in-a-box:local (stub + fake SMTP + MCP)
+	scripts/hello-steps.sh hello-in-a-box:local 18082
 
 mcp-e2e: ## Official MCP client against a running image (used by CI mcp-e2e)
 	$(PYTHON) scripts/mcp_e2e.py --image gvs-box-base:local --box tests/fixtures/mcp-box

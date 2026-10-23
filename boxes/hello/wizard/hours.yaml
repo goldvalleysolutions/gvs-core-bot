@@ -1,0 +1,5 @@
+title: Café hours
+fields:
+  - name: hours
+    label: Opening hours (shown by hours.today)
+    default: "7:00-15:00"

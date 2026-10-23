@@ -73,3 +73,15 @@ class FakeSMTP:
                     send("221 bye\r\n")
                     return
                 send("250 OK\r\n")
+
+
+if __name__ == "__main__":
+    import time
+
+    smtp = FakeSMTP(host="0.0.0.0").start()
+    print(smtp.port, flush=True)
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        smtp.close()

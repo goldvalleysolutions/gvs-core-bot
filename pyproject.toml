@@ -46,8 +46,8 @@ extend-exclude = [".venv"]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105"]
-"scripts/mcp_e2e.py" = ["S101", "S104", "S105", "S603", "S607"]
+"tests/**" = ["S101", "S104", "S105"]
+"scripts/**" = ["S101", "S104", "S108", "S310", "S603", "S607"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

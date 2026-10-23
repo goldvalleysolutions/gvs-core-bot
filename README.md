@@ -1,26 +1,27 @@
-# gvs-box-base: the Role in a Box core
+# Hello in a Box
 
-**Role in a Box** bots each do one job, like a member of staff: a specific role, only the tools
-for that job, memory, and a two-level admin. This repo is the shared core image
-(`gvs-box-base`) that every **[Role] in a Box** product builds on. **Hello in a Box**
-(`boxes/hello/`), a tiny café greeter, proves it works.
+A tiny café greeter that proves the **Role in a Box** core (`gvs-box-base`): one
+image, first-boot `/setup`, memory, an allowlisted tool set, and the Gold Valley
+Solutions theme. This repo builds the core image and the reference role
+`hello-in-a-box`.
 
-> **Status: PR 3a MCP adapter, private repo.** `/setup`, chat, box admin, the GVS signed-token
-> login (`cli/gvs-root`), REST + OpenAPI, MCP at `/mcp` (off by default), and `/health` are in
-> this build. **There is no public Docker Hub image yet.** It is published only after Mike
-> merges `test` into `main` *and* turns publishing on (`PUBLISH_ENABLED`). Until then, build
-> it locally. Images publish as `goldvalleysolutions/<slug>-in-a-box`.
+> **Status: PR 3b Hello + MCP in `test`.** `/setup`, chat, box admin, the GVS
+> signed-token login (`cli/gvs-root`), REST + OpenAPI, MCP at `/mcp` (off by
+> default), and `/health` are in this build. **There is no public Docker Hub
+> image yet.** It is published only after Mike merges `test` into `main` *and*
+> turns publishing on (`PUBLISH_ENABLED`). Until then, build it locally. Images
+> publish as `goldvalleysolutions/<slug>-in-a-box`.
 
-_Screenshot: coming in PR 3._
+_Screenshot: first-boot `/setup` and chat after the self-test (this PR)._
 
-## Quick start
+## Up and running in 5 minutes
 
-Until publishing is enabled, build it yourself (Docker or Colima, arm64 or amd64):
+Until publishing is on, build it yourself (Docker or Colima, arm64 or amd64):
 
 ```bash
 git clone git@github.com:goldvalleysolutions/gvs-box-base.git
 cd gvs-box-base
-make build          # builds gvs-box-base:0.1.0 (+ :0.1), then hello-in-a-box FROM it
+make build          # gvs-box-base:0.1.0 (+ :0.1), then hello-in-a-box FROM it
 docker run -d -p 8080:8080 -v hello-data:/data hello-in-a-box
 ```
 
@@ -34,43 +35,53 @@ volume, write-only and masked. Setup ends with a self-test.
 REST with OpenAPI at `/docs`. MCP is off until the box admin enables it at `/admin/mcp`
 and issues a token; see [docs/mcp.md](docs/mcp.md) for what goes through MCP vs REST.
 
-Once publishing is on, the same image is:
+Once publishing is on:
 
 ```bash
 docker run -d -p 8080:8080 -v hello-data:/data goldvalleysolutions/hello-in-a-box
 ```
 
-## Prerequisites for live mode
+The role README (`boxes/hello/README.md`) has Mike's try-it notes (steps 1–9).
 
-The stub model needs nothing and costs $0. For live mode, enter one of these on `/setup`
-(or later in admin). Default spend cap is **$25/month** (box admin may override); at the
-cap the box falls back to the stub model.
+## What it can do
 
-| Provider | Where to get a key | Cost |
-|---|---|---|
-| Anthropic | console.anthropic.com | Pay per use, capped by the box's monthly spend cap |
-| OpenAI-compatible (OpenAI, OpenRouter, xAI) | the vendor's console | Pay per use, capped by the box's monthly spend cap |
+- Greet visitors and answer five café FAQs
+- `clock.now`, `hours.today`, `notes`, and `email.send` (after SMTP on `/setup`)
+- Remember a name across `docker restart`
+- Refuse web browsing; only `tools_allowed` tools run
+- MCP at `/mcp` after the box admin turns it on and issues a token
 
-Keys are stored only in your box's `/data` volume: never in the image, the repo or CI.
+## Prerequisites
 
-## Admin levels
+The stub model needs nothing and costs $0. For live mode, enter a key on `/setup`
+(Anthropic, OpenAI, OpenRouter, or xAI). Default spend cap is **$25/month**.
+CI never holds a provider key. Email tests use a fake SMTP server.
+
+## Estimated monthly cost
+
+Hello's `box.yaml` profile is **10 chats/day** × **4 turns**. Stub = **$0**.
+Live planning range $0.01–0.03/turn; the box falls back to stub at **$25**.
+
+| How often | How chatty | Est. / month (live) | Notes |
+|---|---|---|---|
+| Light (2 chats/day) | Short (2 turns) | $0–2 | Under the cap |
+| Typical (10 chats/day) | 4 turns | $5–15 | Hello `cost:` profile |
+| Heavy (30 chats/day) | Long (8 turns) | up to **$25** | Then stub |
+| Stub only | any | **$0** | CI and first boot |
+
+## Admin
 
 | | Box admin (client staff) | GVS operator (signed token) |
 |---|---|---|
 | LLM provider, model, API key | ✅ | ✅ |
 | Tool / connector credentials | ✅ | ✅ |
 | Theme, spend cap, health, approvals, MCP | ✅ | ✅ |
-| Role, skills, allowed tools | ❌ | ✅ |
-| Memory, activity logs, chats, users | ❌ | ✅ |
+| Role, skills, allowed tools | ❌ 404 | ✅ |
+| Memory, activity logs, chats, users | ❌ 404 | ✅ |
 
-Box admin is created on the first-boot `/setup` screen. The GVS operator login is
-GVS-only: `cli/gvs-root login <box-url> --box-id <id>` signs a short-lived Ed25519
-token (at most 15 minutes, one-time nonce, bound to that box) against the public
-key shipped in the image (`keys/gvs_root.pub`). The CLI reads `~/.ssh/gvs_root` on
-Mike's machines (`--key` to override). There is no password for that login and no
-self-hoster key option. Clients never see it; `/setup` does not create it.
-
-A **Powered by Gold Valley Solutions** footer always shows and cannot be hidden.
+Box admin is created on `/setup`. The GVS operator login is `cli/gvs-root login`
+(short-lived Ed25519 token, `keys/gvs_root.pub`). No password, no self-hoster
+root. A **Powered by Gold Valley Solutions** footer always shows.
 
 ## Configuration
 
@@ -85,6 +96,33 @@ A **Powered by Gold Valley Solutions** footer always shows and cannot be hidden.
 | Spend cap | box admin | Default $25/month; override in admin; fallback to stub at the cap |
 | Version | `VERSION` | Drives image tags `X.Y.Z`, `X.Y`, `latest` |
 
+## Updates and backups
+
+`make build` (or pull a published tag). Back up `box.db` and `box.key`
+separately. Delete the volume to start over.
+
+## FAQ
+
+**Working with health records?** When you run a project yourself, you choose an
+AI provider and host that fit your compliance needs. Our hosting and builds
+don't process patient health information.
+
+**Can it browse the web?** No. That is not on `tools_allowed` and a call is
+refused and logged.
+
+**Does CI send real email?** No. Tests and the image job use a local fake SMTP
+server.
+
+## Help and paid services
+
+Gold Valley Solutions offers paid **setup, configuration, training and hosting**.
+See the [box pricing page](https://www.goldvalleysolutions.com/).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+© 2026 Gold Valley Solutions LLC.
+
 ## Development
 
 ```bash
@@ -92,21 +130,10 @@ git clone git@github.com:goldvalleysolutions/gvs-box-base.git && cd gvs-box-base
 python3.12 -m venv .venv && . .venv/bin/activate
 make install        # pinned, hash-checked dev dependencies
 make check          # ruff + pytest + pip-audit + lint-box BOX=hello
-make smoke          # docker build both images, run them, /health = 200 within 60 s
+make smoke          # docker build both images, /health = 200 within 60 s
+make hello-steps    # AC-13 against hello-in-a-box:local
 ```
 
-Building a new role: [docs/extending.md](docs/extending.md). Rules for contributors and bots:
-[AGENTS.md](AGENTS.md). PRs go to `test`; only Mike merges `main`. Releases stay a dry run
-until Mike enables publishing.
-
-## FAQ
-
-**Working with health records?** When you run a project yourself, you choose an AI provider and host that fit your compliance needs. Our hosting and builds don't process patient health information.
-
-## Troubleshooting
-
-**`docker run` exits 132 with no logs (Apple Silicon / Docker Desktop).** Exit 132 is SIGILL. `python` in the image is fine; `import cryptography.hazmat.bindings._rust` is what dies. cryptography 47+ Linux aarch64 wheels bundle OpenSSL 4.x, which executes the SVE instruction `cntb` when the VM advertises SVE. Docker Desktop's Linux VM (AppleHV) reports those features but does not implement them ([pyca/cryptography#14733](https://github.com/pyca/cryptography/issues/14733)). This image sets `OPENSSL_armcap=0` so OpenSSL uses its generic ARM path. Rebuild with `make build`, or on an older image pass `-e OPENSSL_armcap=0`.
-
-## License
-
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). © 2026 Gold Valley Solutions LLC.
+Building a new role: [docs/extending.md](docs/extending.md). MCP:
+[docs/mcp.md](docs/mcp.md). Rules: [AGENTS.md](AGENTS.md). PRs go to `test`;
+only Mike merges `main`.
