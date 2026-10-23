@@ -28,8 +28,20 @@ def request_action(
         aid = store.add_approval(tool, args, actor)
         store.log(actor, "approval", f"id={aid} tool={tool} status=pending", source=source)
         return {"status": "pending_approval", "id": aid, "tool": tool}
-    result = call(tool, args, allowed, store, actor)
+    result = call(tool, args, allowed, store, actor, source=source)
     return {"status": "ok", "result": result}
+
+
+def get_request(store: BoxStore, aid: str) -> dict[str, Any]:
+    row = store.get_approval(aid)
+    if row is None:
+        return {"status": "missing"}
+    return {
+        "status": row["status"],
+        "id": row["id"],
+        "tool": row["tool"],
+        "result": row.get("result") or "",
+    }
 
 
 def approve(store: BoxStore, aid: str, actor: str, allowed: list[str]) -> dict[str, Any]:

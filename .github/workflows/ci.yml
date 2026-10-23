@@ -160,3 +160,30 @@ jobs:
           docker buildx bake --file docker-bake.hcl \
             --set "*.platform=linux/amd64" \
             --set "*.output=type=cacheonly"
+
+  mcp-e2e:
+    name: mcp-e2e (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install --require-hashes -r requirements-dev.txt
+      - name: Build base image (no push)
+        run: make build PLATFORM=${{ matrix.platform }}
+      - name: Official MCP client, 3 modes (stub LLM, fake SMTP)
+        run: python scripts/mcp_e2e.py --image gvs-box-base:local --box tests/fixtures/mcp-box

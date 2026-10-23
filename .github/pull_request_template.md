@@ -25,6 +25,16 @@ Evidence = CI run link, test name, command output or screenshot. Not "works on m
 | AC-14 | Strict core/role separation via `core/sdk` | `test_extension_points.py`; `git diff --stat core/` = 0 in role PRs | ⬜ |
 | AC-15 | Core version pin enforced | `test_core_pin_mismatch_refuses`, `test_health_503_when_core_pin_not_satisfied` | ⬜ |
 | AC-16 | Apache-2.0 LICENSE + NOTICE; no ATeam dependency | `test_license_is_apache_2`; `rg -n -i ateam core/ requirements*.txt` | ⬜ |
+| AC-20 | MCP off by default; `/mcp` is 404 until enabled | `test_mcp_off_by_default`, `test_mcp_off_blocks_calls` | ⬜ |
+| AC-21 | MCP tokens issued once, hashed, separate from admin, revocable | `test_mcp_token_*` | ⬜ |
+| AC-22 | Admin/root/keys/settings never on MCP | `test_mcp_tools_list_surface`, `test_mcp_cannot_reach_admin_routes`, `test_ask_does_not_leak_keys` | ⬜ |
+| AC-23 | Same guards as chat; log `source: mcp` | `test_mcp_allowlist`, `test_mcp_spend_cap`, `test_mcp_email_limits`, `test_mcp_logged` | ⬜ |
+| AC-24 | One service layer; thin adapters | `test_rest_mcp_parity`, `test_mcp_adapters_have_no_sql` | ⬜ |
+| AC-25 | CI official MCP client, 3 modes, both arches | CI job `mcp-e2e` | ⬜ |
+| AC-26 | Role tools via `expose=` + `mcp.expose` | `test_role_tool_exposed_over_mcp`, `test_mcp_expose_schema` | ⬜ |
+| AC-27 | MCP mode default read only; tokens follow the mode | `test_mcp_mode_*` | ⬜ |
+| AC-28 | Read only hides write tools; ask cannot act | `test_read_only_*` | ⬜ |
+| AC-29 | Write with approval / without approval | `test_write_with_approval_*`, `test_write_without_approval_runs_with_guards` | ⬜ |
 
 ## Checks
 - [ ] `make lint` clean

@@ -8,11 +8,12 @@ import threading
 
 
 class FakeSMTP:
-    def __init__(self) -> None:
+    def __init__(self, host: str = "127.0.0.1") -> None:
         self.messages: list[bytes] = []
+        self.host = host
         self._sock = socket.socket()
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self._sock.bind(("127.0.0.1", 0))
+        self._sock.bind((host, 0))
         self._sock.listen(5)
         self.port = self._sock.getsockname()[1]
         self._stop = False

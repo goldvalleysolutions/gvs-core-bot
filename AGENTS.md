@@ -28,7 +28,7 @@ and `skills/*/SKILL.md` are seeded into that DB on first boot. Do not add a seco
 
 ## Code rules
 1. **Small modules.** Core code lives in
-   `core/{sdk,plugins,config,setup,loop,llm,tools,memory,admin,auth,ui,store,services,api}/` plus `core/app.py`. One job per module; split a file before
+   `core/{sdk,plugins,config,setup,loop,llm,tools,memory,admin,auth,ui,store,services,api,mcp}/` plus `core/app.py`. One job per module; split a file before
    it passes ~300 lines. Keep core Python (excluding tests) at or under ~3,000 lines (`cloc core/`).
 2. **One config loader.** Settings, `VERSION` and `box.yaml` are read only through
    `core/config/`. No other module reads env vars or config files directly.

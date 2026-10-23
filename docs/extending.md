@@ -35,6 +35,7 @@ Names: core repo and image `gvs-box-base`; role image `<ns>/<slug>-in-a-box`
 | Connectors | `/box/connectors/*.py`, listed under `connectors` | subclass `core.sdk.connector.Connector` (stub + live); secret **names** in `box.yaml` | contract only |
 | Setup steps | `/box/wizard/*.yaml`, listed under `wizard` | extra steps appended to the core first-boot `/setup` flow | contract only |
 | Admin panels | `/box/admin/*.yaml`, listed under `admin_panels` | fields + `level: box_admin` or `root` | contract only |
+| MCP tools | `@tool(..., expose=["mcp"])` + optional `mcp.expose` in `box.yaml` | Core offers `ask`, `search`, `list_items` (and `get_request` in write modes). A role tool is listed only if it is allowed, exposed, and named in `mcp.expose`. See [mcp.md](mcp.md). | core adapter |
 
 The plugin loader (`core/plugins/`, PR 2) reads `/box/box.yaml` at startup and registers
 everything above. Contracts in `core/sdk/` change only with a minor (new point) or major
@@ -48,6 +49,18 @@ enters the tool credentials the box's `connectors` declare, then any box steps u
 A role can add steps but cannot skip or replace the core flow. The GVS operator
 login (`cli/gvs-root`, default private key `~/.ssh/gvs_root` on Mike's machines)
 is GVS-only and is not part of `/setup`.
+
+## MCP (Hello test step 9 uses this later)
+MCP ships in the core at `/mcp`. A role does not edit `core/`. To offer extra
+tools to an assistant, set `expose=["mcp"]` on the tool and list the name in
+`box.yaml`:
+
+```yaml
+mcp: { expose: [ask, search, list_items, email.send] }
+```
+
+Default expose is `ask`, `search`, `list_items`. Bad names fail the schema
+check. Hello's try-it notes for step 9 land with the Hello role (PR 3b).
 
 ## Storage
 Everything the core saves lives in **one** SQLite file, `/data/box.db`: settings,

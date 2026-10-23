@@ -146,6 +146,22 @@
         "pattern": "\\.ya?ml$"
       },
       "description": "Optional admin panel files, each with level box_admin|root."
+    },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional MCP surface (architecture §16). Default expose is ask, search, list_items.",
+      "properties": {
+        "expose": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+          },
+          "description": "Tools offered over MCP. Names must be core MCP tools or in tools_allowed."
+        }
+      }
     }
   }
 }

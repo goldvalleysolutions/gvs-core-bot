@@ -18,7 +18,7 @@ SETUP_PATH = "/setup"
 EXEMPT_PATHS: frozenset[str] = frozenset(
     {"/health", SETUP_PATH, "/favicon.ico", "/docs", "/redoc", "/openapi.json"}
 )
-EXEMPT_PREFIXES: tuple[str, ...] = (SETUP_PATH + "/", "/static/", "/docs/", "/redoc/")
+EXEMPT_PREFIXES: tuple[str, ...] = (SETUP_PATH + "/", "/static/", "/docs/", "/redoc/", "/mcp")
 
 
 def is_exempt(path: str) -> bool:

@@ -71,14 +71,21 @@ class Blocked(ValueError):
     """The tool is not on the box allowlist."""
 
 
-def call(name: str, args: dict[str, Any], allowed: list[str], store: Any, actor: str) -> str:
+def call(
+    name: str,
+    args: dict[str, Any],
+    allowed: list[str],
+    store: Any,
+    actor: str,
+    source: str = "chat",
+) -> str:
     if name not in allowed:
-        store.log(actor, "tool_call", f"tool={name} reason=not_allowed", source="chat")
+        store.log(actor, "tool_call", f"tool={name} reason=not_allowed", source=source)
         raise Blocked(f"tool '{name}' is not allowed")
     spec = _REGISTRY.get(name)
     if spec is None:
-        store.log(actor, "tool_call", f"tool={name} reason=unknown", source="chat")
+        store.log(actor, "tool_call", f"tool={name} reason=unknown", source=source)
         raise Blocked(f"tool '{name}' is not registered")
-    result = spec.fn(store=store, actor=actor, **args)
-    store.log(actor, "tool_call", f"tool={name} result=ok", source="chat")
+    result = spec.fn(store=store, actor=actor, source=source, **args)
+    store.log(actor, "tool_call", f"tool={name} result=ok", source=source)
     return str(result)

@@ -58,7 +58,7 @@ def run_turn(
         for item in reply.tool_calls:
             name, args = item.get("name", ""), item.get("args") or {}
             try:
-                result = call(name, args, tools, store, actor)
+                result = call(name, args, tools, store, actor, source=source)
             except Blocked as exc:
                 blocked = True
                 result = str(exc)

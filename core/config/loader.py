@@ -136,6 +136,21 @@ def validate_manifest(data: Any, box_dir: Path, core_version: str | None = None)
                 f"core: box pins core {data['core']!r} but this core is {core_version}; "
                 "rebuild the role FROM a matching gvs-box-base"
             )
+        problems.extend(_mcp_expose_problems(data))
+    return problems
+
+
+_CORE_MCP_NAMES = frozenset({"ask", "search", "list_items", "get_request"})
+
+
+def _mcp_expose_problems(data: dict[str, Any]) -> list[str]:
+    """Names in ``mcp.expose`` must be core MCP tools or in ``tools_allowed``."""
+    expose = (data.get("mcp") or {}).get("expose") or []
+    allowed = set(data.get("tools_allowed") or [])
+    problems = []
+    for name in expose:
+        if name not in _CORE_MCP_NAMES and name not in allowed:
+            problems.append(f"mcp.expose: {name!r} is not a core MCP tool or in tools_allowed")
     return problems
 
 

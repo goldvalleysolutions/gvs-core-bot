@@ -5,11 +5,11 @@ for that job, memory, and a two-level admin. This repo is the shared core image
 (`gvs-box-base`) that every **[Role] in a Box** product builds on. **Hello in a Box**
 (`boxes/hello/`), a tiny café greeter, proves it works.
 
-> **Status: PR 2 core, private repo.** `/setup`, chat, box admin, the GVS signed-token
-> login (`cli/gvs-root`), REST + OpenAPI, and `/health` are in this build. MCP arrives in PR 3.
-> **There is no public Docker Hub image yet.** It is published only after Mike merges `test`
-> into `main` *and* turns publishing on (`PUBLISH_ENABLED`). Until then, build it locally.
-> Images publish as `goldvalleysolutions/<slug>-in-a-box`.
+> **Status: PR 3a MCP adapter, private repo.** `/setup`, chat, box admin, the GVS signed-token
+> login (`cli/gvs-root`), REST + OpenAPI, MCP at `/mcp` (off by default), and `/health` are in
+> this build. **There is no public Docker Hub image yet.** It is published only after Mike
+> merges `test` into `main` *and* turns publishing on (`PUBLISH_ENABLED`). Until then, build
+> it locally. Images publish as `goldvalleysolutions/<slug>-in-a-box`.
 
 _Screenshot: coming in PR 3._
 
@@ -31,7 +31,8 @@ enters its key if it has one, and enters any tool credentials this box needs (He
 SMTP host, port, user, password, from). Keys are stored encrypted in the box's `/data`
 volume, write-only and masked. Setup ends with a self-test.
 `curl -f http://localhost:8080/health` works before and after setup. The core API is
-REST with OpenAPI at `/docs`.
+REST with OpenAPI at `/docs`. MCP is off until the box admin enables it at `/admin/mcp`
+and issues a token; see [docs/mcp.md](docs/mcp.md) for what goes through MCP vs REST.
 
 Once publishing is on, the same image is:
 
@@ -58,7 +59,7 @@ Keys are stored only in your box's `/data` volume: never in the image, the repo 
 |---|---|---|
 | LLM provider, model, API key | ✅ | ✅ |
 | Tool / connector credentials | ✅ | ✅ |
-| Theme, spend cap, health, approvals | ✅ | ✅ |
+| Theme, spend cap, health, approvals, MCP | ✅ | ✅ |
 | Role, skills, allowed tools | ❌ | ✅ |
 | Memory, activity logs, chats, users | ❌ | ✅ |
 
@@ -80,6 +81,7 @@ A **Powered by Gold Valley Solutions** footer always shows and cannot be hidden.
 | Data | `/data/box.db` + `/data/box.key` | **One** SQLite DB for settings, encrypted secrets, role/skill edits, memory, chat history and logs. Master key is 0600. Image role and skill files are seeded into it on first boot. Delete the volume to start over |
 | Port | `8080` | Runs as a non-root user |
 | API | `/docs` | REST + OpenAPI (FastAPI) |
+| MCP | `/mcp` | Off by default; box-admin token; [docs/mcp.md](docs/mcp.md) |
 | Spend cap | box admin | Default $25/month; override in admin; fallback to stub at the cap |
 | Version | `VERSION` | Drives image tags `X.Y.Z`, `X.Y`, `latest` |
 

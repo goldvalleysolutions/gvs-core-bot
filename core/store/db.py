@@ -49,6 +49,9 @@ class BoxStore:
             self.set_setting("spend_cap", str(DEFAULT_MONTHLY_CAP_USD))
             self.set_setting("llm_provider", "stub")
             self.set_setting("llm_model", "stub")
+        if self.get_setting("mcp_enabled") is None:
+            self.set_setting("mcp_enabled", "0")
+            self.set_setting("mcp_mode", "read_only")
         self.cx.commit()
 
     def close(self) -> None:
@@ -319,3 +322,43 @@ class BoxStore:
             email = self.admin_email()
             return [email] if email else []
         return json.loads(raw)
+
+    def mcp_enabled(self) -> bool:
+        return self.get_setting("mcp_enabled") == "1"
+
+    def set_mcp_enabled(self, enabled: bool) -> None:
+        self.set_setting("mcp_enabled", "1" if enabled else "0")
+
+    def mcp_mode(self) -> str:
+        return self.get_setting("mcp_mode") or "read_only"
+
+    def set_mcp_mode(self, mode: str) -> None:
+        self.set_setting("mcp_mode", mode)
+
+    def add_mcp_token(self, tid: str, name: str, token_hash: str) -> None:
+        self.cx.execute(
+            "INSERT INTO mcp_tokens(id, name, token_hash, created, revoked) VALUES(?,?,?,?,0)",
+            (tid, name, token_hash, time.time()),
+        )
+        self.cx.commit()
+
+    def list_mcp_tokens(self) -> list[dict[str, Any]]:
+        rows = self.cx.execute(
+            "SELECT id, name, created, revoked FROM mcp_tokens ORDER BY created DESC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def mcp_token_by_hash(self, token_hash: str) -> dict[str, Any] | None:
+        row = self.cx.execute(
+            "SELECT * FROM mcp_tokens WHERE token_hash=?", (token_hash,)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def get_mcp_token(self, tid: str) -> dict[str, Any] | None:
+        row = self.cx.execute("SELECT * FROM mcp_tokens WHERE id=?", (tid,)).fetchone()
+        return dict(row) if row else None
+
+    def revoke_mcp_token(self, tid: str) -> bool:
+        cur = self.cx.execute("UPDATE mcp_tokens SET revoked=1 WHERE id=?", (tid,))
+        self.cx.commit()
+        return cur.rowcount > 0

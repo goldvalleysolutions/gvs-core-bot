@@ -93,4 +93,11 @@ CREATE TABLE IF NOT EXISTS theme_doc (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   yaml TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  created REAL NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0
+);
 """

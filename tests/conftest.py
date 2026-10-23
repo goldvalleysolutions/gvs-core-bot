@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -12,10 +13,19 @@ from fastapi.testclient import TestClient
 from core.app import create_app
 from core.auth.token import load_private_key
 from core.config import Settings
+from core.tools import registry as tool_registry
 
 REPO = Path(__file__).resolve().parents[1]
 HELLO = REPO / "boxes" / "hello"
+MCP_BOX = REPO / "tests" / "fixtures" / "mcp-box"
 TEST_KEY = REPO / "tests" / "fixtures" / "gvs_test_ed25519"
+
+
+@pytest.fixture(autouse=True)
+def _reset_extra_tools() -> Iterator[None]:
+    """Drop role-registered tools so fixture boxes can reload (AC-26)."""
+    yield
+    tool_registry.reset()
 
 
 @pytest.fixture(autouse=True)
