@@ -1,8 +1,9 @@
-"""FastAPI app: one store, thin REST, setup, admin, chat, /health, OpenAPI."""
+"""FastAPI app: one store, thin REST, MCP, setup, admin, chat, /health, OpenAPI."""
 
 from __future__ import annotations
 
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
@@ -19,6 +20,7 @@ from core.api import router as api_router
 from core.auth.users import UID_COOKIE, current_actor, visitor_key
 from core.config import ManifestError, Settings, load_manifest, load_settings
 from core.llm import stub
+from core.mcp import mount_mcp
 from core.plugins import load_box
 from core.services import ask
 from core.setup import SetupRedirectMiddleware
@@ -33,7 +35,9 @@ _FONT_FILES = frozenset(p.name for p in _FONTS_DIR.glob("*.woff2"))
 
 def _wants_html(request: Request) -> bool:
     path = request.url.path
-    if path.startswith("/api") or path.startswith("/docs") or path == "/openapi.json":
+    if path.startswith("/api") or path.startswith("/docs") or path.startswith("/mcp"):
+        return False
+    if path == "/openapi.json":
         return False
     return "text/html" in (request.headers.get("accept") or "").lower()
 
@@ -86,7 +90,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ManifestError as exc:
             plugin_error = str(exc)
 
-    app = FastAPI(title="gvs-box-base", version=settings.version, redoc_url=None)
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> Any:
+        manager = getattr(application.state, "mcp_session_manager", None)
+        if manager is not None:
+            async with manager.run():
+                yield
+        else:
+            yield
+
+    app = FastAPI(title="gvs-box-base", version=settings.version, redoc_url=None, lifespan=lifespan)
 
     def is_configured() -> bool:
         return store.is_configured()
@@ -108,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(setup_router)
     app.include_router(admin_router)
     app.include_router(api_router)
+    mount_mcp(app, store)
     for prefix, extra in loaded.get("routers") or []:
         app.include_router(extra, prefix=prefix.rstrip("/"))
 

@@ -10,7 +10,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from core.auth.users import current_actor, require, visitor_key
-from core.services import approve, ask, list_items, reject, request_action, search
+from core.services import (
+    MCP_MODES,
+    approve,
+    ask,
+    issue_token,
+    list_items,
+    mcp_status,
+    reject,
+    request_action,
+    revoke_token,
+    search,
+    set_mcp,
+)
 from core.tools.registry import Blocked
 
 router = APIRouter()
@@ -24,6 +36,15 @@ class ActionIn(BaseModel):
     tool: str
     args: dict[str, Any] = Field(default_factory=dict)
     require_approval: bool = True
+
+
+class McpIn(BaseModel):
+    enabled: bool | None = None
+    mode: str | None = None
+
+
+class McpTokenIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
 
 
 def _allowed(request: Request) -> list[str]:
@@ -102,3 +123,49 @@ def api_reject(aid: str, request: Request) -> JSONResponse:
     if not require(actor, "box_admin"):
         return JSONResponse({"detail": "login required"}, status_code=401)
     return JSONResponse(reject(request.app.state.store, aid, actor.name))
+
+
+def _admin(request: Request) -> JSONResponse | None:
+    if not require(current_actor(request), "box_admin"):
+        return JSONResponse({"detail": "login required"}, status_code=401)
+    return None
+
+
+@router.get("/api/admin/mcp")
+def api_mcp_get(request: Request) -> JSONResponse:
+    denied = _admin(request)
+    return denied or JSONResponse(mcp_status(request.app.state.store))
+
+
+@router.post("/api/admin/mcp")
+def api_mcp_set(body: McpIn, request: Request) -> JSONResponse:
+    denied = _admin(request)
+    if denied:
+        return denied
+    if body.mode is not None and body.mode not in MCP_MODES:
+        return JSONResponse({"detail": "invalid mode"}, status_code=400)
+    return JSONResponse(set_mcp(request.app.state.store, body.enabled, body.mode))
+
+
+@router.get("/api/admin/mcp/tokens")
+def api_mcp_tokens(request: Request) -> JSONResponse:
+    denied = _admin(request)
+    if denied:
+        return denied
+    return JSONResponse({"items": request.app.state.store.list_mcp_tokens()})
+
+
+@router.post("/api/admin/mcp/tokens")
+def api_mcp_issue(body: McpTokenIn, request: Request) -> JSONResponse:
+    denied = _admin(request)
+    if denied:
+        return denied
+    return JSONResponse(issue_token(request.app.state.store, body.name))
+
+
+@router.post("/api/admin/mcp/tokens/{tid}/revoke")
+def api_mcp_revoke(tid: str, request: Request) -> JSONResponse:
+    denied = _admin(request)
+    if denied:
+        return denied
+    return JSONResponse(revoke_token(request.app.state.store, tid))

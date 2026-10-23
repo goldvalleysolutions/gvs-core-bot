@@ -19,6 +19,7 @@ dependencies = [
   "pyyaml==6.0.3",
   "jsonschema==4.26.0",
   "cryptography==50.0.2",
+  "mcp==2.3.0",
 ]
 
 [project.optional-dependencies]
@@ -27,6 +28,7 @@ dev = [
   "pytest==9.1.1",
   "httpx2==2.13.1",
   "pip-audit==2.10.1",
+  "certifi==2026.10.19",
 ]
 
 [tool.setuptools.dynamic]
@@ -45,6 +47,7 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105"]
+"scripts/mcp_e2e.py" = ["S101", "S104", "S105", "S603", "S607"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

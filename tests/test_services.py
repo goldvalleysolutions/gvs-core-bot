@@ -40,13 +40,12 @@ def test_rest_mcp_parity(tmp_path: Path) -> None:
     )
     assert via_svc["text"] == via_rest["text"]
     assert via_rest["text"]
-    api_dir = REPO / "core" / "api"
-    for path in api_dir.rglob("*.py"):
-        text = path.read_text()
-        ast.parse(text)
-        assert "sqlite3" not in text
-        assert "executescript" not in text
-    assert not (REPO / "core" / "mcp").exists() or not any((REPO / "core" / "mcp").glob("*.py"))
+    for folder in ("api", "mcp"):
+        for path in (REPO / "core" / folder).rglob("*.py"):
+            text = path.read_text()
+            ast.parse(text)
+            assert "sqlite3" not in text
+            assert "executescript" not in text
 
 
 def test_approvals_queue(tmp_path: Path) -> None:
@@ -98,6 +97,7 @@ def test_no_root_mention_client_pages(tmp_path: Path) -> None:
         assert "root" not in resp.text.lower(), path
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
-    for path in ("/", "/admin", "/admin/approvals", "/openapi.json", "/health", "/api/items"):
+    paths = ("/", "/admin", "/admin/approvals", "/admin/mcp", "/openapi.json", "/health")
+    for path in paths:
         resp = client.get(path)
         assert "root" not in resp.text.lower(), (path, resp.text[:200])

@@ -14,7 +14,12 @@ from core.tools.registry import tool
 EMAIL_PER_HOUR = 10
 
 
-@tool("clock.now", schema={"type": "object", "properties": {}}, kind="read")
+@tool(
+    "clock.now",
+    schema={"type": "object", "properties": {}},
+    kind="read",
+    expose=["chat", "mcp"],
+)
 def clock_now(store: Any = None, actor: str = "", **_: Any) -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -23,6 +28,7 @@ def clock_now(store: Any = None, actor: str = "", **_: Any) -> str:
     "notes",
     schema={"type": "object", "properties": {"text": {"type": "string"}}},
     kind="action",
+    expose=["chat", "mcp"],
 )
 def notes(store: Any, text: str | None = None, actor: str = "", **_: Any) -> str:
     if text:
@@ -64,6 +70,7 @@ def _smtp_settings(store: Any) -> dict[str, str]:
         "required": ["to", "subject", "body"],
     },
     kind="action",
+    expose=["chat", "mcp"],
 )
 def email_send(
     store: Any,
@@ -72,15 +79,16 @@ def email_send(
     body: str,
     actor: str = "",
     smtp_send: Any = None,
+    source: str = "chat",
     **_: Any,
 ) -> str:
     cfg = _smtp_settings(store)
     allow = {a.lower() for a in store.allowlist()}
     if to.lower() not in allow:
-        store.log(actor, "email.blocked", f"to={to} result=blocked_allowlist", source="chat")
+        store.log(actor, "email.blocked", f"to={to} result=blocked_allowlist", source=source)
         raise EmailRefused("recipient is not on the allowlist")
     if store.count_action("email.send", time.time() - 3600) >= EMAIL_PER_HOUR:
-        store.log(actor, "email.limited", f"to={to} result=rate_limited", source="chat")
+        store.log(actor, "email.limited", f"to={to} result=rate_limited", source=source)
         raise EmailRefused("at most 10 emails per hour")
     msg = EmailMessage()
     msg["From"] = cfg["mail_from"]
@@ -90,9 +98,9 @@ def email_send(
     try:
         (smtp_send or _smtp_send)(cfg, msg)
     except Exception as exc:
-        store.log(actor, "email.send", f"to={to} subject={subject} result=error", source="chat")
-        raise EmailRefused(f"send failed: {exc}") from exc
-    store.log(actor, "email.send", f"to={to} subject={subject} result=sent", source="chat")
+        store.log(actor, "email.send", f"to={to} subject={subject} result=error", source=source)
+        raise EmailRefused("send failed") from exc
+    store.log(actor, "email.send", f"to={to} subject={subject} result=sent", source=source)
     return "sent"
 
 

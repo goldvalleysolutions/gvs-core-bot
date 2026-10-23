@@ -6,6 +6,8 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Third-party runtime libraries (see requirements.txt for pins and hashes):
   cryptography (Apache-2.0 OR BSD-3-Clause) — AES-GCM secrets and Ed25519 tokens
+  mcp 2.3.x (MIT) — official MCP Python SDK (Streamable HTTP at /mcp)
+  mcp-types (MIT) — MCP protocol types, pinned with mcp
 
 Code copied in from other projects keeps its original copyright and license
 notice in the file header and is listed here:

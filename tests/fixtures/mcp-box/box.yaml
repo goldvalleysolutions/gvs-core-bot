@@ -1,0 +1,22 @@
+# Fixture role for MCP e2e (AC-25, AC-26). Not Hello; boxes/hello is unchanged.
+name: MCP Fixture Box
+slug: mcp-box
+version: 0.1.0
+core: "0.1"
+role: role.md
+skills: skills/
+tools_allowed:
+  - clock.now
+  - notes
+  - email.send
+  - ping.echo
+tools: tools/
+connectors:
+  smtp:
+    mode: stub
+    secrets: [SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM]
+wizard: []
+theme: theme.yaml
+demo: demo/scenario.yaml
+mcp:
+  expose: [ask, search, list_items, email.send, notes, ping.echo]

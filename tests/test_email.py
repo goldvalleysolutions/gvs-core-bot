@@ -79,3 +79,35 @@ def test_email_send_logged(tmp_path: Path) -> None:
         assert client.get("/health").json()["connectors"]["smtp"]["status"] == "ok"
     finally:
         smtp.close()
+
+
+def test_email_send_error_hides_smtp_details(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(
+        client,
+        smtp={
+            "SMTP_HOST": "127.0.0.1",
+            "SMTP_PORT": "587",
+            "SMTP_FROM": "box@example.com",
+        },
+    )
+    store = client.app.state.store
+
+    def boom(_cfg: object, _msg: object) -> None:
+        raise OSError("SMTP AUTH failed user=alice secret=xyz host=10.0.0.8:587")
+
+    with pytest.raises(EmailRefused, match=r"^send failed$") as caught:
+        email_send(
+            store,
+            to="admin@example.com",
+            subject="hi",
+            body="x",
+            actor="admin",
+            smtp_send=boom,
+        )
+    text = str(caught.value)
+    assert text == "send failed"
+    assert "SMTP" not in text
+    assert "alice" not in text
+    assert "10.0.0.8" not in text
+    assert "587" not in text

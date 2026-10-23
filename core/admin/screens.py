@@ -34,6 +34,7 @@ def _nav(gvs: bool) -> str:
         ("/", "Chat"),
         ("/admin", "Settings"),
         ("/admin/approvals", "Approvals"),
+        ("/admin/mcp", "MCP"),
         ("/docs", "API"),
     ]
     if gvs:
