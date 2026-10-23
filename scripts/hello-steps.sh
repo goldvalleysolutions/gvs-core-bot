@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AC-13 steps 1–8 against a built hello-in-a-box image. Stub LLM, fake SMTP.
+# AC-13 steps 1–9 against a built hello-in-a-box image. Stub LLM, fake SMTP, MCP.
 # Usage: scripts/hello-steps.sh <image> [host-port]
 set -euo pipefail
 

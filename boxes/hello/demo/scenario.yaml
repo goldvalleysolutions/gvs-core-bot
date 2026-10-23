@@ -1,4 +1,4 @@
-# Demo walkthrough for Hello in a Box (AC-13 steps 1–8). Step 9 MCP is later.
+# Demo walkthrough for Hello in a Box (AC-13 steps 1–9).
 title: Hello in a Box — try it
 steps:
   - id: setup
@@ -26,4 +26,6 @@ steps:
   - id: model
     title: Switch model in admin
     note: "CI/stub only. Mike: enter a real key on 10/29 (step 8 live)."
-# TODO(A3): step 9 MCP — enable read-only MCP, issue a token, ask + tools/list.
+  - id: mcp
+    title: MCP read only, then write with approval
+    note: Enable MCP, issue a token, ask + tools/list (no email.send). Switch to write with approval and approve a send.

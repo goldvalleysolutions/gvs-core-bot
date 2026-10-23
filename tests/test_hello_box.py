@@ -34,7 +34,8 @@ def test_hello_readme_follows_template() -> None:
     assert "docker run" in text
     assert "$25" in text
     assert "10 chats/day" in text
-    assert "TODO(A3)" in text
+    assert "9." in text and "MCP" in text
+    assert "write with approval" in text
     assert "goldvalleysolutions.com" in text
     template = (REPO / "docs" / "box-readme-template.md").read_text()
     for need in TEMPLATE_HEADINGS:

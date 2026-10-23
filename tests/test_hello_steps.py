@@ -1,4 +1,4 @@
-"""AC-13 Hello in a Box walkthrough: steps 1-8 (stub + fake SMTP). Step 9 is MCP."""
+"""AC-13 Hello in a Box walkthrough: steps 1-9 (stub, fake SMTP, official MCP client)."""
 
 from __future__ import annotations
 
@@ -6,14 +6,11 @@ import json
 import secrets
 from pathlib import Path
 
-import pytest
-
 from core.admin.roles import GVS_PATHS
 from core.auth.token import load_private_key, sign_token
 from tests.conftest import HELLO, TEST_KEY, app_client, complete_setup, html_post
 from tests.fakesmtp import FakeSMTP
-
-# TODO(A3): enable test_hello_step_9_mcp after PR 3a is green with four-lens PASS.
+from tests.mcp_helpers import call_tool, complete_setup_http, enable_mcp_http, list_tools, serve_box
 
 
 def test_hello_eight_steps(tmp_path: Path) -> None:
@@ -118,6 +115,39 @@ def test_hello_eight_steps(tmp_path: Path) -> None:
         smtp.close()
 
 
-@pytest.mark.skip(reason="TODO(A3): Hello step 9 MCP after PR 3a is green")
-def test_hello_step_9_mcp() -> None:
-    raise AssertionError("MCP walkthrough lands with A3, not this PR")
+def test_hello_step_9_mcp(tmp_path: Path) -> None:
+    smtp = FakeSMTP().start()
+    try:
+        with serve_box(HELLO, tmp_path / "data") as (_app, base):
+            http = complete_setup_http(
+                base,
+                smtp={
+                    "SMTP_HOST": "127.0.0.1",
+                    "SMTP_PORT": str(smtp.port),
+                    "SMTP_FROM": "box@example.com",
+                },
+            )
+            assert http.get("/mcp").status_code == 404
+            token = enable_mcp_http(http, mode="read_only", name="hello")
+            names = list_tools(f"{base}/mcp", token)
+            assert "ask" in names and "search" in names and "list_items" in names, names
+            assert "email.send" not in names, names
+            asked = call_tool(f"{base}/mcp", token, "ask", {"text": "ping"})
+            assert "(stub)" in asked or "ping" in asked, asked
+            http.post("/api/admin/mcp", json={"mode": "write_with_approval"}).raise_for_status()
+            pending = json.loads(
+                call_tool(
+                    f"{base}/mcp",
+                    token,
+                    "email.send",
+                    {"to": "admin@example.com", "subject": "pastry", "body": "restocked"},
+                )
+            )
+            assert pending["status"] == "pending_approval", pending
+            assert not smtp.messages
+            done = http.post(f"/api/approvals/{pending['id']}/approve").json()
+            assert done["status"] == "approved", done
+            assert smtp.messages, "fake SMTP must receive the approved send"
+            http.close()
+    finally:
+        smtp.close()

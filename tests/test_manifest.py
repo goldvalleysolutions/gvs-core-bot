@@ -152,6 +152,7 @@ def test_empty_wizard_tools_connectors_allowed(hello_copy: Path) -> None:
     text = path.read_text()
     text = text.replace("wizard: [hours]", "wizard: []")
     text = re.sub(r"tools_allowed:\n(?:  - .+\n)+", "tools_allowed: []\n", text)
+    text = re.sub(r"mcp:\s*\{[^}]+\}", "mcp: { expose: [ask, search, list_items] }", text)
     path.write_text(text)
     manifest = load_manifest(hello_copy)
     assert manifest["wizard"] == [] and manifest["tools_allowed"] == []

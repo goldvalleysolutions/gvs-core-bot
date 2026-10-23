@@ -156,7 +156,7 @@ jobs:
       - run: python -m pip install --require-hashes -r requirements-dev.txt
       - name: Build base + hello (no push)
         run: make build PLATFORM=${{ matrix.platform }}
-      - name: Hello AC-13 steps 1-8 (stub + fake SMTP)
+      - name: Hello AC-13 steps 1-9 (stub + fake SMTP + MCP)
         run: make hello-steps
 
   # Prove the release Bake graph wires hello FROM to the in-graph base (no Hub pull).

@@ -1,4 +1,4 @@
-"""Drive AC-13 steps 1-8 against a running Hello image (used by hello-steps.sh)."""
+"""Drive AC-13 steps 1-9 against a running Hello image (used by hello-steps.sh)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,10 @@ import urllib.request
 from http.cookiejar import CookieJar
 from pathlib import Path
 
+import httpx2
+
 from core.auth.token import load_private_key, public_openssh, sign_token
+from tests.mcp_helpers import call_tool, enable_mcp_http, list_tools
 
 
 def _opener() -> urllib.request.OpenerDirector:
@@ -239,7 +242,27 @@ def main() -> None:
         admin, base, "/admin/settings", {"provider": "stub", "model": "stub"}, settings_html
     )
     assert code in {200, 303}, code
-    print("OK hello-steps 1-8")
+    print("step 9 mcp")
+    http = httpx2.Client(base_url=base, follow_redirects=True, timeout=30.0)
+    token = enable_mcp_http(http, mode="read_only", name="hello")
+    names = list_tools(f"{base}/mcp", token)
+    assert "ask" in names and "email.send" not in names, names
+    asked = call_tool(f"{base}/mcp", token, "ask", {"text": "ping"})
+    assert "(stub)" in asked or "ping" in asked, asked
+    http.post("/api/admin/mcp", json={"mode": "write_with_approval"}).raise_for_status()
+    pending = json.loads(
+        call_tool(
+            f"{base}/mcp",
+            token,
+            "email.send",
+            {"to": "admin@example.com", "subject": "pastry", "body": "restocked"},
+        )
+    )
+    assert pending["status"] == "pending_approval", pending
+    approved = http.post(f"/api/approvals/{pending['id']}/approve").json()
+    assert approved["status"] == "approved", approved
+    http.close()
+    print("OK hello-steps 1-9")
 
 
 if __name__ == "__main__":

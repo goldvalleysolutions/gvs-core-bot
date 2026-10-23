@@ -45,7 +45,10 @@ def complete_setup_http(
     post("/setup", payload)
     page = client.get("/setup")
     if "value=wizard" in page.text:
-        post("/setup", {"step": "wizard"})
+        wiz = {"step": "wizard"}
+        if "wiz_hours" in page.text:
+            wiz["wiz_hours"] = "7:00-15:00"
+        post("/setup", wiz)
     post("/setup", {"step": "self_test"})
     return client
 

@@ -46,11 +46,8 @@ MCP only when all of these are true:
 2. The name is in `tools_allowed`
 3. The name is in `box.yaml → mcp.expose` (default: `ask`, `search`, `list_items`)
 
-Hello in a Box (PR 3b, test step 9) will add:
+Hello in a Box (PR 3b, test step 9) adds:
 
 ```yaml
 mcp: { expose: [ask, search, list_items, email.send] }
 ```
-
-This PR ships the core adapter and that extension point. It does not change
-`boxes/hello/`.

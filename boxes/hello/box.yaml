@@ -23,4 +23,5 @@ admin_panels: [admin/greeting.yaml]
 theme: theme.yaml
 demo: demo/scenario.yaml
 memory: { history_turns: 20, facts: true, retention_days: 30 }
+mcp: { expose: [ask, search, list_items, email.send] }
 cost: { runs: "10 chats/day", turns_per_chat: 4 }

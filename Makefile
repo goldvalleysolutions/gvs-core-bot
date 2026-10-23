@@ -52,7 +52,7 @@ smoke: build ## Build, import cryptography _rust in both images, /health = 200 w
 	scripts/smoke.sh gvs-box-base:local 18080 60
 	scripts/smoke.sh hello-in-a-box:local 18081 60
 
-hello-steps: ## AC-13 steps 1–8 against hello-in-a-box:local (stub + fake SMTP)
+hello-steps: ## AC-13 steps 1–9 against hello-in-a-box:local (stub + fake SMTP + MCP)
 	scripts/hello-steps.sh hello-in-a-box:local 18082
 
 mcp-e2e: ## Official MCP client against a running image (used by CI mcp-e2e)

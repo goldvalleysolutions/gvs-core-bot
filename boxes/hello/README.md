@@ -29,7 +29,7 @@ docker run -d -p 8080:8080 -v hello-data:/data goldvalleysolutions/hello-in-a-bo
 
 ### Try it (Mike, AC-13)
 
-Do these on the running image. CI runs steps 1–8 against a fake SMTP server
+Do these on the running image. CI runs steps 1–9 against a fake SMTP server
 (never a real mailbox) on amd64 and arm64. Stub LLM only — no provider keys.
 
 1. **`/setup`** — stub model, no LLM key. SMTP host/port/user/password/from if
@@ -48,10 +48,10 @@ Do these on the running image. CI runs steps 1–8 against a fake SMTP server
 8. **Model switch** — in box admin, pick a live provider and paste a key. CI
    only stores a dummy key (masked) and switches back to stub so nothing is
    billed. Mike enters a real key on 10/29.
-
-<!-- TODO(A3): step 9 MCP — after PR 3a is green: turn MCP on in read-only,
-     issue a token, MCP client calls ask + tools/list (no email.send); then
-     write-with-approval and approve a send. -->
+9. **MCP** — in box admin, turn MCP on in **read only**, issue a token. An MCP
+   client at `/mcp` can `ask` and `tools/list` (no `email.send`). Switch to
+   **write with approval**, request a send, approve it. Fake SMTP receives the
+   mail. See [docs/mcp.md](../../docs/mcp.md).
 
 ## What it can do
 
@@ -94,7 +94,7 @@ image, the repo, or CI.
 | | Box admin (you create on `/setup`) | GVS operator (`gvs-root` token) |
 |---|---|---|
 | LLM provider, model, API key | ✅ | ✅ |
-| SMTP, allowlist, spend cap, theme, greeting panel | ✅ | ✅ |
+| SMTP, allowlist, spend cap, theme, greeting panel, MCP | ✅ | ✅ |
 | Role, skills, memory, activity, users | ❌ 404 | ✅ |
 
 There is no root password and no self-hoster root option. A **Powered by Gold
