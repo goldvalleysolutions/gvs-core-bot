@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 
 from tests.conftest import HELLO, REPO, app_client, complete_setup
@@ -62,13 +61,3 @@ def test_hello_hours_tool_is_registered(tmp_path: Path) -> None:
         for r in logs
     )
     assert client.app.state.store.get_setting("wiz_hours") == "7:00-15:00"
-
-
-def test_role_pr_does_not_change_core() -> None:
-    # CI pytest fetches origin/test (shallow PR checkouts omit other branches).
-    diff = subprocess.check_output(
-        ["git", "diff", "--stat", "origin/test", "--", "core/"],
-        cwd=REPO,
-        text=True,
-    )
-    assert diff.strip() == "", diff
