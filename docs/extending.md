@@ -4,6 +4,24 @@ The core is a **stable base image**, `<ns>/gvs-box-base:<X.Y.Z>` (also tagged `X
 A role image builds `FROM` a pinned core `X.Y` and adds files under `/box`. It never
 patches core code; needing more is a core change with a new core version, never a fork.
 
+## Day one: `new-box <slug>`
+
+From this checkout, create a ready `boxes/<slug>/` tree (minimal valid role, not a
+Hello clone). No hand edits should be required before `make test`, `make build`,
+and `docker run` → `/setup`.
+
+```bash
+make new-box SLUG=demo          # or: python scripts/new_box.py demo
+make lint-box BOX=demo
+make test
+make build BOX=demo
+docker run -d -p 8080:8080 -v demo-data:/data demo-in-a-box
+# open http://localhost:8080 → /setup, stub model, self-test green
+```
+
+`make scaffold-smoke` generates a throwaway `scaffold-smoke` slug and proves that
+path (CI does the same on amd64 and arm64). Do not overwrite `boxes/hello/`.
+
 ```dockerfile
 ARG CORE=0.1                    # pin X.Y (picks up patches); never latest
 ARG BASE_IMAGE=gvs-box-base:${CORE}
