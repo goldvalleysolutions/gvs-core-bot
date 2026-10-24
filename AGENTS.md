@@ -8,7 +8,11 @@
 services, connectors, setup steps and admin panels. The reference role is **Hello in a Box**
 (`boxes/hello/`, slug `hello`, image `hello-in-a-box`). **Inbox Assistant**
 (`boxes/inbox-assistant/`, image `inbox-assistant-in-a-box`) is the first product
-box generated from `make new-box`. Standard: `box-standard.md` (B1-B6).
+box generated from `make new-box`. **Manuals Expert**
+(`boxes/manuals-expert/`, image `manuals-expert-in-a-box`) is the second: a
+`search_manuals` tool plus `GET /r/manuals-expert/search`, both calling
+`boxes/manuals-expert/tools/search.py`, with a role store under
+`/data/manuals-expert/`. Standard: `box-standard.md` (B1-B6).
 
 ## First thing a user sees: `/setup`
 First-boot setup is a **core flow** (`core/setup/`). With no configuration in `/data`, every
