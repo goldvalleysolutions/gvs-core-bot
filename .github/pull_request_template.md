@@ -42,6 +42,7 @@ Evidence = CI run link, test name, command output or screenshot. Not "works on m
 - [ ] `make audit` = 0 findings
 - [ ] gitleaks clean (CI)
 - [ ] `make lint-box BOX=hello` OK
+- [ ] New role boxes came from `make new-box SLUG=<slug>` (or `python scripts/new_box.py`) unless this is a core-only PR
 - [ ] No secrets, provider keys or `.env` files added (CI stays stub-only)
 - [ ] New/changed core modules have tests; no box code in `core/`
 - [ ] Copied code (ATeam, RFD, ...) keeps its license header and is listed in `NOTICE`; no new repo dependencies

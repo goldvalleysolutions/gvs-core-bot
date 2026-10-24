@@ -36,3 +36,18 @@ target "hello" {
   }
   tags = ["${NS}/hello-in-a-box:${VERSION}", "${NS}/hello-in-a-box:${MINOR}", "${NS}/hello-in-a-box:latest"]
 }
+
+# Extra generated role (CI scaffold-smoke). Not in the default group; set ROLE=<slug>.
+variable "ROLE" { default = "" }
+
+target "role" {
+  inherits   = ["_common"]
+  dockerfile = "boxes/${ROLE}/Dockerfile"
+  contexts   = { "gvs-box-base" = "target:base" }
+  args = {
+    CORE_IMAGE = "gvs-box-base"
+    CORE       = MINOR
+    IMAGE_TAG  = "${NS}/${ROLE}-in-a-box:${VERSION}"
+  }
+  tags = ["${NS}/${ROLE}-in-a-box:${VERSION}", "${NS}/${ROLE}-in-a-box:${MINOR}", "${NS}/${ROLE}-in-a-box:latest"]
+}

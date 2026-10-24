@@ -5,12 +5,13 @@ image, first-boot `/setup`, memory, an allowlisted tool set, and the Gold Valley
 Solutions theme. This repo builds the core image and the reference role
 `hello-in-a-box`.
 
-> **Status: PR 3b Hello + MCP in `test`.** `/setup`, chat, box admin, the GVS
+> **Status: B1 `new-box` scaffold in `test`.** `/setup`, chat, box admin, the GVS
 > signed-token login (`cli/gvs-root`), REST + OpenAPI, MCP at `/mcp` (off by
-> default), and `/health` are in this build. **There is no public Docker Hub
-> image yet.** It is published only after Mike merges `test` into `main` *and*
-> turns publishing on (`PUBLISH_ENABLED`). Until then, build it locally. Images
-> publish as `goldvalleysolutions/<slug>-in-a-box`.
+> default), and `/health` are in this build. `make new-box SLUG=<slug>` writes a
+> ready `boxes/<slug>/` role. **There is no public Docker Hub image yet.** It is
+> published only after Mike merges `test` into `main` *and* turns publishing on
+> (`PUBLISH_ENABLED`). Until then, build it locally. Images publish as
+> `goldvalleysolutions/<slug>-in-a-box`.
 
 _Screenshot: first-boot `/setup` and chat after the self-test (this PR)._
 
@@ -132,8 +133,11 @@ make install        # pinned, hash-checked dev dependencies
 make check          # ruff + pytest + pip-audit + lint-box BOX=hello
 make smoke          # docker build both images, /health = 200 within 60 s
 make hello-steps    # AC-13 against hello-in-a-box:local
+make new-box SLUG=demo   # write boxes/demo/ (or: python scripts/new_box.py demo)
+make lint-box BOX=demo && make build BOX=demo
+make scaffold-smoke # throwaway slug: lint, tests, image, /setup green
 ```
 
-Building a new role: [docs/extending.md](docs/extending.md). MCP:
-[docs/mcp.md](docs/mcp.md). Rules: [AGENTS.md](AGENTS.md). PRs go to `test`;
-only Mike merges `main`.
+Building a new role: `make new-box SLUG=<slug>`, then
+[docs/extending.md](docs/extending.md). MCP: [docs/mcp.md](docs/mcp.md).
+Rules: [AGENTS.md](AGENTS.md). PRs go to `test`; only Mike merges `main`.

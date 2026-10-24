@@ -7,10 +7,10 @@ MINOR := $(basename $(VERSION))
 PLATFORM_FLAG := $(if $(PLATFORM),--platform $(PLATFORM),)
 
 .DEFAULT_GOAL := help
-.PHONY: help install lock test lint format lint-box audit secrets build smoke check hello-steps mcp-e2e
+.PHONY: help install lock test lint format lint-box audit secrets build smoke check hello-steps mcp-e2e new-box scaffold-smoke
 
 help: ## Show this list
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
 install: ## Install pinned dev dependencies (hash-checked)
 	$(PYTHON) -m pip install --require-hashes -r requirements-dev.txt
@@ -35,6 +35,10 @@ lint-box: ## Validate boxes/$(BOX)/box.yaml against schema/box.schema.json (BOX=
 	@if [ ! -d "boxes/$(BOX)" ]; then echo "FAIL no such box: boxes/$(BOX)" >&2; exit 1; fi
 	$(PYTHON) -m core.config.lint boxes/$(BOX)
 
+new-box: ## Create boxes/$(SLUG)/ from the scaffold (SLUG=demo; FORCE=1 to replace)
+	@if [ -z "$(SLUG)" ]; then echo "usage: make new-box SLUG=<slug>  (e.g. SLUG=demo)" >&2; exit 2; fi
+	$(PYTHON) scripts/new_box.py "$(SLUG)" $(if $(FORCE),--force,)
+
 audit: ## pip-audit the locked dependencies; any finding fails
 	$(PYTHON) -m pip_audit --strict --require-hashes --disable-pip -r requirements-dev.txt
 
@@ -42,11 +46,17 @@ secrets: ## gitleaks scan of the git history and working tree
 	gitleaks git --redact --no-banner .
 	gitleaks dir --redact --no-banner .
 
-build: ## Build gvs-box-base (:X.Y.Z, :X.Y, :local), then hello-in-a-box FROM it (PLATFORM=linux/arm64 optional)
+build: ## Build gvs-box-base, hello-in-a-box, then BOX=<slug> if set (PLATFORM=linux/arm64 optional)
 	docker build $(PLATFORM_FLAG) -t gvs-box-base:$(VERSION) -t gvs-box-base:$(MINOR) -t gvs-box-base:local \
 	  --build-arg CORE_VERSION=$(VERSION) --build-arg IMAGE_TAG=gvs-box-base:$(VERSION)-local .
 	docker build $(PLATFORM_FLAG) -t hello-in-a-box:$(VERSION) -t hello-in-a-box:local -t hello-in-a-box \
 	  --build-arg IMAGE_TAG=hello-in-a-box:$(VERSION)-local -f boxes/hello/Dockerfile .
+	@if [ -n "$(BOX)" ] && [ "$(BOX)" != "hello" ]; then \
+	  if [ ! -f "boxes/$(BOX)/Dockerfile" ]; then echo "FAIL no boxes/$(BOX)/Dockerfile" >&2; exit 1; fi; \
+	  docker build $(PLATFORM_FLAG) -t $(BOX)-in-a-box:$(VERSION) -t $(BOX)-in-a-box:local -t $(BOX)-in-a-box \
+	    --build-arg CORE_IMAGE=gvs-box-base:$(MINOR) --build-arg IMAGE_TAG=$(BOX)-in-a-box:$(VERSION)-local \
+	    -f boxes/$(BOX)/Dockerfile .; \
+	fi
 
 smoke: build ## Build, import cryptography _rust in both images, /health = 200 within 60 s
 	scripts/smoke.sh gvs-box-base:local 18080 60
@@ -57,6 +67,14 @@ hello-steps: ## AC-13 steps 1–9 against hello-in-a-box:local (stub + fake SMTP
 
 mcp-e2e: ## Official MCP client against a running image (used by CI mcp-e2e)
 	$(PYTHON) scripts/mcp_e2e.py --image gvs-box-base:local --box tests/fixtures/mcp-box
+
+scaffold-smoke: ## Generate throwaway slug, lint, test, build, prove /setup (KEEP=1 to leave boxes/scaffold-smoke)
+	$(PYTHON) scripts/new_box.py scaffold-smoke --force
+	$(MAKE) lint-box BOX=scaffold-smoke
+	$(PYTHON) -m pytest tests/test_new_box.py
+	$(MAKE) build BOX=scaffold-smoke
+	$(PYTHON) scripts/scaffold_setup.py --image scaffold-smoke-in-a-box:local
+	@if [ "$(KEEP)" != "1" ]; then rm -rf boxes/scaffold-smoke; fi
 
 check: lint test audit ## lint + test + audit (no Docker needed)
 	$(MAKE) lint-box BOX=hello

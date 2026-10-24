@@ -70,4 +70,5 @@ header; copied files keep theirs. The repo is private until launch.
 
 ## Commands
 `make install` · `make lint` · `make test` · `make lint-box BOX=hello` · `make audit` ·
-`make secrets` · `make build` · `make smoke` · `make lock`
+`make secrets` · `make build` · `make smoke` · `make lock` ·
+`make new-box SLUG=<slug>` (`python scripts/new_box.py <slug>`) · `make scaffold-smoke`
