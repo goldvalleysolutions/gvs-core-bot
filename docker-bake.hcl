@@ -73,6 +73,24 @@ target "manuals-expert" {
   ]
 }
 
+# Front Desk product role (C2 rebuild). Not in the default group — release
+# still publishes only base + hello until this role is mirrored out.
+target "front-desk" {
+  inherits   = ["_common"]
+  dockerfile = "boxes/front-desk/Dockerfile"
+  contexts   = { "gvs-box-base" = "target:base" }
+  args = {
+    CORE_IMAGE = "gvs-box-base"
+    CORE       = MINOR
+    IMAGE_TAG  = "${NS}/front-desk-in-a-box:${VERSION}"
+  }
+  tags = [
+    "${NS}/front-desk-in-a-box:${VERSION}",
+    "${NS}/front-desk-in-a-box:${MINOR}",
+    "${NS}/front-desk-in-a-box:latest",
+  ]
+}
+
 # Extra generated role (CI scaffold-smoke). Not in the default group; set ROLE=<slug>.
 variable "ROLE" { default = "" }
 

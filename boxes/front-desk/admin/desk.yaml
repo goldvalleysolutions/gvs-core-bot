@@ -1,0 +1,7 @@
+title: Front desk
+level: box_admin
+fields:
+  - name: property
+    label: Property name
+  - name: oncall
+    label: On-call callback (fictional)

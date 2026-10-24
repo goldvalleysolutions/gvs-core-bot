@@ -7,7 +7,7 @@ MINOR := $(basename $(VERSION))
 PLATFORM_FLAG := $(if $(PLATFORM),--platform $(PLATFORM),)
 
 .DEFAULT_GOAL := help
-.PHONY: help install lock test lint format lint-box audit secrets build smoke check hello-steps inbox-assistant-steps manuals-expert-steps mcp-e2e new-box scaffold-smoke
+.PHONY: help install lock test lint format lint-box audit secrets build smoke check hello-steps inbox-assistant-steps manuals-expert-steps front-desk-steps mcp-e2e new-box scaffold-smoke
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -71,6 +71,9 @@ inbox-assistant-steps: ## Inbox Assistant walkthrough against inbox-assistant-in
 manuals-expert-steps: ## Manuals Expert walkthrough against manuals-expert-in-a-box:local (stub + MCP + REST)
 	scripts/manuals-expert-steps.sh manuals-expert-in-a-box:local 18085
 
+front-desk-steps: ## Front Desk walkthrough against front-desk-in-a-box:local (stub + fake SMTP + MCP)
+	scripts/front-desk-steps.sh front-desk-in-a-box:local 18087
+
 mcp-e2e: ## Official MCP client against a running image (used by CI mcp-e2e)
 	$(PYTHON) scripts/mcp_e2e.py --image gvs-box-base:local --box tests/fixtures/mcp-box
 
@@ -86,3 +89,4 @@ check: lint test audit ## lint + test + audit (no Docker needed)
 	$(MAKE) lint-box BOX=hello
 	$(MAKE) lint-box BOX=inbox-assistant
 	$(MAKE) lint-box BOX=manuals-expert
+	$(MAKE) lint-box BOX=front-desk

@@ -5,16 +5,17 @@ image, first-boot `/setup`, memory, an allowlisted tool set, and the Gold Valley
 Solutions theme. This repo builds the core image and the reference role
 `hello-in-a-box`.
 
-> **Status: B1 `new-box` scaffold + Inbox Assistant + Manuals Expert in `test`.** `/setup`,
+> **Status: B1 `new-box` scaffold + Inbox Assistant + Manuals Expert + Front Desk in `test`.** `/setup`,
 > chat, box admin, the GVS signed-token login (`cli/gvs-root`), REST + OpenAPI,
 > MCP at `/mcp` (off by default), and `/health` are in this build.
 > `make new-box SLUG=<slug>` writes a ready `boxes/<slug>/` role. **Inbox
 > Assistant** (`boxes/inbox-assistant/`) is the first product box from that
 > scaffold; **Manuals Expert** (`boxes/manuals-expert/`) is the second.
-> **There is no public Docker Hub image yet.** It is published only
-> after Mike merges `test` into `main` *and* turns publishing on
-> (`PUBLISH_ENABLED`). Until then, build it locally. Images publish as
-> `goldvalleysolutions/<slug>-in-a-box`.
+> **Front Desk** (`boxes/front-desk/`) is the third — a rebuild on the core,
+> not a Resident Front Desk migrate. **There is no public Docker Hub image
+> yet.** It is published only after Mike merges `test` into `main` *and*
+> turns publishing on (`PUBLISH_ENABLED`). Until then, build it locally. Images
+> publish as `goldvalleysolutions/<slug>-in-a-box`.
 
 _Screenshot: first-boot `/setup` and chat after the self-test (this PR)._
 
@@ -138,9 +139,11 @@ make smoke          # docker build both images, /health = 200 within 60 s
 make hello-steps    # AC-13 against hello-in-a-box:local
 make inbox-assistant-steps  # Inbox Assistant walkthrough (stub + fake SMTP + MCP)
 make manuals-expert-steps   # Manuals Expert walkthrough (stub + MCP + REST)
+make front-desk-steps        # Front Desk walkthrough (stub + fake SMTP + MCP)
 make new-box SLUG=demo   # write boxes/demo/ (or: python scripts/new_box.py demo)
 make lint-box BOX=inbox-assistant && make build BOX=inbox-assistant
 make lint-box BOX=manuals-expert && make build BOX=manuals-expert
+make lint-box BOX=front-desk && make build BOX=front-desk
 make lint-box BOX=demo && make build BOX=demo
 make scaffold-smoke # throwaway slug: lint, tests, image, /setup green
 ```

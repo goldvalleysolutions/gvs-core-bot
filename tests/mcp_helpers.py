@@ -48,6 +48,10 @@ def complete_setup_http(
         wiz = {"step": "wizard"}
         if "wiz_hours" in page.text:
             wiz["wiz_hours"] = "7:00-15:00"
+        if "wiz_property" in page.text:
+            wiz["wiz_property"] = "Maple Court Apartments"
+        if "wiz_oncall" in page.text:
+            wiz["wiz_oncall"] = "555-0140"
         post("/setup", wiz)
     post("/setup", {"step": "self_test"})
     return client
