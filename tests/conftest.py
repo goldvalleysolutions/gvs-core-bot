@@ -18,6 +18,7 @@ from core.tools import registry as tool_registry
 REPO = Path(__file__).resolve().parents[1]
 HELLO = REPO / "boxes" / "hello"
 INBOX = REPO / "boxes" / "inbox-assistant"
+MANUALS = REPO / "boxes" / "manuals-expert"
 MCP_BOX = REPO / "tests" / "fixtures" / "mcp-box"
 TEST_KEY = REPO / "tests" / "fixtures" / "gvs_test_ed25519"
 

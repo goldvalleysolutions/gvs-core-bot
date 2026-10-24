@@ -20,8 +20,8 @@ docker run -d -p 8080:8080 -v demo-data:/data demo-in-a-box
 ```
 
 `make scaffold-smoke` generates a throwaway `scaffold-smoke` slug and proves that
-path (CI does the same on amd64 and arm64). Do not overwrite `boxes/hello/` or
-`boxes/inbox-assistant/` (Inbox Assistant is the first product box from this
+path (CI does the same on amd64 and arm64). Do not overwrite `boxes/hello/`,
+`boxes/inbox-assistant/`, or `boxes/manuals-expert/` (product boxes from this
 scaffold).
 
 ```dockerfile

@@ -55,6 +55,24 @@ target "inbox-assistant" {
   ]
 }
 
+# Manuals Expert product role (C3). Not in the default group — release
+# still publishes only base + hello until this role is mirrored out.
+target "manuals-expert" {
+  inherits   = ["_common"]
+  dockerfile = "boxes/manuals-expert/Dockerfile"
+  contexts   = { "gvs-box-base" = "target:base" }
+  args = {
+    CORE_IMAGE = "gvs-box-base"
+    CORE       = MINOR
+    IMAGE_TAG  = "${NS}/manuals-expert-in-a-box:${VERSION}"
+  }
+  tags = [
+    "${NS}/manuals-expert-in-a-box:${VERSION}",
+    "${NS}/manuals-expert-in-a-box:${MINOR}",
+    "${NS}/manuals-expert-in-a-box:latest",
+  ]
+}
+
 # Extra generated role (CI scaffold-smoke). Not in the default group; set ROLE=<slug>.
 variable "ROLE" { default = "" }
 

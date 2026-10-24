@@ -51,3 +51,10 @@ Hello in a Box (PR 3b, test step 9) adds:
 ```yaml
 mcp: { expose: [ask, search, list_items, email.send] }
 ```
+
+Manuals Expert in a Box adds `search_manuals` (read) and the matching REST
+route `GET /r/manuals-expert/search`. Both call `boxes/manuals-expert/tools/search.py`.
+
+```yaml
+mcp: { expose: [ask, search, list_items, search_manuals] }
+```
