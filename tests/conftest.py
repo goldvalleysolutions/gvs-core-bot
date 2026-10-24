@@ -19,6 +19,7 @@ REPO = Path(__file__).resolve().parents[1]
 HELLO = REPO / "boxes" / "hello"
 INBOX = REPO / "boxes" / "inbox-assistant"
 MANUALS = REPO / "boxes" / "manuals-expert"
+FRONT = REPO / "boxes" / "front-desk"
 MCP_BOX = REPO / "tests" / "fixtures" / "mcp-box"
 TEST_KEY = REPO / "tests" / "fixtures" / "gvs_test_ed25519"
 
@@ -101,5 +102,9 @@ def complete_setup(
         wiz = {"step": "wizard"}
         if "wiz_hours" in page.text:
             wiz["wiz_hours"] = "7:00-15:00"
+        if "wiz_property" in page.text:
+            wiz["wiz_property"] = "Maple Court Apartments"
+        if "wiz_oncall" in page.text:
+            wiz["wiz_oncall"] = "555-0140"
         html_post(client, "/setup", wiz)
     html_post(client, "/setup", {"step": "self_test"})

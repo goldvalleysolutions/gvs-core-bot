@@ -39,6 +39,7 @@ jobs:
       - run: make lint-box BOX=hello
       - run: make lint-box BOX=inbox-assistant
       - run: make lint-box BOX=manuals-expert
+      - run: make lint-box BOX=front-desk
       - name: Lint a freshly generated box
         run: |
           make new-box SLUG=scaffold-smoke
@@ -120,19 +121,20 @@ jobs:
             # standard runner: it uses the plan's free Actions minutes (2 vCPU in private repos).
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build base + hello + inbox-assistant + manuals-expert (no push)
+      - name: Build base + hello + inbox-assistant + manuals-expert + front-desk (no push)
         run: |
           make build BOX=inbox-assistant PLATFORM=${{ matrix.platform }}
           make build BOX=manuals-expert PLATFORM=${{ matrix.platform }}
+          make build BOX=front-desk PLATFORM=${{ matrix.platform }}
       - name: Check image architecture
         run: |
           want="${{ matrix.platform }}"; want="${want#linux/}"
-          for img in gvs-box-base:local hello-in-a-box:local inbox-assistant-in-a-box:local manuals-expert-in-a-box:local; do
+          for img in gvs-box-base:local hello-in-a-box:local inbox-assistant-in-a-box:local manuals-expert-in-a-box:local front-desk-in-a-box:local; do
             got="$(docker image inspect --format '{{.Architecture}}' "$img")"
             echo "$img: $got"; [ "$got" = "$want" ]
           done
@@ -144,6 +146,8 @@ jobs:
         run: scripts/smoke.sh inbox-assistant-in-a-box:local 18083 60
       - name: cryptography _rust import + /health = 200 (manuals-expert-in-a-box)
         run: scripts/smoke.sh manuals-expert-in-a-box:local 18086 60
+      - name: cryptography _rust import + /health = 200 (front-desk-in-a-box)
+        run: scripts/smoke.sh front-desk-in-a-box:local 18088 60
 
   hello-steps:
     name: hello-steps (${{ matrix.platform }})
@@ -225,6 +229,33 @@ jobs:
         run: make build BOX=manuals-expert PLATFORM=${{ matrix.platform }}
       - name: Manuals Expert walkthrough (stub + MCP + REST parity)
         run: make manuals-expert-steps
+
+  front-desk-steps:
+    name: front-desk-steps (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install --require-hashes -r requirements-dev.txt
+      - name: Build base + hello + front-desk (no push)
+        run: make build BOX=front-desk PLATFORM=${{ matrix.platform }}
+      - name: Front Desk walkthrough (stub + fake SMTP + MCP)
+        run: make front-desk-steps
 
   # Prove the release Bake graph wires hello FROM to the in-graph base (no Hub pull).
   # cacheonly + amd64 only: no push, no QEMU, no Docker Hub login.
@@ -314,6 +345,31 @@ jobs:
           NS: dry-run
         run: |
           docker buildx bake --file docker-bake.hcl base manuals-expert \
+            --set "*.platform=linux/amd64" \
+            --set "*.output=type=cacheonly"
+      - name: Print bake graph (front-desk FROM is a named context)
+        env:
+          NS: dry-run
+        run: |
+          docker buildx bake --file docker-bake.hcl front-desk --print | tee /tmp/bake-front-desk.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          data = json.loads(Path("/tmp/bake-front-desk.json").read_text())
+          role = data["target"]["front-desk"]
+          args, contexts = role["args"], role["contexts"]
+          assert args["CORE_IMAGE"] == "gvs-box-base", args
+          assert ":" not in args["CORE_IMAGE"] and "/" not in args["CORE_IMAGE"], args
+          ctx = contexts["gvs-box-base"]
+          assert ctx == "target:base" or (isinstance(ctx, dict) and ctx.get("target") == "base"), contexts
+          print("OK bake --print: front-desk CORE_IMAGE=gvs-box-base -> target:base (no Hub pull)")
+          PY
+      - name: Dry-run bake front-desk (cacheonly, amd64, no push)
+        env:
+          NS: dry-run
+        run: |
+          docker buildx bake --file docker-bake.hcl base front-desk \
             --set "*.platform=linux/amd64" \
             --set "*.output=type=cacheonly"
       - name: Generate throwaway box for dry-run release

@@ -12,7 +12,9 @@ box generated from `make new-box`. **Manuals Expert**
 (`boxes/manuals-expert/`, image `manuals-expert-in-a-box`) is the second: a
 `search_manuals` tool plus `GET /r/manuals-expert/search`, both calling
 `boxes/manuals-expert/tools/search.py`, with a role store under
-`/data/manuals-expert/`. Standard: `box-standard.md` (B1-B6).
+`/data/manuals-expert/`. **Front Desk** (`boxes/front-desk/`, image
+`front-desk-in-a-box`) is the third: a rebuild on the core (not an RFD migrate).
+Standard: `box-standard.md` (B1-B6).
 
 ## First thing a user sees: `/setup`
 First-boot setup is a **core flow** (`core/setup/`). With no configuration in `/data`, every
@@ -77,4 +79,5 @@ header; copied files keep theirs. The repo is private until launch.
 ## Commands
 `make install` · `make lint` · `make test` · `make lint-box BOX=hello` · `make audit` ·
 `make secrets` · `make build` · `make smoke` · `make lock` ·
-`make new-box SLUG=<slug>` (`python scripts/new_box.py <slug>`) · `make scaffold-smoke`
+`make new-box SLUG=<slug>` (`python scripts/new_box.py <slug>`) · `make scaffold-smoke` ·
+`make inbox-assistant-steps` · `make manuals-expert-steps` · `make front-desk-steps`

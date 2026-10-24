@@ -13,6 +13,11 @@ Code copied in from other projects keeps its original copyright and license
 notice in the file header and is listed here:
   (none yet)
 
+Role boxes:
+  boxes/front-desk — rebuilt on this core from the Resident Front Desk
+  product spec (safety-gate and ticket behavior via role tools/services).
+  No RFD source files were copied into this tree.
+
 Vendored fonts:
   Inter Variable 4.1 latin subset (SIL Open Font License 1.1)
     Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
