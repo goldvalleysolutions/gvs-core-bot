@@ -7,7 +7,7 @@ MINOR := $(basename $(VERSION))
 PLATFORM_FLAG := $(if $(PLATFORM),--platform $(PLATFORM),)
 
 .DEFAULT_GOAL := help
-.PHONY: help install lock test lint format lint-box audit secrets build smoke check hello-steps mcp-e2e new-box scaffold-smoke
+.PHONY: help install lock test lint format lint-box audit secrets build smoke check hello-steps inbox-assistant-steps mcp-e2e new-box scaffold-smoke
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -65,6 +65,9 @@ smoke: build ## Build, import cryptography _rust in both images, /health = 200 w
 hello-steps: ## AC-13 steps 1–9 against hello-in-a-box:local (stub + fake SMTP + MCP)
 	scripts/hello-steps.sh hello-in-a-box:local 18082
 
+inbox-assistant-steps: ## Inbox Assistant walkthrough against inbox-assistant-in-a-box:local (stub + fake SMTP + MCP)
+	scripts/inbox-assistant-steps.sh inbox-assistant-in-a-box:local 18084
+
 mcp-e2e: ## Official MCP client against a running image (used by CI mcp-e2e)
 	$(PYTHON) scripts/mcp_e2e.py --image gvs-box-base:local --box tests/fixtures/mcp-box
 
@@ -78,3 +81,4 @@ scaffold-smoke: ## Generate throwaway slug, lint, test, build, prove /setup (KEE
 
 check: lint test audit ## lint + test + audit (no Docker needed)
 	$(MAKE) lint-box BOX=hello
+	$(MAKE) lint-box BOX=inbox-assistant

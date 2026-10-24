@@ -37,6 +37,24 @@ target "hello" {
   tags = ["${NS}/hello-in-a-box:${VERSION}", "${NS}/hello-in-a-box:${MINOR}", "${NS}/hello-in-a-box:latest"]
 }
 
+# Inbox Assistant product role (C1 proof). Not in the default group — release
+# still publishes only base + hello until this role is mirrored out.
+target "inbox-assistant" {
+  inherits   = ["_common"]
+  dockerfile = "boxes/inbox-assistant/Dockerfile"
+  contexts   = { "gvs-box-base" = "target:base" }
+  args = {
+    CORE_IMAGE = "gvs-box-base"
+    CORE       = MINOR
+    IMAGE_TAG  = "${NS}/inbox-assistant-in-a-box:${VERSION}"
+  }
+  tags = [
+    "${NS}/inbox-assistant-in-a-box:${VERSION}",
+    "${NS}/inbox-assistant-in-a-box:${MINOR}",
+    "${NS}/inbox-assistant-in-a-box:latest",
+  ]
+}
+
 # Extra generated role (CI scaffold-smoke). Not in the default group; set ROLE=<slug>.
 variable "ROLE" { default = "" }
 

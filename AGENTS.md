@@ -6,7 +6,9 @@
 `box.yaml`) and extends it only through the extension points in `core/sdk/`
 ([docs/extending.md](docs/extending.md)): the `/box` folder (role, skills, theme, demo), tools,
 services, connectors, setup steps and admin panels. The reference role is **Hello in a Box**
-(`boxes/hello/`, slug `hello`, image `hello-in-a-box`). Standard: `box-standard.md` (B1-B6).
+(`boxes/hello/`, slug `hello`, image `hello-in-a-box`). **Inbox Assistant**
+(`boxes/inbox-assistant/`, image `inbox-assistant-in-a-box`) is the first product
+box generated from `make new-box`. Standard: `box-standard.md` (B1-B6).
 
 ## First thing a user sees: `/setup`
 First-boot setup is a **core flow** (`core/setup/`). With no configuration in `/data`, every
