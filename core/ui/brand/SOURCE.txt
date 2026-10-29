@@ -1,0 +1,3 @@
+Official Gold Valley Solutions mark, vendored from
+https://www.goldvalleysolutions.com/assets/images/logo.png
+and served at /static/brand/gvs-mark.png (offline, no CDN).

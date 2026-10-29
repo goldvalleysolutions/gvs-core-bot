@@ -96,7 +96,7 @@ root. A **Powered by Gold Valley Solutions** footer always shows.
 | Images | `goldvalleysolutions/gvs-box-base`, `goldvalleysolutions/<slug>-in-a-box` | Role images build `FROM` a pinned core `X.Y` (`ARG CORE`, `core:` in `box.yaml`); see [docs/extending.md](docs/extending.md) |
 | Data | `/data/box.db` + `/data/box.key` | **One** SQLite DB for settings, encrypted secrets, role/skill edits, memory, chat history and logs. Master key is 0600. Image role and skill files are seeded into it on first boot. Delete the volume to start over |
 | Port | `8080` | Runs as a non-root user |
-| API | `/docs` | REST + OpenAPI (FastAPI) |
+| API | `/reference` (chrome) · `/docs` (Swagger) | REST + OpenAPI (FastAPI) |
 | MCP | `/mcp` | Off by default; box-admin token; [docs/mcp.md](docs/mcp.md) |
 | Spend cap | box admin | Default $25/month; override in admin; fallback to stub at the cap |
 | Version | `VERSION` | Drives image tags `X.Y.Z`, `X.Y`, `latest` |

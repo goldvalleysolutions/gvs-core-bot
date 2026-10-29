@@ -7,7 +7,9 @@ from typing import Any
 
 from fastapi.responses import HTMLResponse
 
-from core.ui.theme import FOOTER_TEXT
+from core.ui.theme import FOOTER_TEXT, GVS_HOME
+
+MARK = "/static/brand/gvs-mark.png"
 
 
 def esc(value: Any) -> str:
@@ -90,6 +92,25 @@ def logs_window(rows: list[dict[str, Any]]) -> str:
     return f"<div class=logs tabindex=0><ol>{items}</ol></div>"
 
 
+def _header(brand: str, nav_html: str) -> str:
+    return (
+        "<header class=site><div class=brand-lockup>"
+        f"<a class=gvs-mark href='{GVS_HOME}' rel='noopener noreferrer' target=_blank>"
+        f"<img src={MARK} alt='Gold Valley Solutions' width=40 height=28></a>"
+        "<div class=brand-text><p class=brand-kicker>Gold Valley Solutions</p>"
+        f"<a class=brand href=/>{brand}</a></div></div>{nav_html}</header>"
+    )
+
+
+def _footer() -> str:
+    return (
+        "<footer class=site>"
+        f"<a href='{GVS_HOME}' rel='noopener noreferrer' target=_blank>"
+        f"<img src={MARK} alt='' width=25 height=18>"
+        f"<span>{esc(FOOTER_TEXT)}</span></a></footer>"
+    )
+
+
 def page(
     title: str,
     body: str,
@@ -99,24 +120,54 @@ def page(
     box: str | None = None,
     card: bool = False,
     nav: str = "",
+    layout: str = "",
 ) -> HTMLResponse:
     brand = esc(box or title)
     inner = f'<div class="card">{body}</div>' if card else body
-    klass = " class=auth" if card else ""
+    classes = [name for name in (("auth" if card else ""), layout) if name]
+    klass = f" class='{' '.join(classes)}'" if classes else ""
     nav_html = f"<nav>{nav}</nav>" if nav else ""
     doc = (
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
-        f"<title>{esc(title)}</title><link rel=stylesheet href=/static/theme.css></head>"
-        f"<body{klass}><header class=site><a class=brand href=/>{brand}</a>{nav_html}</header>"
+        f"<title>{esc(title)}</title>"
+        f"<link rel=icon href={MARK} type=image/png>"
+        "<link rel=stylesheet href=/static/theme.css></head>"
+        f"<body{klass}>{_header(brand, nav_html)}"
         f"<main>{inner}</main>"
-        f"<footer class=site><p>{esc(FOOTER_TEXT)}</p></footer>"
+        f"{_footer()}"
         "<script src=/static/box.js defer></script></body></html>"
     )
     resp = HTMLResponse(doc, status_code=status)
     if csrf:
         resp.set_cookie("gvs_csrf", csrf, httponly=True, samesite="lax", path="/")
     return resp
+
+
+def reference_panel(spec: dict[str, Any] | None) -> str:
+    cards: list[str] = []
+    for path, ops in sorted((spec or {}).get("paths", {}).items()):
+        if not path.startswith("/api/") or not isinstance(ops, dict):
+            continue
+        for method, op in ops.items():
+            if method.startswith("x-") or not isinstance(op, dict):
+                continue
+            summary = op.get("summary") or op.get("operationId") or ""
+            cards.append(
+                "<article class=api-card>"
+                f"<span class=verb>{esc(method.upper())}</span>"
+                f"<code>{esc(path)}</code>"
+                f"<p class=muted>{esc(summary)}</p></article>"
+            )
+    listed = "".join(cards) or "<p class=muted>No REST paths published.</p>"
+    return (
+        "<div class=panel><h1>API</h1>"
+        "<p class=muted>REST for this box. Interactive docs stay in this shell.</p>"
+        f"<div class=api-grid>{listed}</div>"
+        "<details class=api-try><summary>Interactive OpenAPI</summary>"
+        "<iframe class=api-docs src=/docs title=OpenAPI></iframe></details>"
+        "<p class=muted>Raw spec: <a href=/openapi.json>/openapi.json</a></p></div>"
+    )
 
 
 def rejected(request: Any) -> HTMLResponse:
