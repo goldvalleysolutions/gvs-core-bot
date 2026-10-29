@@ -20,5 +20,8 @@ lint-bot: ## Validate bot/bot.yaml via the pinned core image
 	docker run --rm -v "$(CURDIR)/bot:/bot:ro" $(CORE_IMAGE) python -m core.config.lint /bot
 
 steps: ## Walkthrough against {{IMAGE}}:local (add scripts/{{SLUG}}-steps.sh)
-	@if [ -f scripts/{{SLUG}}-steps.sh ]; then scripts/{{SLUG}}-steps.sh {{IMAGE}}:local; \
-	else echo "Add scripts/{{SLUG}}-steps.sh when this bot has a walkthrough." >&2; exit 1; fi
+	@if [ -f scripts/{{SLUG}}-steps.sh ]; then \
+		scripts/{{SLUG}}-steps.sh {{IMAGE}}:local; \
+	else \
+		echo "::warning::no scripts/{{SLUG}}-steps.sh yet; skipping e2e steps"; \
+	fi

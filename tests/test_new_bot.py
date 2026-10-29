@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -124,6 +125,48 @@ def test_generated_layout_is_schema_valid_and_copy_only(tmp_path: Path) -> None:
     assert lint_main([str(bot)]) == 0
     gen_ci = (dest / ".github" / "workflows" / "ci.yml").read_text()
     assert "continue-on-error" not in gen_ci
+    makefile = (dest / "Makefile").read_text()
+    assert "::warning::no scripts/demo-steps.sh yet; skipping e2e steps" in makefile
+    assert "exit 1" not in makefile
+
+
+def _make_steps(dest: Path) -> subprocess.CompletedProcess[str]:
+    make = shutil.which("make")
+    assert make is not None
+    return subprocess.run(  # noqa: S603
+        [make, "steps"],
+        cwd=dest,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_generated_steps_warns_and_skips_when_script_missing(tmp_path: Path) -> None:
+    dest = _generate(tmp_path, "demo")
+    assert not (dest / "scripts" / "demo-steps.sh").exists()
+    result = _make_steps(dest)
+    out = result.stdout + result.stderr
+    assert result.returncode == 0, out
+    assert "::warning::no scripts/demo-steps.sh yet; skipping e2e steps" in out
+
+
+def test_generated_steps_propagates_script_failure(tmp_path: Path) -> None:
+    dest = _generate(tmp_path, "demo")
+    script = dest / "scripts" / "demo-steps.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/bin/sh\necho ran-steps\nexit 7\n", encoding="utf-8")
+    script.chmod(0o755)
+    failed = _make_steps(dest)
+    failed_out = failed.stdout + failed.stderr
+    assert failed.returncode != 0, failed_out
+    assert "ran-steps" in failed_out
+
+    script.write_text("#!/bin/sh\necho ok-steps\nexit 0\n", encoding="utf-8")
+    ok = _make_steps(dest)
+    ok_out = ok.stdout + ok.stderr
+    assert ok.returncode == 0, ok_out
+    assert "ok-steps" in ok_out
 
 
 def test_generated_readme_follows_template_with_cost_table(tmp_path: Path) -> None:
