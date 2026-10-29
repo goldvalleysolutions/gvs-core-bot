@@ -16,17 +16,13 @@ from core.config import Settings
 from core.tools import registry as tool_registry
 
 REPO = Path(__file__).resolve().parents[1]
-HELLO = REPO / "boxes" / "hello"
-INBOX = REPO / "boxes" / "inbox-assistant"
-MANUALS = REPO / "boxes" / "manuals-expert"
-FRONT = REPO / "boxes" / "front-desk"
-MCP_BOX = REPO / "tests" / "fixtures" / "mcp-box"
+SAMPLE_BOT = REPO / "tests" / "fixtures" / "sample-bot"
 TEST_KEY = REPO / "tests" / "fixtures" / "gvs_test_ed25519"
 
 
 @pytest.fixture(autouse=True)
 def _reset_extra_tools() -> Iterator[None]:
-    """Drop role-registered tools so fixture boxes can reload (AC-26)."""
+    """Drop role-registered tools so fixture bots can reload (AC-26)."""
     yield
     tool_registry.reset()
 
@@ -51,19 +47,19 @@ def _ci_test_root_key(
 
 
 @pytest.fixture
-def hello_copy(tmp_path: Path) -> Path:
-    """A writable copy of Hello in a Box, for tests that break its manifest."""
-    dest = tmp_path / "hello"
-    shutil.copytree(HELLO, dest)
+def sample_copy(tmp_path: Path) -> Path:
+    """A writable copy of Sample Bot, for tests that break its manifest."""
+    dest = tmp_path / "sample"
+    shutil.copytree(SAMPLE_BOT, dest)
     return dest
 
 
-def make_settings(box_dir: Path, tmp_path: Path) -> Settings:
-    return Settings(version="0.1.0", image_tag="test:1", box_dir=box_dir, data_dir=tmp_path)
+def make_settings(bot_dir: Path, tmp_path: Path) -> Settings:
+    return Settings(version="0.2.0", image_tag="test:1", bot_dir=bot_dir, data_dir=tmp_path)
 
 
-def app_client(box_dir: Path, data_dir: Path, follow: bool = False) -> TestClient:
-    return TestClient(create_app(make_settings(box_dir, data_dir)), follow_redirects=follow)
+def app_client(bot_dir: Path, data_dir: Path, follow: bool = False) -> TestClient:
+    return TestClient(create_app(make_settings(bot_dir, data_dir)), follow_redirects=follow)
 
 
 def html_post(client: TestClient, path: str, data: dict[str, str] | None = None) -> object:
@@ -86,7 +82,7 @@ def complete_setup(
     html_post(
         client,
         "/setup",
-        {"step": "box_admin", "username": "admin", "password": "secret12", "email": email},
+        {"step": "bot_admin", "username": "admin", "password": "secret12", "email": email},
     )
     html_post(
         client,

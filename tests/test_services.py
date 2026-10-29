@@ -6,11 +6,11 @@ import ast
 import json
 from pathlib import Path
 
-from tests.conftest import HELLO, REPO, app_client, complete_setup, html_post
+from tests.conftest import REPO, SAMPLE_BOT, app_client, complete_setup, html_post
 
 
 def test_openapi_valid(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     spec = client.get("/openapi.json").json()
     assert spec["openapi"].startswith("3.")
@@ -22,11 +22,11 @@ def test_openapi_valid(tmp_path: Path) -> None:
 
 def test_rest_mcp_parity(tmp_path: Path) -> None:
     """REST and the service layer return the same result; no SQL in core/api."""
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     from core.services import ask as svc_ask
 
-    client2 = app_client(HELLO, tmp_path / "data2")
+    client2 = app_client(SAMPLE_BOT, tmp_path / "data2")
     complete_setup(client2)
     allowed_tools = json.loads(client.app.state.store.get_setting("tools_allowed") or "[]")
     via_rest = client.post("/api/ask", json={"text": "ping"}).json()
@@ -49,7 +49,7 @@ def test_rest_mcp_parity(tmp_path: Path) -> None:
 
 
 def test_approvals_queue(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     pending = client.post(
@@ -65,7 +65,7 @@ def test_approvals_queue(tmp_path: Path) -> None:
 
 
 def test_write_with_approval_rejected(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     pending = client.post(
@@ -90,7 +90,7 @@ def test_model_picker(tmp_path: Path) -> None:
 
 
 def test_no_root_mention_client_pages(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     pages = ["/setup", "/health", "/openapi.json", "/admin/login"]
     for path in pages:
         resp = client.get(path)

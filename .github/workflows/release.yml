@@ -1,33 +1,37 @@
 # Release workflow, HARD-GATED OFF until Mike enables publishing (standard B4.3).
 # Runs on push to main (only Mike merges test -> main) and on manual dispatch.
 # It ALWAYS builds linux/amd64 + linux/arm64 as a dry run. It pushes the core
-# <ns>/gvs-box-base and the role image <ns>/hello-in-a-box as X.Y.Z, X.Y and latest
-# (from VERSION) and creates GitHub release vX.Y.Z ONLY when ALL of these hold:
+# <ns>/bot-core as X.Y.Z and X.Y (from VERSION, never latest) and creates GitHub
+# release vX.Y.Z ONLY when ALL of these hold:
 #   - repo variable PUBLISH_ENABLED == 'true'   (default: unset = off)
 #   - repo variable DOCKERHUB_NAMESPACE is set
 #   - repo secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are set
 #   - release vX.Y.Z does not exist yet
 # Otherwise it prints a notice saying why and pushes nothing.
+# Nothing goes to Docker Hub while this gate is off. GHCR is a separate workflow.
 name: release
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
-      contents: write # create the GitHub release
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,34 +83,49 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build base + hello (linux/amd64, linux/arm64)
-        env:
-          NS: ${{ steps.mode.outputs.ns }}
-          VERSION: ${{ steps.version.outputs.version }}
-          MINOR: ${{ steps.version.outputs.minor }}
-          PUSH: ${{ steps.mode.outputs.push }}
-        run: |
-          docker buildx bake --file docker-bake.hcl --print
-          if [[ "$PUSH" == "true" ]]; then
-            docker buildx bake --file docker-bake.hcl --push
-          else
-            # Multi-arch without --push needs cacheonly; the docker exporter cannot
-            # emit a manifest list. Named context hello FROM must not pull from Hub.
-            docker buildx bake --file docker-bake.hcl --set "*.output=type=cacheonly"
-          fi
+      - name: Build bot-core (dry run, cacheonly)
+        if: steps.mode.outputs.push != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          platforms: linux/amd64,linux/arm64
+          provenance: false
+          outputs: type=cacheonly
+          build-args: |
+            CORE_VERSION=${{ steps.version.outputs.version }}
+            IMAGE_TAG=${{ steps.mode.outputs.ns }}/bot-core:${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Push bot-core (linux/amd64, linux/arm64)
+        if: steps.mode.outputs.push == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          provenance: false
+          tags: |
+            ${{ steps.mode.outputs.ns }}/bot-core:${{ steps.version.outputs.version }}
+            ${{ steps.mode.outputs.ns }}/bot-core:${{ steps.version.outputs.minor }}
+          build-args: |
+            CORE_VERSION=${{ steps.version.outputs.version }}
+            IMAGE_TAG=${{ steps.mode.outputs.ns }}/bot-core:${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Verify both arches on Docker Hub
         if: steps.mode.outputs.push == 'true'
         env:
           NS: ${{ steps.mode.outputs.ns }}
           VERSION: ${{ steps.version.outputs.version }}
+          MINOR: ${{ steps.version.outputs.minor }}
         run: |
-          for img in gvs-box-base hello-in-a-box; do
-            for tag in "$VERSION" latest; do
-              out="$(docker buildx imagetools inspect "$NS/$img:$tag")"
-              echo "$out"
-              grep -q "linux/amd64" <<<"$out" && grep -q "linux/arm64" <<<"$out"
-            done
+          for tag in "$VERSION" "$MINOR"; do
+            out="$(docker buildx imagetools inspect "$NS/bot-core:$tag")"
+            echo "$out"
+            grep -q "linux/amd64" <<<"$out" && grep -q "linux/arm64" <<<"$out"
           done
 
       - name: Create GitHub release
@@ -119,7 +138,7 @@ jobs:
         run: |
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "v$VERSION" --generate-notes \
-            --notes "Docker images (linux/amd64, linux/arm64): \`$NS/gvs-box-base:$VERSION\`, \`$NS/hello-in-a-box:$VERSION\` (also \`:$MINOR\` and \`:latest\`)."
+            --notes "Docker image (linux/amd64, linux/arm64): \`$NS/bot-core:$VERSION\` (also \`:$MINOR\`). Never \`latest\`."
 
       - name: Summary
         if: always()
@@ -132,8 +151,8 @@ jobs:
           {
             echo "### Release v$VERSION"
             if [[ "$PUSH" == "true" ]]; then
-              echo "Pushed \`$NS/gvs-box-base\` and \`$NS/hello-in-a-box\` as \`$VERSION\`, \`$MINOR\`, \`latest\`."
+              echo "Pushed \`$NS/bot-core\` as \`$VERSION\` and \`$MINOR\`."
             else
-              echo "**Dry run:** built both images for linux/amd64 + linux/arm64; nothing pushed, no release created (see the notice for why)."
+              echo "**Dry run:** built bot-core for linux/amd64 + linux/arm64; nothing pushed, no release created (see the notice for why)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"

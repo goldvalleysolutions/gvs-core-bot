@@ -1,15 +1,15 @@
-"""Ask the box: one service used by REST (and later MCP)."""
+"""Ask the bot: one service used by REST (and later MCP)."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from core.loop.agent import run_turn
-from core.store import BoxStore
+from core.store import BotStore
 
 
 def ask(
-    store: BoxStore,
+    store: BotStore,
     text: str,
     user_key: str = "visitor",
     actor: str = "visitor",

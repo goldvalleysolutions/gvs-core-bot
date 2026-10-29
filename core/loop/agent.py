@@ -6,14 +6,14 @@ from typing import Any
 
 from core.llm.base import Message, get_adapter
 from core.memory.layers import load_messages, save_turn, system_prompt
-from core.store import BoxStore
+from core.store import BotStore
 from core.tools.registry import Blocked, call, schemas_for
 
 DEFAULT_STEP_LIMIT = 6
 
 
 def run_turn(
-    store: BoxStore,
+    store: BotStore,
     text: str,
     user_key: str,
     allowed: list[str],

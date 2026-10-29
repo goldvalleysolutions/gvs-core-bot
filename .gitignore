@@ -31,4 +31,4 @@ keys/*
 .vscode/
 .DS_Store
 # Throwaway from `make scaffold-smoke` / CI (never commit)
-boxes/scaffold-smoke/
+gvs-scaffold-smoke-bot/

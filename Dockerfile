@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
-# gvs-box-base: the stable Role in a Box core image (standard B1).
-# Published as <ns>/gvs-box-base:X.Y.Z (+ X.Y, latest). Role images build FROM a pinned
-# version and extend it only through the extension points in docs/extending.md:
-#   /box            box.yaml, role.md, skills/, tools/, theme.yaml, demo/, services/
-#   tools registry  @tool in /box/tools/*.py or the gvs_box_base.tools entry-point group
-#   services hook   optional /box/services/*.py with start()/stop()
-# Local build: make build   (tags gvs-box-base:<VERSION> and gvs-box-base:local)
+# bot-core: the stable Gold Valley Bots core image.
+# Published as ghcr.io/goldvalleysolutions/bot-core:X.Y.Z (+ X.Y, sha-<7>). Never latest.
+# Bot images build FROM a pinned X.Y and extend it only through docs/extending.md:
+#   /bot            bot.yaml, role.md, skills/, tools/, theme.yaml, demo/, services/
+#   tools registry  @tool in /bot/tools/*.py or the gvs_bot_core.tools entry-point group
+#   services hook   optional /bot/services/*.py with start()/stop()
+# Local build: make build   (tags bot-core:<VERSION>, bot-core:<X.Y>, bot-core:local)
 ARG PYTHON_IMAGE=python:3.12-slim
 
 # ---- builder: install pinned, hash-checked dependencies into a venv ----
@@ -18,9 +18,9 @@ RUN python -m venv /opt/venv \
 # ---- runtime: small image, non-root, port 8080, /data volume ----
 FROM ${PYTHON_IMAGE} AS runtime
 ARG CORE_VERSION=0.0.0
-ARG IMAGE_TAG=gvs-box-base:dev
-LABEL org.opencontainers.image.title="gvs-box-base" \
-      org.opencontainers.image.description="Role in a Box core" \
+ARG IMAGE_TAG=bot-core:dev
+LABEL org.opencontainers.image.title="gvs-bot-core" \
+      org.opencontainers.image.description="Gold Valley Bots core" \
       org.opencontainers.image.vendor="Gold Valley Solutions LLC" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${CORE_VERSION}"
@@ -37,11 +37,11 @@ ENV PATH=/opt/venv/bin:$PATH \
     OPENSSL_armcap=0 \
     GVS_CORE_VERSION=${CORE_VERSION} \
     GVS_IMAGE_TAG=${IMAGE_TAG} \
-    GVS_BOX_DIR=/box \
+    GVS_BOT_DIR=/bot \
     GVS_DATA_DIR=/data
 RUN groupadd --system --gid 10001 gvs \
  && useradd --system --uid 10001 --gid gvs --home-dir /app --no-create-home --shell /usr/sbin/nologin gvs \
- && mkdir -p /app /box /data \
+ && mkdir -p /app /bot /data \
  && chown gvs:gvs /data
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app

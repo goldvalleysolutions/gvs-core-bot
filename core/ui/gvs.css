@@ -360,7 +360,7 @@ ol.transcript li.you {
   background: hsla(0, 0%, 100%, 0.05);
   border: 1px solid hsla(0, 0%, 100%, 0.1);
 }
-ol.transcript li.box {
+ol.transcript li.bot {
   background: rgba(237, 170, 75, 0.1);
   border: 1px solid rgba(237, 170, 75, 0.4);
 }

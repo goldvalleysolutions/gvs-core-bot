@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goldvalleysolutions/gvs-bot-core/schema/bot.schema.json",
+  "title": "GVS bot manifest (bot.yaml)",
+  "description": "Gold Valley Bots manifest. Every required key below must be present.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "slug",
+    "version",
+    "core",
+    "role",
+    "skills",
+    "tools_allowed",
+    "tools",
+    "connectors",
+    "wizard",
+    "theme",
+    "demo"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 40,
+      "description": "Short bot id; the image is <ns>/<slug>-bot."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "description": "Semver X.Y.Z."
+    },
+    "core": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "description": "Pinned core (bot-core) version X.Y; must match ARG CORE in the bot Dockerfile."
+    },
+    "role": {
+      "type": "string",
+      "pattern": "\\.md$",
+      "description": "Path to role.md."
+    },
+    "skills": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Folder of */SKILL.md."
+    },
+    "tools_allowed": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+      },
+      "description": "The only tools the bot may call; anything else is refused and logged as blocked."
+    },
+    "tools": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Custom tools folder (0-3 files)."
+    },
+    "connectors": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "secrets"
+        ],
+        "properties": {
+          "mode": {
+            "enum": [
+              "stub",
+              "live"
+            ]
+          },
+          "secrets": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            },
+            "description": "Secret NAMES only; values live encrypted in the bot SQLite DB under /data."
+          }
+        }
+      }
+    },
+    "wizard": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "description": "Base steps plus bot steps, in order (may be [] = base steps only)."
+    },
+    "theme": {
+      "type": "string",
+      "pattern": "\\.ya?ml$",
+      "description": "Path to theme.yaml."
+    },
+    "demo": {
+      "type": "string",
+      "pattern": "\\.ya?ml$",
+      "description": "Path to demo/scenario.yaml."
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional (architecture doc section 3).",
+      "properties": {
+        "history_turns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "facts": {
+          "type": "boolean"
+        },
+        "retention_days": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "services": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional services folder: modules expose `router` and/or `jobs` (docs/extending.md)."
+    },
+    "admin_panels": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "\\.ya?ml$"
+      },
+      "description": "Optional admin panel files, each with level bot_admin|root."
+    },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional MCP surface (architecture §16). Default expose is ask, search, list_items.",
+      "properties": {
+        "expose": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+          },
+          "description": "Tools offered over MCP. Names must be core MCP tools or in tools_allowed."
+        }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Usage profile for the README cost table.",
+      "properties": {
+        "runs": {
+          "type": "string"
+        },
+        "turns_per_chat": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

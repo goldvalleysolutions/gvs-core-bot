@@ -1,5 +1,5 @@
-"""Plugin loader: reads ``/box`` and registers role parts through ``core.sdk``."""
+"""Plugin loader: reads ``/bot`` and registers role parts through ``core.sdk``."""
 
-from core.plugins.loader import LOAD_ORDER, load_box
+from core.plugins.loader import LOAD_ORDER, load_bot
 
-__all__ = ["LOAD_ORDER", "load_box"]
+__all__ = ["LOAD_ORDER", "load_bot"]

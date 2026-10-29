@@ -25,8 +25,15 @@ from core.auth.token import (
     verify_token,
 )
 from core.config import Settings, load_settings
-from core.store import BoxStore
-from tests.conftest import HELLO, TEST_KEY, app_client, complete_setup, html_post, make_settings
+from core.store import BotStore
+from tests.conftest import (
+    SAMPLE_BOT,
+    TEST_KEY,
+    app_client,
+    complete_setup,
+    html_post,
+    make_settings,
+)
 
 SHIPPED_FINGERPRINT = "SHA256:NN0qF5gxLnrGskRjrW4pr0842HTFjNvdaXVRnkrnddY"
 
@@ -37,42 +44,42 @@ def _openssh_fingerprint(data: bytes) -> str:
     return "SHA256:" + base64.b64encode(digest).decode().rstrip("=")
 
 
-def _token(store: BoxStore, ttl: int = 60, nonce: str | None = None, box: str | None = None) -> str:
+def _token(store: BotStore, ttl: int = 60, nonce: str | None = None, bot: str | None = None) -> str:
     key = load_private_key(TEST_KEY)
-    return sign_token(key, box or store.box_id, nonce or secrets.token_urlsafe(8), ttl_s=ttl)
+    return sign_token(key, bot or store.bot_id, nonce or secrets.token_urlsafe(8), ttl_s=ttl)
 
 
 def test_root_token_valid(tmp_path: Path) -> None:
-    store = BoxStore(tmp_path)
+    store = BotStore(tmp_path)
     payload = verify_token(_token(store), store)
-    assert payload["box"] == store.box_id
+    assert payload["bot"] == store.bot_id
     assert payload["exp"] - int(time.time()) <= MAX_TTL_S
 
 
 def test_root_token_expired(tmp_path: Path) -> None:
-    store = BoxStore(tmp_path)
+    store = BotStore(tmp_path)
     token = _token(store, ttl=1)
     with pytest.raises(TokenError, match="expired"):
         verify_token(token, store, now=time.time() + 120)
 
 
 def test_root_token_replayed(tmp_path: Path) -> None:
-    store = BoxStore(tmp_path)
+    store = BotStore(tmp_path)
     token = _token(store)
     verify_token(token, store)
     with pytest.raises(TokenError, match="replayed"):
         verify_token(token, store)
 
 
-def test_root_token_wrong_box(tmp_path: Path) -> None:
-    store = BoxStore(tmp_path)
-    token = _token(store, box="other-box")
-    with pytest.raises(TokenError, match="wrong box"):
+def test_root_token_wrong_bot(tmp_path: Path) -> None:
+    store = BotStore(tmp_path)
+    token = _token(store, bot="other-bot")
+    with pytest.raises(TokenError, match="wrong bot"):
         verify_token(token, store)
 
 
 def test_root_token_bad_signature(tmp_path: Path) -> None:
-    store = BoxStore(tmp_path)
+    store = BotStore(tmp_path)
     token = _token(store)
     bad = token[:-4] + "xxxx"
     with pytest.raises(TokenError, match="bad signature"):
@@ -80,7 +87,7 @@ def test_root_token_bad_signature(tmp_path: Path) -> None:
 
 
 def test_root_full_access(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     store = client.app.state.store
     token = _token(store)
@@ -93,19 +100,19 @@ def test_root_full_access(tmp_path: Path) -> None:
 
 
 def test_no_root_bootstrap_routes(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     for path in ("/setup/root", "/admin/reset-root", "/api/root", "/export/root"):
         resp = client.get(path)
         assert resp.status_code in {404, 303, 405}
 
 
-def test_box_admin_scope(tmp_path: Path) -> None:
+def test_bot_admin_scope(tmp_path: Path) -> None:
     from core.admin.roles import GVS_PATHS
     from core.app import create_app
 
     data = tmp_path / "data"
-    client = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    client = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     complete_setup(client)
     login = html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     assert login.status_code == 303
@@ -132,7 +139,7 @@ def test_shipped_root_pubkey_loads() -> None:
 
 @pytest.mark.shipped_root_key
 def test_token_signed_by_test_key_rejected_with_shipped_key(tmp_path: Path) -> None:
-    store = BoxStore(tmp_path)
+    store = BotStore(tmp_path)
     token = _token(store)
     with pytest.raises(TokenError, match="bad signature"):
         verify_token(token, store)
@@ -168,14 +175,14 @@ def test_root_pubkey_not_configurable_from_setup_or_admin(
             "GVS_ROOT_PUBKEY": str(evil),
             "GVS_PUBLIC_KEY_PATH": str(evil),
             "GVS_IMAGE_TAG": "t",
-            "GVS_BOX_DIR": str(HELLO),
+            "GVS_BOT_DIR": str(SAMPLE_BOT),
             "GVS_DATA_DIR": str(tmp_path / "data"),
         }
     )
     assert not hasattr(settings, "public_key_path")
 
     data = tmp_path / "data"
-    client = app_client(HELLO, data)
+    client = app_client(SAMPLE_BOT, data)
     setup = client.get("/setup")
     assert setup.status_code == 200
     for needle in ("gvs_root", "public_key_path", "gvs public key", "root pubkey"):
@@ -201,7 +208,7 @@ def test_root_pubkey_not_configurable_from_setup_or_admin(
     assert _openssh_fingerprint(PUBLIC_KEY_PATH.read_bytes()) == SHIPPED_FINGERPRINT
     assert isinstance(load_public_key(), Ed25519PublicKey)
 
-    other = BoxStore(tmp_path / "other")
-    forged = sign_token(Ed25519PrivateKey.generate(), other.box_id, "nonce-1")
+    other = BotStore(tmp_path / "other")
+    forged = sign_token(Ed25519PrivateKey.generate(), other.bot_id, "nonce-1")
     with pytest.raises(TokenError, match="bad signature"):
         verify_token(forged, other)

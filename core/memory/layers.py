@@ -5,23 +5,23 @@ from __future__ import annotations
 import re
 
 from core.llm.base import Message
-from core.store import BoxStore
+from core.store import BotStore
 
 NAME_RE = re.compile(r"\bI(?:'m| am) ([A-Z][a-zA-Z-]{1,40})\b")
 
 
-def extract_facts(store: BoxStore, user_key: str, text: str) -> None:
+def extract_facts(store: BotStore, user_key: str, text: str) -> None:
     match = NAME_RE.search(text)
     if match:
         store.set_fact(user_key, "name", match.group(1))
 
 
-def load_messages(store: BoxStore, user_key: str) -> list[Message]:
+def load_messages(store: BotStore, user_key: str) -> list[Message]:
     return [Message(m["role"], m["content"]) for m in store.recent_messages(user_key)]
 
 
-def system_prompt(store: BoxStore, user_key: str, extra: str = "") -> str:
-    parts = [store.role_text() or "You are a helpful box."]
+def system_prompt(store: BotStore, user_key: str, extra: str = "") -> str:
+    parts = [store.role_text() or "You are a helpful bot."]
     skills = store.skills()
     if skills:
         lines = [f"- {s['name']}: {s['text'].splitlines()[0][:120]}" for s in skills]
@@ -40,10 +40,10 @@ def system_prompt(store: BoxStore, user_key: str, extra: str = "") -> str:
     return "\n\n".join(parts)
 
 
-def save_turn(store: BoxStore, user_key: str, user_text: str, reply: str) -> None:
+def save_turn(store: BotStore, user_key: str, user_text: str, reply: str) -> None:
     store.add_message(user_key, "user", user_text)
     store.add_message(user_key, "assistant", reply)
     extract_facts(store, user_key, user_text)
-    store.add_summary(user_key, f"User: {user_text[:240]} | Box: {reply[:240]}")
+    store.add_summary(user_key, f"User: {user_text[:240]} | Bot: {reply[:240]}")
     if "remember" in user_text.lower():
         store.add_lesson(user_key, user_text[:240])

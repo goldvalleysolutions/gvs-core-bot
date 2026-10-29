@@ -1,6 +1,6 @@
 # GVS UI style guide (source of truth)
 
-Every Hello / Role-in-a-Box page inherits chrome from `core/`. Visual tokens
+Every Gold Valley Bot page inherits chrome from `core/`. Visual tokens
 must match **https://www.goldvalleysolutions.com** exactly. Do not invent
 hex, radii, or type sizes.
 
@@ -15,15 +15,15 @@ guessed.
 
 ---
 
-## Side by side: site vs box @ 7fb9547 (before)
+## Side by side: site vs bot @ 7fb9547 (before)
 
 The current test branch is **not** the site. Floating pill header, pill
 inputs/buttons (`border-radius: 999px`), heavy drop shadows, gradient-only
 background, and a floating pill footer.
 
-| Live site | Box @ 7fb9547 |
+| Live site | Bot @ 7fb9547 |
 |---|---|
-| ![Site home](img/site-home.jpg) | ![Box setup before](img/box-setup-before.jpg) |
+| ![Site home](img/site-home.jpg) | ![Bot setup before](img/bot-setup-before.jpg) |
 
 | Site header (full-width `bg-black/90`) | Site contact (photo + frosted form) |
 |---|---|
@@ -38,27 +38,27 @@ contact glass form → footer):
 
 ![Site overview](img/site-overview.jpg)
 
-## After this PR (box chrome)
+## After this PR (bot chrome)
 
-Hello in a Box now uses the same sticky `bg-black/90` header, gold outline
+Hello Bot now uses the same sticky `bg-black/90` header, gold outline
 CTA, contact-section photograph, `rounded-lg` controls, frosted `bg-white/20`
 panels, and full-width black footer.
 
-| Site contact (photo + frosted form) | Box setup (after) |
+| Site contact (photo + frosted form) | Bot setup (after) |
 |---|---|
-| ![Site contact](img/site-contact.jpg) | ![Box setup](img/box-setup.jpg) |
+| ![Site contact](img/site-contact.jpg) | ![Bot setup](img/bot-setup.jpg) |
 
-| Box sign-in (eye toggle) | Box admin tabs |
+| Bot sign-in (eye toggle) | Bot admin tabs |
 |---|---|
-| ![Box login](img/box-login.jpg) | ![Box admin](img/box-admin.jpg) |
+| ![Bot login](img/bot-login.jpg) | ![Bot admin](img/bot-admin.jpg) |
 
-| Box admin → API (in-product table, no `/docs` iframe) | Box chat |
+| Bot admin → API (in-product table, no `/docs` iframe) | Bot chat |
 |---|---|
-| ![Box admin API](img/box-admin-api.jpg) | ![Box chat](img/box-chat.jpg) |
+| ![Bot admin API](img/bot-admin-api.jpg) | ![Bot chat](img/bot-chat.jpg) |
 
 Mobile menu (full-bleed `bg-black/95` sheet, hamburger swaps to X):
 
-![Box mobile menu](img/box-mobile-menu.jpg)
+![Bot mobile menu](img/bot-mobile-menu.jpg)
 
 ---
 
@@ -95,7 +95,7 @@ Brand gold is **one** value. Tailwind class `.bg-brand` / `.text-brand` /
 **Do not use** `#0B0C10` as a page fill in place of the photo. The live dark
 chrome sits on a **photograph** plus the overlays above.
 
-Box pages are always the dark chrome (header + photo + frosted panels +
+Bot pages are always the dark chrome (header + photo + frosted panels +
 footer), never the site's white marketing sections.
 
 ---
@@ -118,7 +118,7 @@ Compiled `html{font-family:Inter,sans-serif}`.
 | 600 | `font-semibold` | Brand wordmark, headings, primary buttons (daisyUI `.btn` is `font-weight:600`) |
 | 700 | `font-bold` loaded | Not used on the homepage chrome |
 
-**Box implementation:** keep the vendored Inter Variable at
+**Bot implementation:** keep the vendored Inter Variable at
 `/static/fonts/InterVariable.woff2` (OFL). Tests forbid Google Fonts / CDNs.
 Map the same weights (300–700). Stack: `Inter, ui-sans-serif, system-ui, sans-serif`.
 
@@ -139,7 +139,7 @@ Map the same weights (300–700). Stack: `Inter, ui-sans-serif, system-ui, sans-
 | Chip | `text-xs font-medium` | `0.75rem`, weight 500 |
 | Primary button | daisyUI `.btn` | `font-size: 0.875rem`, `font-weight: 600`, `line-height: 1em` |
 
-Box h1 on setup/admin/chat: use **`1.875rem` / weight 600 / tracking-tight**
+Bot h1 on setup/admin/chat: use **`1.875rem` / weight 600 / tracking-tight**
 (section h2), not a marketing hero.
 
 ---
@@ -171,13 +171,13 @@ From compiled utilities actually used on header, contact form, and footer:
 |---|---|---|
 | `rounded-lg` | **`0.5rem` (8px)** | Buttons, inputs, selects, textareas, Let's Talk, form-status |
 | `rounded-xl` | **`0.75rem` (12px)** | Work cards, thought cards |
-| `rounded-2xl` | **`1rem` (16px)** | Contact form / dialogs / box panels |
+| `rounded-2xl` | **`1rem` (16px)** | Contact form / dialogs / bot panels |
 | `rounded-full` | `9999px` | Hero chip **only** |
 | daisyUI `--rounded-btn` | `0.5rem` | `.btn`, `.input`, `.select`, `.textarea` |
 | daisyUI `--rounded-box` | `1rem` | `.card` |
 | daisyUI `--tab-radius` | `0.5rem` | Tabs |
 
-**Forbidden on the box:** `border-radius: 999px` / pill inputs / pill
+**Forbidden on the bot:** `border-radius: 999px` / pill inputs / pill
 buttons / pill footer. Those are what made 7fb9547 look unlike the site.
 
 ---
@@ -208,7 +208,7 @@ style="background-image:url('https://images.unsplash.com/photo-1517245386807-bb4
 class="bg-fixed bg-cover bg-center"
 ```
 
-Contact (the dialog pattern the box must copy):
+Contact (the dialog pattern the bot must copy):
 
 ```html
 style="background-image:url('https://images.unsplash.com/photo-1542744173-8e7e53415bb0')"
@@ -217,9 +217,9 @@ class="bg-fixed bg-cover bg-center relative"
 
 License: Unsplash (free to use). Mike's site already uses both. Vendor the
 **contact** photo into `core/ui/brand/` and serve it at
-`/static/brand/gvs-bg.jpg` so the box stays offline (no Unsplash, no CDN).
+`/static/brand/gvs-bg.jpg` so the bot stays offline (no Unsplash, no CDN).
 
-Box `html`/`body`:
+Bot `html`/`body`:
 
 1. `background-image` = vendored contact photo, `background-size: cover`,
    `background-position: center`, `background-attachment: fixed`.
@@ -268,8 +268,8 @@ Mapped CSS:
 | Primary CTA | `border: 2px solid #EDAA4B; border-radius: 0.5rem; padding: 0.375rem 1.25rem`; hover fill `#EDAA4B` |
 | Breakpoint | desktop nav `hidden` below `768px`; hamburger + `#mobileMenu` |
 
-**Box header:** same bar. Brand lockup is the GVS mark + the **box name**
-(e.g. `Hello in a Box`) in the wordmark style. Desktop links: `Chat`, then
+**Bot header:** same bar. Brand lockup is the GVS mark + the **bot name**
+(e.g. `Hello Bot`) in the wordmark style. Desktop links: `Chat`, then
 GVS-only items when applicable. **Admin** is the gold-outline CTA (site's
 Let's Talk). **API is not a top-nav item.**
 
@@ -300,7 +300,7 @@ Mobile: hamburger (`aria-label` / `aria-expanded` / `aria-controls`) as in
 | Logo | height `2rem` |
 | Text | `#94A3B8`, `0.75rem` |
 
-Box copy stays **Powered by Gold Valley Solutions** (product requirement /
+Bot copy stays **Powered by Gold Valley Solutions** (product requirement /
 existing tests) and links to `https://www.goldvalleysolutions.com`. Visual
 chrome must still be this full-width black bar.
 
@@ -339,7 +339,7 @@ daisyUI `.btn` + `bg-brand hover:bg-white hover:text-brand border-2 border-brand
 | Full width | on auth / setup cards (`w-full`) |
 
 Focus: `outline: 2px solid; outline-offset: 2px` (daisyUI `.btn:focus-visible`).
-Use brand gold for the outline on the box.
+Use brand gold for the outline on the bot.
 
 ---
 
@@ -375,7 +375,7 @@ Select: same; custom chevron from daisyUI `.select`.
 ## Tabs (site has no tab widget — style like its CTAs)
 
 daisyUI tokens on the compiled sheet: `--tab-border: 1px; --tab-radius: 0.5rem`.
-The homepage does not render `.tabs`. Box admin tabs must still *look* like
+The homepage does not render `.tabs`. Bot admin tabs must still *look* like
 GVS: square-ish gold, not pills.
 
 | State | Style |
@@ -390,7 +390,7 @@ Behavior (required): `role="tablist"` / `role="tab"` / `role="tabpanel"`,
 ArrowRight / Home / End**.
 
 Admin is **one page of tabs**, not a row of page-to-page header buttons.
-Tabs: Model, Email, Look, This box, Logs, **API**, Approvals, MCP.
+Tabs: Model, Email, Look, This bot, Logs, **API**, Approvals, MCP.
 
 ---
 
@@ -413,7 +413,7 @@ backdrop-filter: blur(4px)`.
 
 ---
 
-## Box-specific layout rules (behavior, not look)
+## Bot-specific layout rules (behavior, not look)
 
 These are product rules that sit on top of the site chrome. They do not
 change the tokens above.

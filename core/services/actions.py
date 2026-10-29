@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from core.store import BoxStore
+from core.store import BotStore
 from core.tools.registry import Blocked, call, get_spec
 
 
 def request_action(
-    store: BoxStore,
+    store: BotStore,
     tool: str,
     args: dict[str, Any],
     actor: str,
@@ -32,7 +32,7 @@ def request_action(
     return {"status": "ok", "result": result}
 
 
-def get_request(store: BoxStore, aid: str) -> dict[str, Any]:
+def get_request(store: BotStore, aid: str) -> dict[str, Any]:
     row = store.get_approval(aid)
     if row is None:
         return {"status": "missing"}
@@ -44,7 +44,7 @@ def get_request(store: BoxStore, aid: str) -> dict[str, Any]:
     }
 
 
-def approve(store: BoxStore, aid: str, actor: str, allowed: list[str]) -> dict[str, Any]:
+def approve(store: BotStore, aid: str, actor: str, allowed: list[str]) -> dict[str, Any]:
     row = store.get_approval(aid)
     if row is None or row["status"] != "pending":
         return {"status": "missing"}
@@ -55,7 +55,7 @@ def approve(store: BoxStore, aid: str, actor: str, allowed: list[str]) -> dict[s
     return {"status": "approved", "result": result}
 
 
-def reject(store: BoxStore, aid: str, actor: str) -> dict[str, Any]:
+def reject(store: BotStore, aid: str, actor: str) -> dict[str, Any]:
     row = store.get_approval(aid)
     if row is None or row["status"] != "pending":
         return {"status": "missing"}

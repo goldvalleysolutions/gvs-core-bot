@@ -1,4 +1,4 @@
-"""GVS-signed Ed25519 login tokens (short-lived, box-bound, one-time nonce)."""
+"""GVS-signed Ed25519 login tokens (short-lived, bot-bound, one-time nonce)."""
 
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from cryptography.hazmat.primitives.serialization import (
     load_ssh_public_key,
 )
 
-from core.store import BoxStore
+from core.store import BotStore
 
-# Internal subject. Never sent to box-admin pages or public API responses.
+# Internal subject. Never sent to bot-admin pages or public API responses.
 SUBJECT = "gvs"
 MAX_TTL_S = 15 * 60
 DEFAULT_TTL_S = MAX_TTL_S
@@ -27,7 +27,7 @@ PUBLIC_KEY_PATH = Path(__file__).resolve().parents[2] / "keys" / "gvs_root.pub"
 
 
 class TokenError(ValueError):
-    """The token is missing, expired, replayed, bound to another box, or forged."""
+    """The token is missing, expired, replayed, bound to another bot, or forged."""
 
 
 def _b64e(raw: bytes) -> str:
@@ -60,21 +60,21 @@ def public_openssh(key: Ed25519PrivateKey) -> str:
 
 def sign_token(
     private_key: Ed25519PrivateKey,
-    box_id: str,
+    bot_id: str,
     nonce: str,
     ttl_s: int = DEFAULT_TTL_S,
     now: float | None = None,
 ) -> str:
     ttl_s = min(max(int(ttl_s), 1), MAX_TTL_S)
     now_i = int(now if now is not None else time.time())
-    payload = {"v": 1, "sub": SUBJECT, "box": box_id, "exp": now_i + ttl_s, "n": nonce}
+    payload = {"v": 1, "sub": SUBJECT, "bot": bot_id, "exp": now_i + ttl_s, "n": nonce}
     body = json.dumps(payload, separators=(",", ":")).encode()
     return f"{_b64e(body)}.{_b64e(private_key.sign(body))}"
 
 
 def verify_token(
     token: str,
-    store: BoxStore,
+    store: BotStore,
     now: float | None = None,
 ) -> dict:
     try:
@@ -91,8 +91,8 @@ def verify_token(
     now_i = int(now if now is not None else time.time())
     if payload.get("sub") != SUBJECT:
         raise TokenError("bad subject")
-    if payload.get("box") != store.box_id:
-        raise TokenError("wrong box")
+    if payload.get("bot") != store.bot_id:
+        raise TokenError("wrong bot")
     if int(payload.get("exp", 0)) < now_i:
         raise TokenError("expired")
     nonce = payload.get("n")

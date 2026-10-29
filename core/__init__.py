@@ -1,5 +1,5 @@
-"""gvs-box-base core.
+"""gvs-bot-core core.
 
-The core is shared by every box. It never imports box code: a box is data
-(``box.yaml``, ``role.md``, skills, theme) mounted at ``/box`` in the image.
+The core is shared by every bot. It never imports bot-repo code: a bot is data
+(``bot.yaml``, ``role.md``, skills, theme) mounted at ``/bot`` in the image.
 """

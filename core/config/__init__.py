@@ -1,6 +1,6 @@
 """The one config loader for the core.
 
-Everything that reads settings, ``VERSION`` or a box manifest goes through this
+Everything that reads settings, ``VERSION`` or a bot manifest goes through this
 package, so there is exactly one place that knows where config lives.
 """
 

@@ -3,8 +3,8 @@ requires = ["setuptools==80.9.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gvs-box-base"
-description = "Role in a Box core: the stable base image every [Role] in a Box product builds on."
+name = "gvs-bot-core"
+description = "Gold Valley Bots core: the stable base image every [Job] Bot product builds on."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -33,6 +33,8 @@ dev = [
 
 [tool.setuptools.dynamic]
 version = { file = "VERSION" }
+
+[project.entry-points."gvs_bot_core.tools"]
 
 [tool.setuptools.packages.find]
 include = ["core*"]

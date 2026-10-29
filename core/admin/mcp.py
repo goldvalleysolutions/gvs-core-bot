@@ -1,4 +1,4 @@
-"""Box-admin MCP screen: on/off, mode, token issue/revoke. No GVS-only wording."""
+"""Bot-admin MCP screen: on/off, mode, token issue/revoke. No GVS-only wording."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from core.auth import csrf
 from core.auth.users import current_actor, require
 from core.services import MCP_MODES, issue_token, revoke_token, set_mcp
-from core.ui.html import box_name, chrome_nav, esc, labeled, not_found, page, rejected
+from core.ui.html import bot_name, chrome_nav, esc, labeled, not_found, page, rejected
 
 router = APIRouter()
 
@@ -62,14 +62,14 @@ def mcp_panel(request: Request) -> str:
 @router.get("/admin/mcp")
 def mcp_page(request: Request) -> HTMLResponse:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return RedirectResponse("/admin/login", status_code=303)  # type: ignore[return-value]
     body = f"<div class=panel><h1>MCP</h1>{mcp_panel(request)}</div>"
     return page(
         "MCP",
         body,
         csrf=csrf.token(request),
-        box=box_name(request),
+        bot=bot_name(request),
         nav=_nav(actor.is_gvs),
     )
 
@@ -77,7 +77,7 @@ def mcp_page(request: Request) -> HTMLResponse:
 @router.post("/admin/mcp")
 async def mcp_save(request: Request) -> Response:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
@@ -90,7 +90,7 @@ async def mcp_save(request: Request) -> Response:
 @router.post("/admin/mcp/tokens")
 async def mcp_issue(request: Request) -> Response:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
@@ -106,7 +106,7 @@ async def mcp_issue(request: Request) -> Response:
         "MCP token",
         body,
         csrf=csrf.token(request),
-        box=box_name(request),
+        bot=bot_name(request),
         nav=_nav(actor.is_gvs),
     )
 
@@ -114,7 +114,7 @@ async def mcp_issue(request: Request) -> Response:
 @router.post("/admin/mcp/tokens/{tid}/revoke")
 async def mcp_revoke(tid: str, request: Request) -> Response:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):

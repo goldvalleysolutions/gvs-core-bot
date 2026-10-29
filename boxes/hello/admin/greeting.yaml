@@ -1,5 +1,0 @@
-title: Greeting
-level: box_admin
-fields:
-  - name: greeting
-    label: Greeting line on the counter board

@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from core.services.actions import get_request, request_action
 from core.services.ask import ask
 from core.services.lookup import list_items, search
-from core.store import BoxStore
+from core.store import BotStore
 from core.tools.builtins import EmailDisabled, EmailRefused
 from core.tools.registry import Blocked, get_spec
 
@@ -22,14 +22,14 @@ DEFAULT_MCP_EXPOSE = ("ask", "search", "list_items")
 CORE_MCP_TOOLS = ("ask", "search", "list_items", "get_request")
 CORE_READ_TOOLS = ("ask", "search", "list_items")
 RATE_PER_MINUTE = 60
-# Hosts the box itself binds (loopback, TestClient, docker-from-host). Not "Host==Origin".
+# Hosts the bot itself binds (loopback, TestClient, docker-from-host). Not "Host==Origin".
 ALLOWED_MCP_HOSTS = frozenset(
     {"localhost", "127.0.0.1", "::1", "testserver", "host.docker.internal"}
 )
 
 _CORE_SCHEMAS: dict[str, dict[str, Any]] = {
     "ask": {
-        "description": "Ask the box a question (same service as POST /api/ask).",
+        "description": "Ask the bot a question (same service as POST /api/ask).",
         "input_schema": {
             "type": "object",
             "properties": {"text": {"type": "string"}},
@@ -72,7 +72,7 @@ def mcp_expose(manifest: dict[str, Any] | None) -> list[str]:
 
 
 def set_mcp(
-    store: BoxStore, enabled: bool | None = None, mode: str | None = None
+    store: BotStore, enabled: bool | None = None, mode: str | None = None
 ) -> dict[str, Any]:
     before = mcp_status(store)
     if enabled is not None:
@@ -85,14 +85,14 @@ def set_mcp(
     if before["enabled"] != after["enabled"]:
         action = "mcp.enabled" if after["enabled"] else "mcp.disabled"
         store.log(
-            "box_admin",
+            "bot_admin",
             action,
             f"enabled={after['enabled']} mode={after['mode']}",
             source="admin",
         )
     if before["mode"] != after["mode"]:
         store.log(
-            "box_admin",
+            "bot_admin",
             "mcp.mode",
             f"from={before['mode']} to={after['mode']}",
             source="admin",
@@ -100,26 +100,26 @@ def set_mcp(
     return after
 
 
-def mcp_status(store: BoxStore) -> dict[str, Any]:
+def mcp_status(store: BotStore) -> dict[str, Any]:
     return {"enabled": store.mcp_enabled(), "mode": store.mcp_mode()}
 
 
-def issue_token(store: BoxStore, name: str) -> dict[str, str]:
+def issue_token(store: BotStore, name: str) -> dict[str, str]:
     raw = "mcp_" + secrets.token_urlsafe(32)
     tid = uuid.uuid4().hex
     store.add_mcp_token(tid, name, hash_mcp_token(raw))
-    store.log("box_admin", "mcp.token", f"issued name={name}", source="admin")
+    store.log("bot_admin", "mcp.token", f"issued name={name}", source="admin")
     return {"id": tid, "name": name, "token": raw}
 
 
-def revoke_token(store: BoxStore, tid: str) -> dict[str, str]:
+def revoke_token(store: BotStore, tid: str) -> dict[str, str]:
     if not store.revoke_mcp_token(tid):
         return {"status": "missing"}
-    store.log("box_admin", "mcp.token", f"revoked id={tid}", source="admin")
+    store.log("bot_admin", "mcp.token", f"revoked id={tid}", source="admin")
     return {"status": "revoked", "id": tid}
 
 
-def verify_token(store: BoxStore, raw: str) -> dict[str, Any] | None:
+def verify_token(store: BotStore, raw: str) -> dict[str, Any] | None:
     if not store.mcp_enabled() or not raw:
         return None
     want = hash_mcp_token(raw)
@@ -182,7 +182,7 @@ class RateLimiter:
 
 
 def list_mcp_tools(
-    store: BoxStore, manifest: dict[str, Any] | None, allowed: list[str]
+    store: BotStore, manifest: dict[str, Any] | None, allowed: list[str]
 ) -> list[dict[str, Any]]:
     mode = store.mcp_mode()
     expose = set(mcp_expose(manifest))
@@ -227,7 +227,7 @@ def list_mcp_tools(
 
 
 def call_mcp(
-    store: BoxStore,
+    store: BotStore,
     name: str,
     args: dict[str, Any],
     actor: str,
@@ -286,6 +286,6 @@ def call_mcp(
         return {"status": "error", "error": "request failed"}
 
 
-def _blocked(store: BoxStore, actor: str, name: str) -> dict[str, Any]:
+def _blocked(store: BotStore, actor: str, name: str) -> dict[str, Any]:
     store.log(actor, "tool_call", f"tool={name} reason=not_allowed", source="mcp")
     return {"status": "error", "error": f"tool '{name}' is not available"}

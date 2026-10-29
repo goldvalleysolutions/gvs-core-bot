@@ -1,19 +1,26 @@
-# CI for every PR to test/main and every push to test (standard B4.4).
-# Stub model only: no secrets, no paid services, nothing is pushed. Works on a private repo
-# (all jobs use standard GitHub-hosted runners and count toward the free minutes).
+# CI for PRs to test/main and pushes to test/main. Stub model only: no secrets,
+# no paid services, nothing is pushed. Draft PRs skip CI unless labeled run-ci.
 name: ci
 
 on:
-  pull_request:
-    branches: [test, main]
   push:
-    branches: [test]
+    branches: [main, test]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  pull_request:
+    branches: [main, test]
+    types: [ready_for_review, synchronize, labeled]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -22,7 +29,8 @@ env:
   GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
 
 jobs:
-  ruff:
+  lint:
+    if: ${{ !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'run-ci') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -36,40 +44,21 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - run: python -m pip install --require-hashes -r requirements-dev.txt
       - run: make lint
-      - run: make lint-box BOX=hello
-      - run: make lint-box BOX=inbox-assistant
-      - run: make lint-box BOX=manuals-expert
-      - run: make lint-box BOX=front-desk
-      - name: Lint a freshly generated box
+      - run: make lint-bot BOT=tests/fixtures/sample-bot
+      - name: Lint a freshly generated bot repo
         run: |
-          make new-box SLUG=scaffold-smoke
-          make lint-box BOX=scaffold-smoke
-          rm -rf boxes/scaffold-smoke
+          make new-bot SLUG=scaffold-smoke DEST=./gvs-scaffold-smoke-bot
+          make lint-bot BOT=./gvs-scaffold-smoke-bot/bot
+          rm -rf ./gvs-scaffold-smoke-bot
 
-  pytest:
+  test:
+    needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Checkout base for AC-14
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.base_ref }}
-          path: _ac14_base
-          persist-credentials: false
-      - name: AC-14 core/ matches base
-        if: github.event_name == 'pull_request'
-        run: |
-          # Role PRs must not change core/. Core PRs (this repo's product work) may.
-          if diff -rq core/ _ac14_base/core/; then
-            echo "OK AC-14: core/ matches ${GITHUB_BASE_REF}"
-          else
-            echo "OK AC-14: core/ differs from ${GITHUB_BASE_REF} — core PR"
-            echo "Role PRs must keep core/ unchanged (git diff --stat core/ = 0)."
-          fi
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -79,15 +68,14 @@ jobs:
       - run: make test
 
   gitleaks:
+    needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # scan the whole history
+          fetch-depth: 0
           persist-credentials: false
-      # The gitleaks CLI (checksum-verified) instead of gitleaks-action: no license
-      # key needed for org repos, and no Node 20 action runtime.
       - name: Install gitleaks ${{ env.GITLEAKS_VERSION }}
         run: |
           tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
@@ -98,6 +86,7 @@ jobs:
       - run: gitleaks git --redact --no-banner --verbose .
 
   pip-audit:
+    needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -114,366 +103,33 @@ jobs:
         run: make audit
 
   docker:
-    name: docker (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            # Native arm64 runner, no QEMU. Available to private repos since 2026-01-29 as a
-            # standard runner: it uses the plan's free Actions minutes (2 vCPU in private repos).
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build base + hello + inbox-assistant + manuals-expert + front-desk (no push)
-        run: |
-          make build BOX=inbox-assistant PLATFORM=${{ matrix.platform }}
-          make build BOX=manuals-expert PLATFORM=${{ matrix.platform }}
-          make build BOX=front-desk PLATFORM=${{ matrix.platform }}
-      - name: Check image architecture
-        run: |
-          want="${{ matrix.platform }}"; want="${want#linux/}"
-          for img in gvs-box-base:local hello-in-a-box:local inbox-assistant-in-a-box:local manuals-expert-in-a-box:local front-desk-in-a-box:local; do
-            got="$(docker image inspect --format '{{.Architecture}}' "$img")"
-            echo "$img: $got"; [ "$got" = "$want" ]
-          done
-      - name: cryptography _rust import + /health = 200 (base)
-        run: scripts/smoke.sh gvs-box-base:local 18080 60
-      - name: cryptography _rust import + /health = 200 (hello-in-a-box)
-        run: scripts/smoke.sh hello-in-a-box:local 18081 60
-      - name: cryptography _rust import + /health = 200 (inbox-assistant-in-a-box)
-        run: scripts/smoke.sh inbox-assistant-in-a-box:local 18083 60
-      - name: cryptography _rust import + /health = 200 (manuals-expert-in-a-box)
-        run: scripts/smoke.sh manuals-expert-in-a-box:local 18086 60
-      - name: cryptography _rust import + /health = 200 (front-desk-in-a-box)
-        run: scripts/smoke.sh front-desk-in-a-box:local 18088 60
-
-  hello-steps:
-    name: hello-steps (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install --require-hashes -r requirements-dev.txt
-      - name: Build base + hello (no push)
-        run: make build PLATFORM=${{ matrix.platform }}
-      - name: Hello AC-13 steps 1-9 (stub + fake SMTP + MCP)
-        run: make hello-steps
-
-  inbox-assistant-steps:
-    name: inbox-assistant-steps (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install --require-hashes -r requirements-dev.txt
-      - name: Build base + hello + inbox-assistant (no push)
-        run: make build BOX=inbox-assistant PLATFORM=${{ matrix.platform }}
-      - name: Inbox Assistant walkthrough (stub + fake SMTP + MCP)
-        run: make inbox-assistant-steps
-
-  manuals-expert-steps:
-    name: manuals-expert-steps (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install --require-hashes -r requirements-dev.txt
-      - name: Build base + hello + manuals-expert (no push)
-        run: make build BOX=manuals-expert PLATFORM=${{ matrix.platform }}
-      - name: Manuals Expert walkthrough (stub + MCP + REST parity)
-        run: make manuals-expert-steps
-
-  front-desk-steps:
-    name: front-desk-steps (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install --require-hashes -r requirements-dev.txt
-      - name: Build base + hello + front-desk (no push)
-        run: make build BOX=front-desk PLATFORM=${{ matrix.platform }}
-      - name: Front Desk walkthrough (stub + fake SMTP + MCP)
-        run: make front-desk-steps
-
-  # Prove the release Bake graph wires hello FROM to the in-graph base (no Hub pull).
-  # cacheonly + amd64 only: no push, no QEMU, no Docker Hub login.
-  bake:
-    name: bake dry-run (linux/amd64)
+    needs: lint
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Read VERSION
-        run: |
-          v="$(tr -d '[:space:]' < VERSION)"
-          { echo "VERSION=$v"; echo "MINOR=${v%.*}"; } >> "$GITHUB_ENV"
-      - name: Print bake graph (hello FROM is a named context, not a Hub pull)
-        env:
-          NS: dry-run
-        run: |
-          docker buildx bake --file docker-bake.hcl --print | tee /tmp/bake.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          data = json.loads(Path("/tmp/bake.json").read_text())
-          hello = data["target"]["hello"]
-          args, contexts = hello["args"], hello["contexts"]
-          assert args["BASE_IMAGE"] == "gvs-box-base", args
-          assert ":" not in args["BASE_IMAGE"] and "/" not in args["BASE_IMAGE"], args
-          ctx = contexts["gvs-box-base"]
-          assert ctx == "target:base" or (isinstance(ctx, dict) and ctx.get("target") == "base"), contexts
-          print("OK bake --print: hello BASE_IMAGE=gvs-box-base -> target:base (no Hub pull)")
-          PY
-      - name: Dry-run bake (cacheonly, amd64, no push)
-        env:
-          NS: dry-run
-        run: |
-          docker buildx bake --file docker-bake.hcl \
-            --set "*.platform=linux/amd64" \
-            --set "*.output=type=cacheonly"
-      - name: Print bake graph (inbox-assistant FROM is a named context)
-        env:
-          NS: dry-run
-        run: |
-          docker buildx bake --file docker-bake.hcl inbox-assistant --print | tee /tmp/bake-inbox.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          data = json.loads(Path("/tmp/bake-inbox.json").read_text())
-          role = data["target"]["inbox-assistant"]
-          args, contexts = role["args"], role["contexts"]
-          assert args["CORE_IMAGE"] == "gvs-box-base", args
-          assert ":" not in args["CORE_IMAGE"] and "/" not in args["CORE_IMAGE"], args
-          ctx = contexts["gvs-box-base"]
-          assert ctx == "target:base" or (isinstance(ctx, dict) and ctx.get("target") == "base"), contexts
-          print("OK bake --print: inbox-assistant CORE_IMAGE=gvs-box-base -> target:base (no Hub pull)")
-          PY
-      - name: Dry-run bake inbox-assistant (cacheonly, amd64, no push)
-        env:
-          NS: dry-run
-        run: |
-          docker buildx bake --file docker-bake.hcl base inbox-assistant \
-            --set "*.platform=linux/amd64" \
-            --set "*.output=type=cacheonly"
-      - name: Print bake graph (manuals-expert FROM is a named context)
-        env:
-          NS: dry-run
-        run: |
-          docker buildx bake --file docker-bake.hcl manuals-expert --print | tee /tmp/bake-manuals.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          data = json.loads(Path("/tmp/bake-manuals.json").read_text())
-          role = data["target"]["manuals-expert"]
-          args, contexts = role["args"], role["contexts"]
-          assert args["CORE_IMAGE"] == "gvs-box-base", args
-          assert ":" not in args["CORE_IMAGE"] and "/" not in args["CORE_IMAGE"], args
-          ctx = contexts["gvs-box-base"]
-          assert ctx == "target:base" or (isinstance(ctx, dict) and ctx.get("target") == "base"), contexts
-          print("OK bake --print: manuals-expert CORE_IMAGE=gvs-box-base -> target:base (no Hub pull)")
-          PY
-      - name: Dry-run bake manuals-expert (cacheonly, amd64, no push)
-        env:
-          NS: dry-run
-        run: |
-          docker buildx bake --file docker-bake.hcl base manuals-expert \
-            --set "*.platform=linux/amd64" \
-            --set "*.output=type=cacheonly"
-      - name: Print bake graph (front-desk FROM is a named context)
-        env:
-          NS: dry-run
-        run: |
-          docker buildx bake --file docker-bake.hcl front-desk --print | tee /tmp/bake-front-desk.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          data = json.loads(Path("/tmp/bake-front-desk.json").read_text())
-          role = data["target"]["front-desk"]
-          args, contexts = role["args"], role["contexts"]
-          assert args["CORE_IMAGE"] == "gvs-box-base", args
-          assert ":" not in args["CORE_IMAGE"] and "/" not in args["CORE_IMAGE"], args
-          ctx = contexts["gvs-box-base"]
-          assert ctx == "target:base" or (isinstance(ctx, dict) and ctx.get("target") == "base"), contexts
-          print("OK bake --print: front-desk CORE_IMAGE=gvs-box-base -> target:base (no Hub pull)")
-          PY
-      - name: Dry-run bake front-desk (cacheonly, amd64, no push)
-        env:
-          NS: dry-run
-        run: |
-          docker buildx bake --file docker-bake.hcl base front-desk \
-            --set "*.platform=linux/amd64" \
-            --set "*.output=type=cacheonly"
-      - name: Generate throwaway box for dry-run release
-        run: make new-box SLUG=scaffold-smoke
-      - name: Print bake graph (generated role FROM is a named context)
-        env:
-          NS: dry-run
-          ROLE: scaffold-smoke
-        run: |
-          docker buildx bake --file docker-bake.hcl role --print | tee /tmp/bake-role.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          data = json.loads(Path("/tmp/bake-role.json").read_text())
-          role = data["target"]["role"]
-          args, contexts = role["args"], role["contexts"]
-          assert args["CORE_IMAGE"] == "gvs-box-base", args
-          assert ":" not in args["CORE_IMAGE"] and "/" not in args["CORE_IMAGE"], args
-          ctx = contexts["gvs-box-base"]
-          assert ctx == "target:base" or (isinstance(ctx, dict) and ctx.get("target") == "base"), contexts
-          print("OK bake --print: role CORE_IMAGE=gvs-box-base -> target:base (no Hub pull)")
-          PY
-      - name: Dry-run bake generated role (cacheonly, amd64, no push)
-        env:
-          NS: dry-run
-          ROLE: scaffold-smoke
-        run: |
-          docker buildx bake --file docker-bake.hcl base role \
-            --set "*.platform=linux/amd64" \
-            --set "*.output=type=cacheonly"
-      - name: Remove throwaway box
-        if: always()
-        run: rm -rf boxes/scaffold-smoke
-
-  mcp-e2e:
-    name: mcp-e2e (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build bot-core (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          persist-credentials: false
+          context: .
+          load: true
+          tags: bot-core:local
+          provenance: false
+          build-args: |
+            CORE_VERSION=${{ github.sha }}
+            IMAGE_TAG=bot-core:local
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: cryptography _rust import + /health = 200
+        run: scripts/smoke.sh bot-core:local 18080 60
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: python -m pip install --require-hashes -r requirements-dev.txt
-      - name: Build base image (no push)
-        run: make build PLATFORM=${{ matrix.platform }}
       - name: Official MCP client, 3 modes (stub LLM, fake SMTP)
-        run: python scripts/mcp_e2e.py --image gvs-box-base:local --box tests/fixtures/mcp-box
-
-  # B1: a freshly generated slug must lint, pass lane + admin tests, build on
-  # both arches, and serve a green /setup with no hand edits.
-  scaffold:
-    name: scaffold (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install --require-hashes -r requirements-dev.txt
-      - name: Generate throwaway box
-        run: make new-box SLUG=scaffold-smoke
-      - run: make lint-box BOX=scaffold-smoke
-      - name: Lane + admin-level tests against the generated tree
-        run: python -m pytest tests/test_new_box.py -k "setup_lane_and_admin or layout_is_schema"
-      - name: Build base + hello + generated box (no push)
-        run: make build BOX=scaffold-smoke PLATFORM=${{ matrix.platform }}
-      - name: Check image architecture
-        run: |
-          want="${{ matrix.platform }}"; want="${want#linux/}"
-          for img in gvs-box-base:local hello-in-a-box:local scaffold-smoke-in-a-box:local; do
-            got="$(docker image inspect --format '{{.Architecture}}' "$img")"
-            echo "$img: $got"; [ "$got" = "$want" ]
-          done
-      - name: docker run → /setup is green (no hand edits)
-        run: python scripts/scaffold_setup.py --image scaffold-smoke-in-a-box:local
+        run: python scripts/mcp_e2e.py --image bot-core:local --bot tests/fixtures/sample-bot

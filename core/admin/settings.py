@@ -1,4 +1,4 @@
-"""Tabbed box-admin settings form. Values come from the one SQLite store."""
+"""Tabbed bot-admin settings form. Values come from the one SQLite store."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ ADMIN_TABS = (
     "model",
     "email",
     "look",
-    "box",
+    "bot",
     "logs",
     "api",
     "approvals",
@@ -103,7 +103,7 @@ def settings_form(
         f"{tab_button('model', 'Model', active=active)}"
         f"{tab_button('email', 'Email', active=active)}"
         f"{tab_button('look', 'Look', active=active)}"
-        f"{tab_button('box', 'This box', active=active)}"
+        f"{tab_button('bot', 'This bot', active=active)}"
         f"{tab_button('logs', 'Logs', active=active)}"
         f"{extra_tabs}</div>"
     )
@@ -115,16 +115,16 @@ def settings_form(
         "<p><button>Save</button></p></section>"
         f"<section role=tabpanel id=panel-email aria-labelledby=tab-email"
         f"{panel_hidden('email', active)}>"
-        f"{labeled('allowlist', 'Who can receive mail from this box', value=allow)}"
+        f"{labeled('allowlist', 'Who can receive mail from this bot', value=allow)}"
         f"{smtp_fields(smtp)}<p><button>Save</button></p></section>"
         f"<section role=tabpanel id=panel-look aria-labelledby=tab-look"
         f"{panel_hidden('look', active)}>"
         f"<p><label for=theme>Colors and type (advanced)</label>"
         f"<textarea id=theme name=theme rows=6>{esc(theme)}</textarea></p>"
         "<p><button>Save</button></p></section>"
-        f"<section role=tabpanel id=panel-box aria-labelledby=tab-box"
-        f"{panel_hidden('box', active)}>"
-        f"{extra or '<p class=muted>Nothing extra for this box.</p>'}"
+        f"<section role=tabpanel id=panel-bot aria-labelledby=tab-bot"
+        f"{panel_hidden('bot', active)}>"
+        f"{extra or '<p class=muted>Nothing extra for this bot.</p>'}"
         "<p><button>Save</button></p></section>"
         "</form>"
         f"<section role=tabpanel id=panel-logs aria-labelledby=tab-logs"

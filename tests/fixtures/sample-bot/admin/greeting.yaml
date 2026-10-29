@@ -1,0 +1,5 @@
+title: Greeting
+level: bot_admin
+fields:
+  - name: greeting
+    label: Greeting line on the counter board
