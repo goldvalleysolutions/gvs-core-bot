@@ -56,3 +56,9 @@ def test_admin_panel_labels_are_tied_to_inputs() -> None:
     assert "<label for=panel_hours>Hours of work</label>" in html
     assert "id=panel_hours" in html
     assert "name='panel_hours'" in html
+    filled = render_panels(
+        [{"title": "Hours", "fields": [{"name": "hours", "label": "Hours of work"}]}],
+        False,
+        values={"panel_hours": "9-5"},
+    )
+    assert "value='9-5'" in filled

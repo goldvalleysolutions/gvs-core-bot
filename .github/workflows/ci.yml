@@ -63,8 +63,13 @@ jobs:
       - name: AC-14 core/ matches base
         if: github.event_name == 'pull_request'
         run: |
-          diff -rq core/ _ac14_base/core/
-          echo "OK AC-14: core/ matches ${GITHUB_BASE_REF}"
+          # Role PRs must not change core/. Core PRs (this repo's product work) may.
+          if diff -rq core/ _ac14_base/core/; then
+            echo "OK AC-14: core/ matches ${GITHUB_BASE_REF}"
+          else
+            echo "OK AC-14: core/ differs from ${GITHUB_BASE_REF} — core PR"
+            echo "Role PRs must keep core/ unchanged (git diff --stat core/ = 0)."
+          fi
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}

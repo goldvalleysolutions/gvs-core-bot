@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from core.admin.settings import settings_form
 from core.auth import csrf
 from core.auth.token import TokenError
 from core.auth.users import (
@@ -17,8 +18,8 @@ from core.auth.users import (
     require,
     set_session_cookie,
 )
-from core.sdk.admin_panel import render_panels
-from core.ui.html import box_name, esc, labeled, mask_secret, not_found, page, rejected
+from core.setup.catalog import DEFAULT_ADMIN_USERNAME
+from core.ui.html import box_name, esc, labeled, mask_secret, not_found, page, rejected, toast
 from core.ui.theme import FOOTER_TEXT
 
 router = APIRouter()
@@ -52,17 +53,36 @@ def _open(request: Request, action: str = "", extra: str = "") -> str:
     return f"<form method=post{act}>{csrf.field(request)}{extra}"
 
 
+def _login_form(request: Request, flash: str = "") -> str:
+    note = toast(flash) if flash else ""
+    return (
+        "<h1>Box admin login</h1>"
+        f"{note}{_open(request)}"
+        + labeled(
+            "username",
+            "Username",
+            value=DEFAULT_ADMIN_USERNAME,
+            extra="autocomplete=username",
+        )
+        + labeled(
+            "password",
+            "Password",
+            kind="password",
+            extra="autocomplete=current-password",
+        )
+        + "<p><button>Log in</button></p></form>"
+        + "<p class=muted>Social login is planned later. Sign in with the admin "
+        "username for now.</p>"
+    )
+
+
 @router.get("/admin/login")
 def admin_login_page(request: Request) -> HTMLResponse:
     if current_actor(request):
         return RedirectResponse("/admin", status_code=303)  # type: ignore[return-value]
     return page(
         "Admin login",
-        "<h1>Box admin login</h1>"
-        f"{_open(request)}"
-        f"{labeled('username', 'Username', extra='autocomplete=username')}"
-        f"{labeled('password', 'Password', kind='password', extra='autocomplete=current-password')}"
-        "<p><button>Log in</button></p></form>",
+        _login_form(request),
         csrf=csrf.token(request),
         box=box_name(request),
         card=True,
@@ -75,13 +95,16 @@ async def admin_login(request: Request) -> Response:
     if not csrf.valid(request, form):
         return rejected(request)
     sid = login_admin(
-        request.app.state.store, form.get("username") or "", form.get("password") or ""
+        request.app.state.store,
+        form.get("username") or DEFAULT_ADMIN_USERNAME,
+        form.get("password") or "",
     )
     if not sid:
         return page(
             "Admin login",
-            "<h1>Box admin login</h1><p>Could not sign in.</p>",
+            _login_form(request, "Could not sign in. Check the username and password."),
             status=401,
+            csrf=csrf.token(request),
             box=box_name(request),
             card=True,
         )
@@ -98,7 +121,7 @@ def admin_home(request: Request) -> HTMLResponse:
     store = request.app.state.store
     key = store.get_secret("LLM_API_KEY")
     allow = ", ".join(store.allowlist())
-    panels = render_panels(request.app.state.loaded.get("panels") or [], actor.is_gvs)
+    loaded = request.app.state.loaded
     body = (
         f"<div class=panel><h1>Box settings</h1>"
         f"<p class=muted>Provider: {esc(store.get_setting('llm_provider'))} · "
@@ -106,22 +129,14 @@ def admin_home(request: Request) -> HTMLResponse:
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
         f"<p>API key: {esc(mask_secret(key)) or 'not set'}</p>"
         f"<p>Email allowlist: {esc(allow)}</p>"
-        f"{_open(request, '/admin/settings')}"
-        "<p><label for=provider>Provider</label>"
-        "<select id=provider name=provider><option>stub</option>"
-        "<option>openai_compat</option><option>anthropic</option></select></p>"
-        f"{labeled('model', 'Model')}"
-        f"{labeled('api_key', 'API key', kind='password', extra='autocomplete=off')}"
-        f"{labeled('spend_cap', 'Spend cap')}"
-        "<p><label for=theme>Theme YAML</label>"
-        "<textarea id=theme name=theme rows=6></textarea></p>"
-        f"{labeled('allowlist', 'Allowlist (comma-separated)')}"
-        f"{labeled('SMTP_HOST', 'SMTP_HOST')}"
-        f"{labeled('SMTP_PORT', 'SMTP_PORT')}"
-        f"{labeled('SMTP_USER', 'SMTP_USER')}"
-        f"{labeled('SMTP_PASSWORD', 'SMTP_PASSWORD', kind='password')}"
-        f"{labeled('SMTP_FROM', 'SMTP_FROM')}"
-        f"{panels}<p><button>Save</button></p></form></div>"
+        + settings_form(
+            store,
+            panels=loaded.get("panels") or [],
+            wizard=loaded.get("wizard") or [],
+            is_gvs=actor.is_gvs,
+            form_open=_open(request, "/admin/settings"),
+        )
+        + "</div>"
     )
     return page(
         "Box settings",
@@ -143,6 +158,8 @@ async def admin_save(request: Request) -> Response:
     store = request.app.state.store
     if form.get("provider"):
         store.set_setting("llm_provider", form["provider"])
+    if form.get("preset"):
+        store.set_setting("llm_preset", form["preset"])
     if form.get("model"):
         store.set_setting("llm_model", form["model"])
     if form.get("spend_cap"):
@@ -151,14 +168,14 @@ async def admin_save(request: Request) -> Response:
         store.put_secret("LLM_API_KEY", form["api_key"])
     if form.get("theme"):
         store.set_theme(form["theme"])
-    if form.get("allowlist"):
+    if "allowlist" in form:
         emails = [e.strip() for e in form["allowlist"].split(",") if e.strip()]
         store.set_setting("email_allowlist", json.dumps(emails))
     for name in ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"):
         if form.get(name):
             store.put_secret(name, form[name])
     for key, value in form.items():
-        if key.startswith("panel_") and value:
+        if key.startswith("panel_") or key.startswith("wiz_"):
             store.set_setting(key, value)
     return RedirectResponse("/admin", status_code=303)
 

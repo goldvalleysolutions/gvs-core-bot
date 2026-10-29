@@ -17,7 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from core.admin import GVS_PATHS
 from core.admin import router as admin_router
 from core.api import router as api_router
-from core.auth.users import UID_COOKIE, current_actor, visitor_key
+from core.auth.users import UID_COOKIE, current_actor
 from core.config import ManifestError, Settings, load_manifest, load_settings
 from core.llm import stub
 from core.mcp import mount_mcp
@@ -26,11 +26,13 @@ from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
 from core.store import BoxStore
-from core.ui.html import esc, labeled, not_found, page, server_error
+from core.ui.html import chat_thread, esc, labeled, not_found, page, server_error
 from core.ui.theme import theme_css
 
-_FONTS_DIR = Path(__file__).resolve().parent / "ui" / "fonts"
+_UI_DIR = Path(__file__).resolve().parent / "ui"
+_FONTS_DIR = _UI_DIR / "fonts"
 _FONT_FILES = frozenset(p.name for p in _FONTS_DIR.glob("*.woff2"))
+_BOX_JS = _UI_DIR / "box.js"
 
 
 def _wants_html(request: Request) -> bool:
@@ -145,6 +147,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def css() -> Response:
         return Response(theme_css(store.theme_yaml()), media_type="text/css")
 
+    @app.get("/static/box.js")
+    def box_js() -> Response:
+        return FileResponse(_BOX_JS, media_type="text/javascript")
+
     @app.get("/static/fonts/{name}")
     def font(name: str) -> Response:
         if name not in _FONT_FILES:
@@ -164,56 +170,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return server_error(request)
         return await http_exception_handler(request, exc)
 
-    @app.get("/")
-    def chat_get(request: Request) -> Response:
+    def _chat_uid(request: Request) -> tuple[str, bool]:
+        existing = request.cookies.get(UID_COOKIE)
+        if existing:
+            return existing, False
+        # New HTML browser gets its own transcript. Cookieless API stays on
+        # visitor_key() → "visitor" (AC-4 / test_memory_layers).
+        return uuid4().hex, True
+
+    def _chat_page(request: Request, uid: str, *, new_uid: bool, extra: str = "") -> Response:
         actor = current_actor(request)
-        uid = visitor_key(request)
-        name = loaded.get("manifest", {}) or {}
-        title = name.get("name") or "Box"
+        name = (loaded.get("manifest") or {}).get("name") or "Box"
         links = "<a href=/admin>Admin</a> <a href=/docs>API</a>"
         if actor and actor.is_gvs:
             links = "<a href=/admin>Admin</a> <a href=/gvs/role>Role</a>"
         html = page(
-            title,
-            f"<div class=panel><h1>{esc(title)}</h1>"
+            name,
+            f"<div class=panel><h1>{esc(name)}</h1>"
+            f"{extra}{chat_thread(store.recent_messages(uid))}"
             "<form method=post>"
             f"{labeled('text', 'Message', extra='autofocus')}"
             "<p><button>Send</button></p></form></div>",
-            box=title,
+            box=name,
             nav=links,
         )
-        if UID_COOKIE not in request.cookies:
-            html.set_cookie(
-                UID_COOKIE, uid if uid != "visitor" else uuid4().hex, httponly=True, samesite="lax"
-            )
+        if new_uid:
+            html.set_cookie(UID_COOKIE, uid, httponly=True, samesite="lax")
         return html
+
+    @app.get("/")
+    def chat_get(request: Request) -> Response:
+        uid, new_uid = _chat_uid(request)
+        return _chat_page(request, uid, new_uid=new_uid)
 
     @app.post("/")
     async def chat_post(request: Request) -> Response:
         raw = (await request.body()).decode()
         form = {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
         text = form.get("text") or ""
-        uid = visitor_key(request)
+        uid, new_uid = _chat_uid(request)
         actor = current_actor(request)
         allowed = json.loads(store.get_setting("tools_allowed") or "[]")
-        result = ask(
+        ask(
             store,
             text,
             user_key=uid,
             actor=actor.name if actor else "visitor",
             allowed=allowed,
         )
-        name = (loaded.get("manifest") or {}).get("name") or "Box"
-        html = page(
-            name,
-            f"<div class=panel><h1>{esc(name)}</h1><p>{esc(result['text'])}</p>"
-            "<form method=post>"
-            f"{labeled('text', 'Message', extra='autofocus')}"
-            "<p><button>Send</button></p></form></div>",
-            box=name,
-            nav="<a href=/admin>Admin</a> <a href=/docs>API</a>",
-        )
-        return html
+        return _chat_page(request, uid, new_uid=new_uid)
 
     orig = app.openapi
 

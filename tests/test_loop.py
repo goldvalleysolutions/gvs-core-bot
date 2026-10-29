@@ -21,8 +21,8 @@ def test_memory_layers(tmp_path: Path) -> None:
     data = tmp_path / "data"
     client = app_client(HELLO, data)
     complete_setup(client)
-    client.post("/", data={"text": "I'm Mike"})
-    # restart: new app, same volume
+    client.post("/api/ask", json={"text": "I'm Mike"})
+    # restart: new app, same volume — cookieless API still shares "visitor"
     client2 = app_client(HELLO, data)
     resp = client2.post("/api/ask", json={"text": "What's my name?"})
     assert "Mike" in resp.json()["text"]

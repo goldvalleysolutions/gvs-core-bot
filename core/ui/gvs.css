@@ -113,6 +113,53 @@ footer.site {
   font-size: 0.75rem;
   text-align: center;
 }
+.hint { display: block; color: #475569; font-size: 0.85rem; margin-top: 0.25rem; }
+.toast {
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.5rem;
+}
+.toast.error {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 1rem;
+}
+.tabs [role=tab] {
+  background: #fff;
+  color: var(--text);
+  border: 1px solid #cbd5e1;
+}
+.tabs [role=tab][aria-selected=true] {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.logs {
+  max-height: 20rem;
+  overflow: auto;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+}
+.logs ol { list-style: none; padding: 0; margin: 0; }
+.logs li { margin: 0.35rem 0; }
+ol.transcript { list-style: none; padding: 0; }
+ol.transcript li {
+  margin: 0.5rem 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+}
+ol.transcript li.you { background: #f1f5f9; }
+ol.transcript li.box { background: #fff7ed; border: 1px solid #edaa4b33; }
+ol.transcript .who { font-weight: 600; margin-right: 0.35rem; }
 @media (max-width: 40rem) {
   main { padding: 1rem; }
   h1 { font-size: 1.45rem; }
