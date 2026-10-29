@@ -202,26 +202,36 @@ def test_admin_settings_are_tabs_with_logs(tmp_path: Path) -> None:
 
 
 def test_chat_history_survives_turns_and_reload(tmp_path: Path) -> None:
-    """#12: HTML chat shows prior turns after another send and after GET."""
+    """#12: same browser keeps history; a fresh browser does not see it."""
     data = tmp_path / "data"
     data.mkdir()
-    client = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
-    complete_setup(client)
-    client.get("/")
-    first = client.post("/", data={"text": "hello there"})
+    client_a = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    complete_setup(client_a)
+    first = client_a.post("/", data={"text": "hello there"})
     assert first.status_code == 200
     assert "hello there" in first.text
     assert "(stub) You said: hello there" in first.text
-    reload_page = client.get("/")
-    assert "hello there" in reload_page.text
-    assert "(stub) You said: hello there" in reload_page.text
-    second = client.post("/", data={"text": "second turn"})
+    uid_a = client_a.cookies.get("gvs_uid")
+    assert uid_a and uid_a != "visitor"
+    reload_a = client_a.get("/")
+    assert "hello there" in reload_a.text
+    second = client_a.post("/", data={"text": "second turn"})
     assert "hello there" in second.text
     assert "second turn" in second.text
-    uid = client.cookies.get("gvs_uid")
-    assert uid
-    other = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
-    other.cookies.set("gvs_uid", uid)
-    again = other.get("/")
-    assert "hello there" in again.text
-    assert "second turn" in again.text
+    assert "hello there" in client_a.get("/").text
+
+    client_b = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    fresh = client_b.get("/")
+    assert "hello there" not in fresh.text
+    assert "second turn" not in fresh.text
+    uid_b = client_b.cookies.get("gvs_uid")
+    assert uid_b and uid_b != "visitor" and uid_b != uid_a
+    client_b.post("/", data={"text": "bravo only"})
+    again_b = client_b.get("/")
+    assert "bravo only" in again_b.text
+    assert "hello there" not in again_b.text
+    assert "second turn" not in again_b.text
+    again_a = client_a.get("/")
+    assert "hello there" in again_a.text
+    assert "second turn" in again_a.text
+    assert "bravo only" not in again_a.text

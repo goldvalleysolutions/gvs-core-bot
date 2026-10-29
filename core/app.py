@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -173,8 +174,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         existing = request.cookies.get(UID_COOKIE)
         if existing:
             return existing, False
-        # Cookieless HTML and API share the "visitor" key (see test_memory_layers).
-        return "visitor", True
+        # New HTML browser gets its own transcript. Cookieless API stays on
+        # visitor_key() → "visitor" (AC-4 / test_memory_layers).
+        return uuid4().hex, True
 
     def _chat_page(request: Request, uid: str, *, new_uid: bool, extra: str = "") -> Response:
         actor = current_actor(request)
