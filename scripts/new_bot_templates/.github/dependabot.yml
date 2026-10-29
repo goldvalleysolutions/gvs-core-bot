@@ -1,0 +1,14 @@
+# PRs go to `test`. Docker bumps CORE when bot-core publishes a new X.Y.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: "/"
+    target-branch: test
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: test
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ["*"]

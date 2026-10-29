@@ -54,7 +54,7 @@ def _smtp_settings(store: Any) -> dict[str, str]:
         "port": store.get_secret("SMTP_PORT") or "587",
         "user": store.get_secret("SMTP_USER") or "",
         "password": store.get_secret("SMTP_PASSWORD") or "",
-        "mail_from": store.get_secret("SMTP_FROM") or store.admin_email() or "box@localhost",
+        "mail_from": store.get_secret("SMTP_FROM") or store.admin_email() or "bot@localhost",
     }
 
 

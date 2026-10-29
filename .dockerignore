@@ -1,4 +1,5 @@
-# Only VERSION, requirements.txt, schema/, core/ and boxes/ are needed in the build context.
+# Only VERSION, requirements.txt, schema/, core/ and keys/gvs_root.pub are needed
+# in the core image. Bot files are copied in by each bot image (COPY bot/ /bot/).
 .git
 .github
 .venv
@@ -21,7 +22,6 @@ keys/*
 *.key
 *.pem
 *.md
-!boxes/**/*.md
 docker-bake.hcl
 Makefile
 docs

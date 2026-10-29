@@ -1,4 +1,4 @@
-"""SQLite schema for the one core DB (``box.db``)."""
+"""SQLite schema for the one core DB (``bot.db``)."""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (

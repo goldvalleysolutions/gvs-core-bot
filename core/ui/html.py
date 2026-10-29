@@ -37,9 +37,9 @@ def esc(value: Any) -> str:
     return html_lib.escape("" if value is None else str(value))
 
 
-def box_name(request: Any) -> str:
+def bot_name(request: Any) -> str:
     manifest = request.app.state.manifest() if hasattr(request.app.state, "manifest") else None
-    return (manifest or {}).get("name") or "Box"
+    return (manifest or {}).get("name") or "Bot"
 
 
 def labeled(
@@ -97,7 +97,7 @@ def chat_thread(messages: list[dict[str, Any]]) -> str:
         return ""
     items: list[str] = []
     for message in messages:
-        role = "you" if message.get("role") == "user" else "box"
+        role = "you" if message.get("role") == "user" else "bot"
         items.append(
             f"<li class={role}><span class=who>{esc(role)}</span> "
             f"{esc(message.get('content') or '')}</li>"
@@ -163,12 +163,12 @@ def page(
     status: int = 200,
     csrf: str | None = None,
     *,
-    box: str | None = None,
+    bot: str | None = None,
     card: bool = False,
     nav: str = "",
     layout: str = "",
 ) -> HTMLResponse:
-    brand = esc(box or title)
+    brand = esc(bot or title)
     inner = f'<div class="card">{body}</div>' if card else body
     classes = [name for name in (("auth" if card else ""), layout) if name]
     klass = f" class='{' '.join(classes)}'" if classes else ""
@@ -181,7 +181,7 @@ def page(
         f"<body{klass}>{_header(brand, nav)}"
         f"<main>{inner}</main>"
         f"{_footer()}"
-        "<script src=/static/box.js defer></script></body></html>"
+        "<script src=/static/bot.js defer></script></body></html>"
     )
     resp = HTMLResponse(doc, status_code=status)
     if csrf:
@@ -214,7 +214,7 @@ def reference_panel(spec: dict[str, Any] | None = None) -> str:
         else "<p class=muted>No operations published.</p>"
     )
     return (
-        "<p class=muted>REST for this box. Operations come from this process; "
+        "<p class=muted>REST for this bot. Operations come from this process; "
         "nothing is loaded from a CDN.</p>"
         f"{table}"
         "<p class=muted>Raw spec: <a href=/openapi.json>/openapi.json</a></p>"
@@ -222,11 +222,11 @@ def reference_panel(spec: dict[str, Any] | None = None) -> str:
 
 
 def rejected(request: Any) -> HTMLResponse:
-    return page("Rejected", "<h1>Rejected</h1>", status=403, box=box_name(request))
+    return page("Rejected", "<h1>Rejected</h1>", status=403, bot=bot_name(request))
 
 
 def not_found(request: Any) -> HTMLResponse:
-    return page("Not found", "<h1>Not found</h1>", status=404, box=box_name(request))
+    return page("Not found", "<h1>Not found</h1>", status=404, bot=bot_name(request))
 
 
 def server_error(request: Any) -> HTMLResponse:
@@ -234,7 +234,7 @@ def server_error(request: Any) -> HTMLResponse:
         "Error",
         "<h1>Something went wrong</h1><p class=muted>Please try again.</p>",
         status=500,
-        box=box_name(request),
+        bot=bot_name(request),
     )
 
 

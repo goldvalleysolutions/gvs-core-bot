@@ -21,11 +21,11 @@ from core.auth.users import UID_COOKIE, current_actor
 from core.config import ManifestError, Settings, load_manifest, load_settings
 from core.llm import stub
 from core.mcp import mount_mcp
-from core.plugins import load_box
+from core.plugins import load_bot
 from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
-from core.store import BoxStore
+from core.store import BotStore
 from core.ui.html import (
     chat_thread,
     chrome_nav,
@@ -41,7 +41,7 @@ from core.ui.theme import theme_css
 _UI_DIR = Path(__file__).resolve().parent / "ui"
 _FONTS_DIR = _UI_DIR / "fonts"
 _FONT_FILES = frozenset(p.name for p in _FONTS_DIR.glob("*.woff2"))
-_BOX_JS = _UI_DIR / "box.js"
+_BOT_JS = _UI_DIR / "bot.js"
 _BRAND_DIR = _UI_DIR / "brand"
 _BRAND_TYPES = {
     ".png": "image/png",
@@ -62,13 +62,13 @@ def _wants_html(request: Request) -> bool:
     return "text/html" in (request.headers.get("accept") or "").lower()
 
 
-def _health(settings: Settings, store: BoxStore | None) -> tuple[int, dict[str, Any]]:
+def _health(settings: Settings, store: BotStore | None) -> tuple[int, dict[str, Any]]:
     configured = bool(store and store.is_configured())
     body: dict[str, Any] = {
         "status": "ok",
         "version": settings.version,
         "image_tag": settings.image_tag,
-        "box": None,
+        "bot": None,
         "setup_complete": configured,
         "model": {
             "provider": (store.get_setting("llm_provider") if store else None) or stub.ADAPTER_NAME,
@@ -76,15 +76,15 @@ def _health(settings: Settings, store: BoxStore | None) -> tuple[int, dict[str, 
         },
         "connectors": {},
     }
-    if not settings.box_manifest.exists():
+    if not settings.bot_manifest.exists():
         return 200, body
     try:
-        manifest = load_manifest(settings.box_dir, core_version=settings.version)
+        manifest = load_manifest(settings.bot_dir, core_version=settings.version)
     except ManifestError as exc:
         body["status"] = "error"
         body["error"] = str(exc)
         return 503, body
-    body["box"] = {
+    body["bot"] = {
         "slug": manifest["slug"],
         "version": manifest["version"],
         "core": manifest["core"],
@@ -99,13 +99,13 @@ def _health(settings: Settings, store: BoxStore | None) -> tuple[int, dict[str, 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
-    store = BoxStore(settings.data_dir)
+    store = BotStore(settings.data_dir)
     loaded: dict[str, Any] = {"manifest": None, "routers": [], "wizard": [], "panels": []}
     plugin_error: str | None = None
-    if settings.box_manifest.exists():
+    if settings.bot_manifest.exists():
         try:
-            loaded = load_box(settings.box_dir, settings.version)
-            store.seed_role_skills(settings.box_dir, loaded["manifest"])
+            loaded = load_bot(settings.bot_dir, settings.version)
+            store.seed_role_skills(settings.bot_dir, loaded["manifest"])
             store.set_setting("tools_allowed", json.dumps(loaded["manifest"]["tools_allowed"]))
         except ManifestError as exc:
             plugin_error = str(exc)
@@ -119,7 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else:
             yield
 
-    app = FastAPI(title="gvs-box-base", version=settings.version, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(title="gvs-bot-core", version=settings.version, redoc_url=None, lifespan=lifespan)
 
     def is_configured() -> bool:
         return store.is_configured()
@@ -127,9 +127,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def manifest() -> dict[str, Any] | None:
         if loaded.get("manifest"):
             return loaded["manifest"]
-        if not settings.box_manifest.exists():
+        if not settings.bot_manifest.exists():
             return None
-        return load_manifest(settings.box_dir, core_version=settings.version)
+        return load_manifest(settings.bot_dir, core_version=settings.version)
 
     app.state.store = store
     app.state.settings = settings
@@ -165,9 +165,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def css() -> Response:
         return Response(theme_css(store.theme_yaml()), media_type="text/css")
 
-    @app.get("/static/box.js")
-    def box_js() -> Response:
-        return FileResponse(_BOX_JS, media_type="text/javascript")
+    @app.get("/static/bot.js")
+    def bot_js() -> Response:
+        return FileResponse(_BOT_JS, media_type="text/javascript")
 
     @app.get("/static/fonts/{name}")
     def font(name: str) -> Response:
@@ -193,11 +193,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/reference")
     def api_reference(request: Request) -> Response:
         actor = current_actor(request)
-        name = (loaded.get("manifest") or {}).get("name") or "Box"
+        name = (loaded.get("manifest") or {}).get("name") or "Bot"
         return page(
             "API",
             "<div class=panel><h1>API</h1>" + reference_panel(app.openapi()) + "</div>",
-            box=name,
+            bot=name,
             nav=chrome_nav(gvs=bool(actor and actor.is_gvs)),
             layout="wide",
         )
@@ -221,7 +221,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def _chat_page(request: Request, uid: str, *, new_uid: bool, extra: str = "") -> Response:
         actor = current_actor(request)
-        name = (loaded.get("manifest") or {}).get("name") or "Box"
+        name = (loaded.get("manifest") or {}).get("name") or "Bot"
         html = page(
             name,
             f"<div class=panel><h1>{esc(name)}</h1>"
@@ -229,7 +229,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "<form method=post>"
             f"{labeled('text', 'Message', extra='autofocus')}"
             "<p><button>Send</button></p></form></div>",
-            box=name,
+            bot=name,
             nav=chrome_nav(gvs=bool(actor and actor.is_gvs)),
         )
         if new_uid:
@@ -273,4 +273,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 try:
     app = create_app()
 except OSError:
-    app = FastAPI(title="gvs-box-base")
+    app = FastAPI(title="gvs-bot-core")

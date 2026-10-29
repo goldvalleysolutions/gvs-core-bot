@@ -1,4 +1,4 @@
-"""gvs-root CLI signs a box-bound token (CI test key)."""
+"""gvs-root CLI signs a bot-bound token (CI test key)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def test_gvs_root_cli(capsys: object) -> None:
 
     ns = runpy.run_path(str(CLI))
     code = ns["main"](
-        ["login", "http://127.0.0.1:8080", "--box-id", "box-1", "--key", str(TEST_KEY)]
+        ["login", "http://127.0.0.1:8080", "--bot-id", "bot-1", "--key", str(TEST_KEY)]
     )
     assert code == 0
     out = capsys.readouterr().out  # type: ignore[attr-defined]
@@ -41,6 +41,6 @@ def test_gvs_root_cli_default_key_path(
     keyfile.parent.mkdir(parents=True)
     keyfile.write_bytes(TEST_KEY.read_bytes())
     monkeypatch.setenv("HOME", str(home))
-    code = ns["main"](["login", "http://127.0.0.1:8080", "--box-id", "box-1"])
+    code = ns["main"](["login", "http://127.0.0.1:8080", "--bot-id", "bot-1"])
     assert code == 0
     assert "/gvs/login?token=" in capsys.readouterr().out  # type: ignore[attr-defined]

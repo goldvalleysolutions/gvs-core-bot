@@ -1,16 +1,16 @@
-"""Extension-point contracts: the only core API a role may use.
+"""Extension-point contracts: the only core API a bot may use.
 
-A role image adds files under ``/box``; the plugin loader (``core.plugins``) reads
-``/box/box.yaml`` and registers each of these. A change to a contract here needs a
+A bot image adds files under ``/bot``; the plugin loader (``core.plugins``) reads
+``/bot/bot.yaml`` and registers each of these. A change to a contract here needs a
 minor (new point) or major (breaking) core version bump.
 
-| Point        | Role adds                | Contract module            |
+| Point        | A bot adds               | Contract module            |
 |--------------|--------------------------|----------------------------|
-| Tools        | ``/box/tools/*.py``      | ``core.sdk.tool``          |
-| Services     | ``/box/services/*.py``   | ``core.sdk.service``       |
-| Connectors   | ``/box/connectors/*.py`` | ``core.sdk.connector``     |
-| Wizard steps | ``/box/wizard/*.yaml``   | ``core.sdk.wizard``        |
-| Admin panels | ``/box/admin/*.yaml``    | ``core.sdk.admin_panel``   |
+| Tools        | ``/bot/tools/*.py``      | ``core.sdk.tool``          |
+| Services     | ``/bot/services/*.py``   | ``core.sdk.service``       |
+| Connectors   | ``/bot/connectors/*.py`` | ``core.sdk.connector``     |
+| Wizard steps | ``/bot/wizard/*.yaml``   | ``core.sdk.wizard``        |
+| Admin panels | ``/bot/admin/*.yaml``    | ``core.sdk.admin_panel``   |
 """
 
 from core.sdk.tool import ENTRY_POINT_GROUP, tool

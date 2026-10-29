@@ -1,4 +1,4 @@
-"""Helpers for MCP tests: enable tokens, talk to a live box, official SDK client."""
+"""Helpers for MCP tests: enable tokens, talk to a live bot, official SDK client."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def complete_setup_http(
 
     post(
         "/setup",
-        {"step": "box_admin", "username": "admin", "password": "secret12", "email": email},
+        {"step": "bot_admin", "username": "admin", "password": "secret12", "email": email},
     )
     post("/setup", {"step": "model", "provider": "stub", "model": "stub", "spend_cap": "25"})
     payload = {"step": "connectors"}
@@ -121,8 +121,8 @@ def call_tool(url: str, token: str, name: str, arguments: dict[str, Any] | None 
 
 
 @contextmanager
-def serve_box(box_dir: Path, data_dir: Path) -> Iterator[tuple[Any, str]]:
-    app = create_app(make_settings(box_dir, data_dir))
+def serve_bot(bot_dir: Path, data_dir: Path) -> Iterator[tuple[Any, str]]:
+    app = create_app(make_settings(bot_dir, data_dir))
     sock = socket.socket()
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("127.0.0.1", 0))

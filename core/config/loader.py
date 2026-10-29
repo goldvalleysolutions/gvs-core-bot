@@ -1,9 +1,9 @@
-"""Load runtime settings and validate ``box.yaml`` against ``schema/box.schema.json``.
+"""Load runtime settings and validate ``bot.yaml`` against ``schema/bot.schema.json``.
 
 Settings come from environment variables (set in the Dockerfile) with safe
-defaults for local runs. Everything the box-admin configures and everything the
-core saves lives in **one SQLite DB** (``/data/box.db``) with secrets encrypted
-by ``/data/box.key``. The default LLM spend cap is $25/month.
+defaults for local runs. Everything the bot-admin configures and everything the
+core saves lives in **one SQLite DB** (``/data/bot.db``) with secrets encrypted
+by ``/data/bot.key``. The default LLM spend cap is $25/month.
 """
 
 from __future__ import annotations
@@ -19,20 +19,20 @@ import yaml
 from jsonschema import Draft202012Validator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCHEMA_PATH = REPO_ROOT / "schema" / "box.schema.json"
+SCHEMA_PATH = REPO_ROOT / "schema" / "bot.schema.json"
 MAX_CUSTOM_TOOLS = 3
 DEFAULT_MONTHLY_CAP_USD = 25.0
-DEFAULT_DB_NAME = "box.db"
-DEFAULT_KEY_NAME = "box.key"
+DEFAULT_DB_NAME = "bot.db"
+DEFAULT_KEY_NAME = "bot.key"
 
 
 class ManifestError(ValueError):
-    """A box manifest is missing, unreadable or invalid. The message lists every problem."""
+    """A bot manifest is missing, unreadable or invalid. The message lists every problem."""
 
     def __init__(self, manifest_path: Path, problems: list[str]) -> None:
         self.manifest_path = manifest_path
         self.problems = problems
-        lines = [f"{manifest_path}: invalid box manifest ({len(problems)} problem(s))"]
+        lines = [f"{manifest_path}: invalid bot manifest ({len(problems)} problem(s))"]
         lines += [f"  - {p}" for p in problems]
         super().__init__("\n".join(lines))
 
@@ -43,13 +43,13 @@ class Settings:
 
     version: str
     image_tag: str
-    box_dir: Path
+    bot_dir: Path
     data_dir: Path
     spend_cap_usd: float = DEFAULT_MONTHLY_CAP_USD
 
     @property
-    def box_manifest(self) -> Path:
-        return self.box_dir / "box.yaml"
+    def bot_manifest(self) -> Path:
+        return self.bot_dir / "bot.yaml"
 
     @property
     def db_file(self) -> Path:
@@ -74,7 +74,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
     return Settings(
         version=read_version(Path(env["GVS_VERSION_FILE"]) if "GVS_VERSION_FILE" in env else None),
         image_tag=env.get("GVS_IMAGE_TAG", "dev"),
-        box_dir=Path(env.get("GVS_BOX_DIR", "/box")),
+        bot_dir=Path(env.get("GVS_BOT_DIR", "/bot")),
         data_dir=Path(env.get("GVS_DATA_DIR", "/data")),
     )
 
@@ -90,27 +90,27 @@ def _where(error: Any) -> str:
     return ".".join(str(p) for p in error.absolute_path) or "(top level)"
 
 
-def _file_problems(box_dir: Path, data: dict[str, Any]) -> list[str]:
+def _file_problems(bot_dir: Path, data: dict[str, Any]) -> list[str]:
     """Check that the files and folders the manifest points to exist."""
     problems: list[str] = []
     for key in ("role", "theme", "demo"):
-        if not (box_dir / data[key]).is_file():
-            problems.append(f"{key}: file '{data[key]}' not found in {box_dir}")
-    skills = box_dir / data["skills"]
+        if not (bot_dir / data[key]).is_file():
+            problems.append(f"{key}: file '{data[key]}' not found in {bot_dir}")
+    skills = bot_dir / data["skills"]
     if not skills.is_dir():
-        problems.append(f"skills: folder '{data['skills']}' not found in {box_dir}")
+        problems.append(f"skills: folder '{data['skills']}' not found in {bot_dir}")
     elif not any(skills.glob("*/SKILL.md")):
         problems.append(f"skills: folder '{data['skills']}' has no */SKILL.md")
-    tools = box_dir / data["tools"]
+    tools = bot_dir / data["tools"]
     if not tools.is_dir():
-        problems.append(f"tools: folder '{data['tools']}' not found in {box_dir}")
+        problems.append(f"tools: folder '{data['tools']}' not found in {bot_dir}")
     elif (count := len(list(tools.glob("*.py")))) > MAX_CUSTOM_TOOLS:
         problems.append(f"tools: {count} tool files found, the limit is {MAX_CUSTOM_TOOLS}")
     return problems
 
 
 def core_satisfies(pin: str, core_version: str) -> bool:
-    """Does core ``X.Y.Z`` satisfy a role's ``core: "X.Y"`` pin?
+    """Does core ``X.Y.Z`` satisfy a bot's ``core: "X.Y"`` pin?
 
     Before 1.0 a minor bump may break extension points, so 0.x needs the same minor.
     From 1.0 on, minors only add points, so any minor >= the pin of the same major works.
@@ -122,7 +122,7 @@ def core_satisfies(pin: str, core_version: str) -> bool:
     return minor == pin_minor if major == 0 else minor >= pin_minor
 
 
-def validate_manifest(data: Any, box_dir: Path, core_version: str | None = None) -> list[str]:
+def validate_manifest(data: Any, bot_dir: Path, core_version: str | None = None) -> list[str]:
     """Return a list of human-readable problems; empty means the manifest is valid.
 
     With ``core_version`` set, the manifest's ``core`` pin must be satisfied by it.
@@ -130,11 +130,11 @@ def validate_manifest(data: Any, box_dir: Path, core_version: str | None = None)
     errors = sorted(_validator().iter_errors(data), key=lambda e: list(e.absolute_path))
     problems = [f"{_where(e)}: {e.message}" for e in errors]
     if not problems:
-        problems = _file_problems(box_dir, data)
+        problems = _file_problems(bot_dir, data)
         if core_version and not core_satisfies(data["core"], core_version):
             problems.append(
-                f"core: box pins core {data['core']!r} but this core is {core_version}; "
-                "rebuild the role FROM a matching gvs-box-base"
+                f"core: bot pins core {data['core']!r} but this core is {core_version}; "
+                "rebuild the bot FROM a matching bot-core"
             )
         problems.extend(_mcp_expose_problems(data))
     return problems
@@ -154,16 +154,16 @@ def _mcp_expose_problems(data: dict[str, Any]) -> list[str]:
     return problems
 
 
-def load_manifest(box_dir: Path, core_version: str | None = None) -> dict[str, Any]:
-    """Load and validate ``<box_dir>/box.yaml``. Raises ``ManifestError`` on any problem."""
-    path = box_dir / "box.yaml"
+def load_manifest(bot_dir: Path, core_version: str | None = None) -> dict[str, Any]:
+    """Load and validate ``<bot_dir>/bot.yaml``. Raises ``ManifestError`` on any problem."""
+    path = bot_dir / "bot.yaml"
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise ManifestError(path, ["file not found"]) from None
     except yaml.YAMLError as exc:
         raise ManifestError(path, [f"not valid YAML: {exc}"]) from None
-    problems = validate_manifest(data, box_dir, core_version)
+    problems = validate_manifest(data, bot_dir, core_version)
     if problems:
         raise ManifestError(path, problems)
     return data

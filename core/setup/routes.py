@@ -1,4 +1,4 @@
-"""First-boot ``/setup``: box admin, LLM, tool credentials, wizard, self-test."""
+"""First-boot ``/setup``: bot admin, LLM, tool credentials, wizard, self-test."""
 
 from __future__ import annotations
 
@@ -18,12 +18,12 @@ from core.ui.html import chrome_nav, esc, labeled, page, rejected
 router = APIRouter()
 
 BASE_STEPS: tuple[str, ...] = (
-    "Create the box-admin login",
+    "Create the bot-admin login",
     "Pick the LLM provider and model (stub needs no key)",
     "Enter the LLM API key (stored encrypted in /data, write-only)",
 )
 SELF_TEST_STEP = "Run the self-test"
-STEPS = ("box_admin", "model", "connectors", "wizard", "self_test")
+STEPS = ("bot_admin", "model", "connectors", "wizard", "self_test")
 
 
 def setup_steps(manifest: dict[str, Any] | None) -> list[str]:
@@ -31,8 +31,8 @@ def setup_steps(manifest: dict[str, Any] | None) -> list[str]:
     for name, conn in (manifest or {}).get("connectors", {}).items():
         secrets = ", ".join(conn["secrets"]) or "no secrets"
         steps.append(f"Tool credentials for {name}: {secrets}")
-    box_steps = [s for s in (manifest or {}).get("wizard", []) if s not in CORE_STEP_NAMES]
-    steps += [f"Box step: {s}" for s in box_steps]
+    bot_steps = [s for s in (manifest or {}).get("wizard", []) if s not in CORE_STEP_NAMES]
+    steps += [f"Bot step: {s}" for s in bot_steps]
     steps.append(SELF_TEST_STEP)
     return steps
 
@@ -43,7 +43,7 @@ async def _form(request: Request) -> dict[str, str]:
 
 
 def _current(store: Any) -> str:
-    return store.get_setting("setup_step") or "box_admin"
+    return store.get_setting("setup_step") or "bot_admin"
 
 
 def _advance(store: Any, nxt: str) -> None:
@@ -51,11 +51,11 @@ def _advance(store: Any, nxt: str) -> None:
 
 
 def _title(manifest: dict[str, Any] | None) -> str:
-    return manifest["name"] if manifest else "gvs-box-base"
+    return manifest["name"] if manifest else "gvs-bot-core"
 
 
 def _form_keys(manifest: dict[str, Any] | None, loaded: dict[str, Any] | None) -> list[str]:
-    keys = ["box_admin", "model"]
+    keys = ["bot_admin", "model"]
     if (manifest or {}).get("connectors"):
         keys.append("connectors")
     if loaded and loaded.get("wizard"):
@@ -71,7 +71,7 @@ def _shell(
     form_html: str,
     flash: str = "",
     status: int = 200,
-    current: str = "box_admin",
+    current: str = "bot_admin",
 ) -> HTMLResponse:
     keys = _form_keys(request.app.state.manifest(), request.app.state.loaded)
     total = len(keys)
@@ -79,7 +79,7 @@ def _shell(
     n_conn = len((request.app.state.manifest() or {}).get("connectors") or {})
     n_wiz = len(request.app.state.loaded.get("wizard") or [])
     current_li: set[int] = set()
-    if current == "box_admin":
+    if current == "bot_admin":
         current_li.add(0)
     elif current == "model":
         current_li.update({1, 2})
@@ -102,14 +102,14 @@ def _shell(
         f"{note}<ol class=steps>{''.join(items)}</ol>{form_html}",
         status=status,
         csrf=csrf.token(request),
-        box=title,
+        bot=title,
         card=True,
         nav=chrome_nav(),
     )
 
 
 def _has_admin(store: Any) -> bool:
-    row = store.cx.execute("SELECT 1 FROM users WHERE role='box_admin' LIMIT 1").fetchone()
+    row = store.cx.execute("SELECT 1 FROM users WHERE role='bot_admin' LIMIT 1").fetchone()
     return row is not None
 
 
@@ -127,9 +127,9 @@ def setup_page(request: Request) -> Response:
     if step == "wizard" and not (state.loaded.get("wizard") or []):
         _advance(store, "self_test")
         return RedirectResponse(SETUP_PATH, status_code=303)
-    if step == "box_admin":
+    if step == "bot_admin":
         form = (
-            f"<form method=post>{token}<input type=hidden name=step value=box_admin>"
+            f"<form method=post>{token}<input type=hidden name=step value=bot_admin>"
             + labeled(
                 "username",
                 "Username",
@@ -216,7 +216,7 @@ async def setup_post(request: Request) -> Response:
         return _shell(
             request, title, steps, "<p>That step is not next.</p>", status=400, current=current
         )
-    if current == "box_admin":
+    if current == "bot_admin":
         # Username stays admin until social login ships. Blank password is allowed.
         if not form.get("email"):
             return _shell(

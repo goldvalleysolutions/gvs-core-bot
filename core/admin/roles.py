@@ -1,6 +1,6 @@
-"""Admin levels: box admin (client) and GVS (signed token)."""
+"""Admin levels: bot admin (client) and GVS (signed token)."""
 
-ROLES: tuple[str, ...] = ("box_admin", "gvs")
+ROLES: tuple[str, ...] = ("bot_admin", "gvs")
 GVS_PATHS: tuple[str, ...] = (
     "/gvs",
     "/gvs/login",

@@ -1,4 +1,4 @@
-"""Tool registry: decorator, allowlist gate, built-in and box tools."""
+"""Tool registry: decorator, allowlist gate, built-in and bot tools."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-ENTRY_POINT_GROUP = "gvs_box_base.tools"
+ENTRY_POINT_GROUP = "gvs_bot_core.tools"
 BUILTIN_TOOLS: tuple[str, ...] = ("clock.now", "notes", "email.send")
 KINDS = ("read", "action")
 
@@ -68,7 +68,7 @@ def reset() -> None:
 
 
 class Blocked(ValueError):
-    """The tool is not on the box allowlist."""
+    """The tool is not on the bot allowlist."""
 
 
 def call(

@@ -8,13 +8,13 @@ from fastapi.testclient import TestClient
 
 from core.app import create_app
 from core.setup.catalog import DEFAULT_SMTP_PORT, models_for
-from tests.conftest import HELLO, complete_setup, html_post, make_settings
+from tests.conftest import SAMPLE_BOT, complete_setup, html_post, make_settings
 
 
 def _client(tmp_path: Path) -> TestClient:
     data = tmp_path / "data"
     data.mkdir()
-    return TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    return TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
 
 
 def _login(client: TestClient) -> None:
@@ -43,7 +43,7 @@ def test_setup_values_populate_admin_after_setup(tmp_path: Path) -> None:
     assert "smtp.example.com" in text
     assert "cafe@example.com" in text
     assert "7:00-15:00" in text
-    assert "brand_name: Hello in a Box" in text
+    assert "brand_name: Sample Bot" in text
     store = client.app.state.store
     assert store.get_setting("llm_provider") == "stub"
     assert store.get_setting("llm_model") == "stub"
@@ -66,7 +66,7 @@ def test_admin_save_round_trip_keeps_values(tmp_path: Path) -> None:
             "allowlist": "admin@example.com, extra@example.com",
             "SMTP_HOST": "mail.example.com",
             "SMTP_PORT": "587",
-            "SMTP_FROM": "box@example.com",
+            "SMTP_FROM": "bot@example.com",
         },
     )
     page = client.get("/admin").text
@@ -94,7 +94,7 @@ def test_setup_username_is_admin_and_notes_social_login(tmp_path: Path) -> None:
     html_post(
         client,
         "/setup",
-        {"step": "box_admin", "username": "someone-else", "password": "secret12", "email": "a@b.c"},
+        {"step": "bot_admin", "username": "someone-else", "password": "secret12", "email": "a@b.c"},
     )
     assert client.app.state.store.user_by_name("admin") is not None
     assert client.app.state.store.user_by_name("someone-else") is None
@@ -108,7 +108,7 @@ def test_blank_password_allowed_at_setup_and_login(tmp_path: Path) -> None:
     html_post(
         client,
         "/setup",
-        {"step": "box_admin", "username": "admin", "password": "", "email": "admin@example.com"},
+        {"step": "bot_admin", "username": "admin", "password": "", "email": "admin@example.com"},
     )
     html_post(
         client,
@@ -132,7 +132,7 @@ def test_model_setup_uses_plain_labels_and_aligned_lists(tmp_path: Path) -> None
     html_post(
         client,
         "/setup",
-        {"step": "box_admin", "username": "admin", "password": "secret12", "email": "a@b.c"},
+        {"step": "bot_admin", "username": "admin", "password": "secret12", "email": "a@b.c"},
     )
     page = client.get("/setup").text
     assert "openai_compat" in page
@@ -140,7 +140,7 @@ def test_model_setup_uses_plain_labels_and_aligned_lists(tmp_path: Path) -> None
     assert "Chat service" in page
     assert "Preset (openai_compat)" not in page
     assert "id=model-catalog" in page
-    assert "box.js" in page
+    assert "bot.js" in page
     assert models_for("stub")[0][0] == "stub"
     assert "gpt-4o-mini" in str(models_for("openai_compat", "openai"))
     assert "claude-sonnet-4-5" in str(models_for("anthropic"))
@@ -152,7 +152,7 @@ def test_smtp_setup_uses_helpers_and_default_port(tmp_path: Path) -> None:
     html_post(
         client,
         "/setup",
-        {"step": "box_admin", "username": "admin", "password": "secret12", "email": "a@b.c"},
+        {"step": "bot_admin", "username": "admin", "password": "secret12", "email": "a@b.c"},
     )
     html_post(
         client,
@@ -205,7 +205,7 @@ def test_chat_history_survives_turns_and_reload(tmp_path: Path) -> None:
     """#12: same browser keeps history; a fresh browser does not see it."""
     data = tmp_path / "data"
     data.mkdir()
-    client_a = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    client_a = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     complete_setup(client_a)
     first = client_a.post("/", data={"text": "hello there"})
     assert first.status_code == 200
@@ -220,7 +220,7 @@ def test_chat_history_survives_turns_and_reload(tmp_path: Path) -> None:
     assert "second turn" in second.text
     assert "hello there" in client_a.get("/").text
 
-    client_b = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    client_b = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     fresh = client_b.get("/")
     assert "hello there" not in fresh.text
     assert "second turn" not in fresh.text

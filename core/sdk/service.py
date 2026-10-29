@@ -1,8 +1,8 @@
 """Service contract (placeholder; loader in PR 2).
 
-A module in ``/box/services/`` exposes ``router`` (a FastAPI ``APIRouter``, mounted under
+A module in ``/bot/services/`` exposes ``router`` (a FastAPI ``APIRouter``, mounted under
 ``/r/<slug>/``) and/or ``jobs`` (a list of background callables). Enabled with
-``services: services/`` in ``box.yaml``.
+``services: services/`` in ``bot.yaml``.
 """
 
 SERVICES_KEY = "services"

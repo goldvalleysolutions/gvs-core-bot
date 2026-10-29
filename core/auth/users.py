@@ -1,4 +1,4 @@
-"""Box-admin password login and session cookies. GVS uses signed tokens, not passwords."""
+"""Bot-admin password login and session cookies. GVS uses signed tokens, not passwords."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from core.auth.token import verify_token
-from core.store import BoxStore, verify_password
+from core.store import BotStore, verify_password
 
-BOX_ADMIN_ROLE = "box_admin"
+BOT_ADMIN_ROLE = "bot_admin"
 GVS_ROLE = "gvs"
 SESSION_COOKIE = "gvs_sid"
 UID_COOKIE = "gvs_uid"
@@ -20,7 +20,7 @@ ROOT_USERNAME = "gvs"
 ROOT_ROLE = GVS_ROLE
 
 __all__ = [
-    "BOX_ADMIN_ROLE",
+    "BOT_ADMIN_ROLE",
     "GVS_ROLE",
     "ROOT_ROLE",
     "ROOT_USERNAME",
@@ -47,7 +47,7 @@ class Actor:
 
     @property
     def is_admin(self) -> bool:
-        return self.role in {BOX_ADMIN_ROLE, GVS_ROLE}
+        return self.role in {BOT_ADMIN_ROLE, GVS_ROLE}
 
 
 def set_session_cookie(response: Response, sid: str) -> None:
@@ -59,7 +59,7 @@ def visitor_key(request: Request) -> str:
 
 
 def current_actor(request: Request) -> Actor | None:
-    store: BoxStore = request.app.state.store
+    store: BotStore = request.app.state.store
     sid = request.cookies.get(SESSION_COOKIE)
     if not sid:
         return None
@@ -73,26 +73,26 @@ def current_actor(request: Request) -> Actor | None:
     return Actor(name=name, role=row["role"], user_id=row["user_id"])
 
 
-def login_admin(store: BoxStore, username: str, password: str) -> str | None:
+def login_admin(store: BotStore, username: str, password: str) -> str | None:
     user = store.user_by_name(username)
-    if user is None or user["role"] != BOX_ADMIN_ROLE:
+    if user is None or user["role"] != BOT_ADMIN_ROLE:
         return None
     if not verify_password(password, user["password_hash"]):
         return None
-    store.log(username, "login", "box_admin", source="auth")
-    return store.create_session(int(user["id"]), BOX_ADMIN_ROLE)
+    store.log(username, "login", "bot_admin", source="auth")
+    return store.create_session(int(user["id"]), BOT_ADMIN_ROLE)
 
 
-def login_gvs(store: BoxStore, token: str) -> str:
+def login_gvs(store: BotStore, token: str) -> str:
     verify_token(token, store)
     return store.create_session(0, GVS_ROLE, ttl=MAX_GVS_SESSION)
 
 
 def require(actor: Actor | None, level: str) -> bool:
-    """``level`` is ``box_admin`` or ``gvs``. GVS sees every box-admin screen."""
+    """``level`` is ``bot_admin`` or ``gvs``. GVS sees every bot-admin screen."""
     if actor is None:
         return False
-    if level == BOX_ADMIN_ROLE:
+    if level == BOT_ADMIN_ROLE:
         return actor.is_admin
     if level == GVS_ROLE:
         return actor.is_gvs

@@ -82,7 +82,7 @@ def api_items(request: Request, collection: str = "notes") -> dict[str, Any]:
 @router.post("/api/actions")
 def api_actions(body: ActionIn, request: Request) -> JSONResponse:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return JSONResponse({"detail": "login required"}, status_code=401)
     try:
         result = request_action(
@@ -101,7 +101,7 @@ def api_actions(body: ActionIn, request: Request) -> JSONResponse:
 @router.get("/api/approvals")
 def api_approvals(request: Request) -> JSONResponse:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return JSONResponse({"detail": "login required"}, status_code=401)
     return JSONResponse({"items": request.app.state.store.list_approvals()})
 
@@ -109,7 +109,7 @@ def api_approvals(request: Request) -> JSONResponse:
 @router.post("/api/approvals/{aid}/approve")
 def api_approve(aid: str, request: Request) -> JSONResponse:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return JSONResponse({"detail": "login required"}, status_code=401)
     try:
         return JSONResponse(approve(request.app.state.store, aid, actor.name, _allowed(request)))
@@ -120,13 +120,13 @@ def api_approve(aid: str, request: Request) -> JSONResponse:
 @router.post("/api/approvals/{aid}/reject")
 def api_reject(aid: str, request: Request) -> JSONResponse:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return JSONResponse({"detail": "login required"}, status_code=401)
     return JSONResponse(reject(request.app.state.store, aid, actor.name))
 
 
 def _admin(request: Request) -> JSONResponse | None:
-    if not require(current_actor(request), "box_admin"):
+    if not require(current_actor(request), "bot_admin"):
         return JSONResponse({"detail": "login required"}, status_code=401)
     return None
 

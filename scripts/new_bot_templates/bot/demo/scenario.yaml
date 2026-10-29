@@ -1,0 +1,12 @@
+# Demo walkthrough for {{NAME}}.
+title: {{NAME}} — try it
+steps:
+  - id: setup
+    title: Finish /setup
+    note: Stub model, no LLM key. No tool credentials on this starter bot.
+  - id: clock
+    title: Ask the time
+    prompt: What time is it?
+  - id: web
+    title: Web browse is refused
+    prompt: Search the web for nearby shops.

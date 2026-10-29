@@ -1,4 +1,4 @@
-"""Admin UI: box-admin settings plus GVS-only screens (404 to everyone else)."""
+"""Admin UI: bot-admin settings plus GVS-only screens (404 to everyone else)."""
 
 from fastapi import APIRouter
 

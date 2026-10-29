@@ -1,4 +1,4 @@
-gvs-box-base (Role in a Box core)
+gvs-bot-core (Gold Valley Bots core)
 Copyright 2026 Gold Valley Solutions LLC
 
 This product includes software developed by Gold Valley Solutions LLC.
@@ -13,10 +13,9 @@ Code copied in from other projects keeps its original copyright and license
 notice in the file header and is listed here:
   (none yet)
 
-Role boxes:
-  boxes/front-desk — rebuilt on this core from the Resident Front Desk
-  product spec (safety-gate and ticket behavior via role tools/services).
-  No RFD source files were copied into this tree.
+Product bots (Hello, Inbox Assistant, Front Desk, Manuals Expert) live in their
+own repos. This core tree ships a tiny fixture bot at
+tests/fixtures/sample-bot/ for CI.
 
 Vendored fonts:
   Inter Variable 4.1 latin subset (SIL Open Font License 1.1)

@@ -10,7 +10,7 @@ from starlette.requests import Request
 
 from core.app import create_app
 from core.auth import csrf
-from tests.conftest import HELLO, complete_setup, make_settings
+from tests.conftest import SAMPLE_BOT, complete_setup, make_settings
 
 
 def _hidden_csrf(html: str) -> str:
@@ -37,7 +37,7 @@ def test_token_reuses_request_state() -> None:
 def test_setup_first_post_uses_hidden_field(tmp_path: Path) -> None:
     data = tmp_path / "data"
     data.mkdir()
-    client = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    client = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     page = client.get("/setup")
     assert page.status_code == 200
     field = _hidden_csrf(page.text)
@@ -45,7 +45,7 @@ def test_setup_first_post_uses_hidden_field(tmp_path: Path) -> None:
     resp = client.post(
         "/setup",
         data={
-            "step": "box_admin",
+            "step": "bot_admin",
             "username": "admin",
             "password": "secret12",
             "email": "admin@example.com",
@@ -61,9 +61,9 @@ def test_setup_first_post_uses_hidden_field(tmp_path: Path) -> None:
 def test_admin_login_first_post_uses_hidden_field(tmp_path: Path) -> None:
     data = tmp_path / "data"
     data.mkdir()
-    setup = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    setup = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     complete_setup(setup)
-    client = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    client = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     page = client.get("/admin/login")
     assert page.status_code == 200
     field = _hidden_csrf(page.text)

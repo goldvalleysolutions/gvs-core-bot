@@ -1,0 +1,26 @@
+# Core CI fixture bot. Not a product image; mounted at /bot in tests.
+# Validate: make lint-bot BOT=tests/fixtures/sample-bot
+name: Sample Bot
+slug: sample
+version: 0.2.0
+core: "0.2"
+role: role.md
+skills: skills/
+tools_allowed:
+  - clock.now
+  - notes
+  - email.send
+  - hours.today
+  - ping.echo
+tools: tools/
+connectors:
+  smtp:
+    mode: stub
+    secrets: [SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM]
+wizard: [hours]
+admin_panels: [admin/greeting.yaml]
+theme: theme.yaml
+demo: demo/scenario.yaml
+memory: { history_turns: 20, facts: true, retention_days: 30 }
+mcp: { expose: [ask, search, list_items, email.send, notes, ping.echo] }
+cost: { runs: "10 chats/day", turns_per_chat: 4 }

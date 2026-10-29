@@ -1,4 +1,4 @@
-"""Box-admin and GVS HTML screens. GVS paths 404 for everyone else."""
+"""Bot-admin and GVS HTML screens. GVS paths 404 for everyone else."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from core.auth.users import (
 )
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME
 from core.ui.html import (
-    box_name,
+    bot_name,
     chrome_nav,
     esc,
     labeled,
@@ -59,7 +59,7 @@ def _open(request: Request, action: str = "", extra: str = "") -> str:
 def _login_form(request: Request, flash: str = "") -> str:
     note = toast(flash) if flash else ""
     return (
-        "<h1>Box admin login</h1>"
+        "<h1>Bot admin login</h1>"
         f"{note}{_open(request)}"
         + labeled(
             "username",
@@ -87,7 +87,7 @@ def admin_login_page(request: Request) -> HTMLResponse:
         "Admin login",
         _login_form(request),
         csrf=csrf.token(request),
-        box=box_name(request),
+        bot=bot_name(request),
         card=True,
         nav=_nav(False),
     )
@@ -109,7 +109,7 @@ async def admin_login(request: Request) -> Response:
             _login_form(request, "Could not sign in. Check the username and password."),
             status=401,
             csrf=csrf.token(request),
-            box=box_name(request),
+            bot=bot_name(request),
             card=True,
             nav=_nav(False),
         )
@@ -137,7 +137,7 @@ def _approvals_list(request: Request) -> str:
 @router.get("/admin")
 def admin_home(request: Request) -> HTMLResponse:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return RedirectResponse("/admin/login", status_code=303)  # type: ignore[return-value]
     store = request.app.state.store
     key = store.get_secret("LLM_API_KEY")
@@ -161,7 +161,7 @@ def admin_home(request: Request) -> HTMLResponse:
         f"{mcp_panel(request)}</section>"
     )
     body = (
-        f"<div class=panel><h1>Box settings</h1>"
+        f"<div class=panel><h1>Bot settings</h1>"
         f"<p class=muted>Provider: {esc(store.get_setting('llm_provider'))} · "
         f"model: {esc(store.get_setting('llm_model'))} · "
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
@@ -180,10 +180,10 @@ def admin_home(request: Request) -> HTMLResponse:
         + "</div>"
     )
     return page(
-        "Box settings",
+        "Bot settings",
         body,
         csrf=csrf.token(request),
-        box=box_name(request),
+        bot=bot_name(request),
         nav=_nav(actor.is_gvs),
         layout="wide",
     )
@@ -192,7 +192,7 @@ def admin_home(request: Request) -> HTMLResponse:
 @router.post("/admin/settings")
 async def admin_save(request: Request) -> Response:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
@@ -225,7 +225,7 @@ async def admin_save(request: Request) -> Response:
 @router.get("/admin/approvals")
 def approvals_page(request: Request) -> HTMLResponse:
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return RedirectResponse("/admin/login", status_code=303)  # type: ignore[return-value]
     pending = _approvals_list(request)
     body = f"<div class=panel><h1>Approvals</h1><ul>{pending}</ul></div>"
@@ -233,7 +233,7 @@ def approvals_page(request: Request) -> HTMLResponse:
         "Approvals",
         body,
         csrf=csrf.token(request),
-        box=box_name(request),
+        bot=bot_name(request),
         nav=_nav(actor.is_gvs),
     )
 
@@ -243,7 +243,7 @@ async def approvals_approve(aid: str, request: Request) -> Response:
     from core.services import approve as do_approve
 
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
@@ -258,7 +258,7 @@ async def approvals_reject(aid: str, request: Request) -> Response:
     from core.services import reject as do_reject
 
     actor = current_actor(request)
-    if not require(actor, "box_admin"):
+    if not require(actor, "bot_admin"):
         return not_found(request)
     form = await _form(request)
     if not csrf.valid(request, form):
@@ -301,7 +301,7 @@ def gvs_role(request: Request) -> HTMLResponse:
         f"<textarea id=text name=text rows=16>{esc(text)}</textarea></p>"
         "<p><button>Save</button></p></form></div>",
         csrf=csrf.token(request),
-        box=box_name(request),
+        bot=bot_name(request),
         nav=_nav(True),
     )
 
@@ -337,7 +337,7 @@ def gvs_skills(request: Request) -> HTMLResponse:
         "Skills",
         f"<div class=panel><h1>Skills</h1>{''.join(blocks)}</div>",
         csrf=csrf.token(request),
-        box=box_name(request),
+        bot=bot_name(request),
         nav=_nav(True),
     )
 
@@ -366,7 +366,7 @@ def gvs_memory(request: Request) -> HTMLResponse:
         "Memory",
         f"<div class=panel><h1>Memory</h1><p>Facts: {esc(facts)}</p>"
         f"<p>Summaries: {esc(store.summaries('visitor'))}</p></div>",
-        box=box_name(request),
+        bot=bot_name(request),
         nav=_nav(True),
     )
 
@@ -382,7 +382,7 @@ def gvs_activity(request: Request) -> HTMLResponse:
     return page(
         "Activity",
         f"<div class=panel><h1>Activity</h1><ul>{rows}</ul></div>",
-        box=box_name(request),
+        bot=bot_name(request),
         nav=_nav(True),
     )
 
@@ -395,6 +395,6 @@ def gvs_home(request: Request) -> HTMLResponse:
     return page(
         "GVS",
         f"<div class=panel><h1>GVS</h1><p>{esc(FOOTER_TEXT)}</p></div>",
-        box=box_name(request),
+        bot=bot_name(request),
         nav=_nav(True),
     )

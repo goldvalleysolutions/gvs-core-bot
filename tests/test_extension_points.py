@@ -14,7 +14,7 @@ from core.sdk.wizard import BASE_STEPS
 from core.tools import registry
 from tests.conftest import REPO
 
-SCHEMA = json.loads((REPO / "schema" / "box.schema.json").read_text())
+SCHEMA = json.loads((REPO / "schema" / "bot.schema.json").read_text())
 
 
 def test_tool_decorator_registers_once() -> None:
@@ -28,7 +28,7 @@ def test_tool_decorator_registers_once() -> None:
 
 
 def test_tool_entry_point_group() -> None:
-    assert ENTRY_POINT_GROUP == "gvs_box_base.tools"
+    assert ENTRY_POINT_GROUP == "gvs_bot_core.tools"
 
 
 def test_services_are_optional_and_mounted_per_slug() -> None:
@@ -43,8 +43,8 @@ def test_connector_modes_match_schema() -> None:
 
 
 def test_wizard_base_steps_and_admin_levels() -> None:
-    assert BASE_STEPS[0] == "box_admin" and BASE_STEPS[-1] == "self_test"
-    assert LEVELS == ("box_admin", "root")
+    assert BASE_STEPS[0] == "bot_admin" and BASE_STEPS[-1] == "self_test"
+    assert LEVELS == ("bot_admin", "root")
     assert "admin_panels" in SCHEMA["properties"]
 
 

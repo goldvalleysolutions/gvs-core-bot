@@ -1,4 +1,4 @@
-"""Monthly spend cap. Default $25. At the cap the box falls back to stub."""
+"""Monthly spend cap. Default $25. At the cap the bot falls back to stub."""
 
 from __future__ import annotations
 

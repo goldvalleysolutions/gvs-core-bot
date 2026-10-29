@@ -1,6 +1,6 @@
-"""One SQLite DB (``/data/box.db``) plus the master key (``/data/box.key``)."""
+"""One SQLite DB (``/data/bot.db``) plus the master key (``/data/bot.key``)."""
 
 from core.store.crypto import KEY_MODE, MasterKey
-from core.store.db import BoxStore, hash_password, verify_password
+from core.store.db import BotStore, hash_password, verify_password
 
-__all__ = ["KEY_MODE", "BoxStore", "MasterKey", "hash_password", "verify_password"]
+__all__ = ["KEY_MODE", "BotStore", "MasterKey", "hash_password", "verify_password"]

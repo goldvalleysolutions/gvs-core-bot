@@ -29,8 +29,8 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(hash_password(password, bytes.fromhex(salt_hex)), stored)
 
 
-class BoxStore:
-    """Everything the core saves. Only ``box.db`` and ``box.key`` are written."""
+class BotStore:
+    """Everything the core saves. Only ``bot.db`` and ``bot.key`` are written."""
 
     def __init__(self, data_dir: Path) -> None:
         self.data_dir = data_dir
@@ -43,8 +43,8 @@ class BoxStore:
         self.cx.execute("PRAGMA journal_mode=DELETE")
         self.cx.execute("PRAGMA foreign_keys=ON")
         self.cx.executescript(SCHEMA)
-        if self.get_setting("box_id") is None:
-            self.set_setting("box_id", str(uuid.uuid4()))
+        if self.get_setting("bot_id") is None:
+            self.set_setting("bot_id", str(uuid.uuid4()))
             self.set_setting("configured", "0")
             self.set_setting("spend_cap", str(DEFAULT_MONTHLY_CAP_USD))
             self.set_setting("llm_provider", "stub")
@@ -69,8 +69,8 @@ class BoxStore:
         self.cx.commit()
 
     @property
-    def box_id(self) -> str:
-        return self.get_setting("box_id") or ""
+    def bot_id(self) -> str:
+        return self.get_setting("bot_id") or ""
 
     def is_configured(self) -> bool:
         return self.get_setting("configured") == "1"
@@ -95,7 +95,7 @@ class BoxStore:
     def create_admin(self, username: str, password: str, email: str) -> int:
         cur = self.cx.execute(
             "INSERT INTO users(username, password_hash, email, role) VALUES(?,?,?,?)",
-            (username, hash_password(password), email, "box_admin"),
+            (username, hash_password(password), email, "bot_admin"),
         )
         self.cx.commit()
         self.set_setting("email_allowlist", json.dumps([email]))
@@ -120,8 +120,8 @@ class BoxStore:
             return None
         return dict(row)
 
-    def seed_role_skills(self, box_dir: Path, manifest: dict[str, Any]) -> None:
-        role = (box_dir / manifest["role"]).read_text(encoding="utf-8")
+    def seed_role_skills(self, bot_dir: Path, manifest: dict[str, Any]) -> None:
+        role = (bot_dir / manifest["role"]).read_text(encoding="utf-8")
         existing = self.cx.execute("SELECT edited, shipped FROM role_doc WHERE id=1").fetchone()
         if existing is None:
             self.cx.execute(
@@ -129,7 +129,7 @@ class BoxStore:
             )
         elif existing["edited"] == 0 and existing["shipped"] != role:
             self.cx.execute("UPDATE role_doc SET text=?, shipped=? WHERE id=1", (role, role))
-        skills_root = box_dir / manifest["skills"]
+        skills_root = bot_dir / manifest["skills"]
         for path in sorted(skills_root.glob("*/SKILL.md")):
             name = path.parent.name
             text = path.read_text(encoding="utf-8")
@@ -145,7 +145,7 @@ class BoxStore:
                 self.cx.execute(
                     "UPDATE skills SET text=?, shipped=? WHERE name=?", (text, text, name)
                 )
-        theme_path = box_dir / manifest["theme"]
+        theme_path = bot_dir / manifest["theme"]
         if theme_path.is_file() and self.cx.execute("SELECT 1 FROM theme_doc").fetchone() is None:
             self.cx.execute(
                 "INSERT INTO theme_doc(id, yaml) VALUES(1,?)",
@@ -312,7 +312,7 @@ class BoxStore:
 
     def admin_email(self) -> str:
         row = self.cx.execute(
-            "SELECT email FROM users WHERE role='box_admin' ORDER BY id LIMIT 1"
+            "SELECT email FROM users WHERE role='bot_admin' ORDER BY id LIMIT 1"
         ).fetchone()
         return "" if row is None else row["email"]
 

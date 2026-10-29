@@ -2,7 +2,7 @@
 """Prove a generated role image serves a green first-boot /setup (stub only).
 
 Usage:
-  python scripts/scaffold_setup.py --image scaffold-smoke-in-a-box:local
+  python scripts/scaffold_setup.py --image scaffold-smoke-bot:local
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def wait_health(url: str, timeout: int) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--image", default="scaffold-smoke-in-a-box:local")
+    parser.add_argument("--image", default="scaffold-smoke-bot:local")
     parser.add_argument("--port", type=int, default=18083)
     parser.add_argument("--timeout", type=int, default=60)
     parser.add_argument("--name", default="")
@@ -70,8 +70,8 @@ def main() -> int:
         setup = httpx2.get(f"{base}/setup", follow_redirects=True, timeout=10.0)
         if setup.status_code != 200:
             raise SystemExit(f"FAIL /setup status {setup.status_code}")
-        if "Set up" not in setup.text or "in a Box" not in setup.text:
-            raise SystemExit("FAIL /setup is missing the box title")
+        if "Set up" not in setup.text or "Bot" not in setup.text:
+            raise SystemExit("FAIL /setup is missing the bot title")
         if "Powered by Gold Valley Solutions" not in setup.text:
             raise SystemExit("FAIL /setup is missing the GVS footer")
         print("OK /setup 200 on a fresh volume")

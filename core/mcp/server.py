@@ -23,13 +23,13 @@ from core.services import (
     origin_allowed,
     verify_token,
 )
-from core.store import BoxStore
+from core.store import BotStore
 
 _actor: ContextVar[str] = ContextVar("mcp_actor", default="")
 _limiter = RateLimiter()
 
 
-def _allowed(store: BoxStore) -> list[str]:
+def _allowed(store: BotStore) -> list[str]:
     raw = store.get_setting("tools_allowed") or "[]"
     data = json.loads(raw) if raw.startswith("[") else [n for n in raw.split(",") if n]
     return list(data)
@@ -42,7 +42,7 @@ def _is_mcp_path(path: str) -> bool:
 class McpGate(BaseHTTPMiddleware):
     """404 when off; Bearer token only; rate-limit; Origin check. No cookies."""
 
-    def __init__(self, app: ASGIApp, store: BoxStore) -> None:
+    def __init__(self, app: ASGIApp, store: BotStore) -> None:
         super().__init__(app)
         self.store = store
 
@@ -71,7 +71,7 @@ class McpGate(BaseHTTPMiddleware):
             return JSONResponse({"error": "request failed"}, status_code=500)
 
 
-def build_server(store: BoxStore, manifest_of: Callable[[], dict[str, Any] | None]) -> Server[Any]:
+def build_server(store: BotStore, manifest_of: Callable[[], dict[str, Any] | None]) -> Server[Any]:
     async def on_list_tools(_ctx: Any, _params: Any) -> ListToolsResult:
         tools = [
             Tool(name=t["name"], description=t["description"], input_schema=t["input_schema"])
@@ -99,7 +99,7 @@ def build_server(store: BoxStore, manifest_of: Callable[[], dict[str, Any] | Non
                 is_error=True,
             )
 
-    return Server("gvs-box", on_list_tools=on_list_tools, on_call_tool=on_call_tool)
+    return Server("gvs-bot", on_list_tools=on_list_tools, on_call_tool=on_call_tool)
 
 
 def mcp_transport_security() -> TransportSecuritySettings:
@@ -118,7 +118,7 @@ def mcp_transport_security() -> TransportSecuritySettings:
     )
 
 
-def mount_mcp(app: Any, store: BoxStore) -> None:
+def mount_mcp(app: Any, store: BotStore) -> None:
     def manifest_of() -> dict[str, Any] | None:
         getter = getattr(app.state, "manifest", None)
         return getter() if getter else None

@@ -10,14 +10,14 @@ from fastapi.testclient import TestClient
 from core.app import create_app
 from core.setup import setup_steps
 from core.setup.middleware import is_exempt
-from tests.conftest import HELLO, complete_setup, html_post, make_settings
+from tests.conftest import SAMPLE_BOT, complete_setup, html_post, make_settings
 
 
 @pytest.fixture
 def fresh(tmp_path: Path) -> TestClient:
     data = tmp_path / "data"
     data.mkdir()
-    return TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    return TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
 
 
 @pytest.mark.parametrize("path", ["/", "/chat", "/admin", "/admin/role", "/api/anything"])
@@ -34,11 +34,11 @@ def test_health_stays_200_on_fresh_data(fresh: TestClient) -> None:
     assert resp.json()["setup_complete"] is False
 
 
-def test_setup_page_lists_box_steps(fresh: TestClient) -> None:
+def test_setup_page_lists_bot_steps(fresh: TestClient) -> None:
     resp = fresh.get("/setup")
     assert resp.status_code == 200
-    assert "Set up Hello in a Box" in resp.text
-    assert "Create the box-admin login" in resp.text
+    assert "Set up Sample Bot" in resp.text
+    assert "Create the bot-admin login" in resp.text
     assert "Create the root password" not in resp.text
     assert "LLM API key" in resp.text
     assert "SMTP_HOST" in resp.text
@@ -55,13 +55,13 @@ def test_setup_page_lists_box_steps(fresh: TestClient) -> None:
 
 def test_setup_first_boot(fresh: TestClient) -> None:
     assert fresh.get("/").status_code == 303
-    assert "Set up Hello in a Box" in fresh.get("/setup").text
+    assert "Set up Sample Bot" in fresh.get("/setup").text
 
 
 def test_setup_defaults_green(tmp_path: Path) -> None:
     data = tmp_path / "data"
     data.mkdir()
-    client = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    client = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     complete_setup(client)
     assert client.get("/health").json()["setup_complete"] is True
     assert client.get("/setup").status_code == 303
@@ -69,28 +69,28 @@ def test_setup_defaults_green(tmp_path: Path) -> None:
     assert "self-test" not in client.get("/").text.lower()
 
 
-def test_box_steps_after_core_steps(hello_copy: Path, tmp_path: Path) -> None:
-    (hello_copy / "wizard").mkdir(exist_ok=True)
-    (hello_copy / "wizard" / "hours.yaml").write_text(
+def test_bot_steps_after_core_steps(sample_copy: Path, tmp_path: Path) -> None:
+    (sample_copy / "wizard").mkdir(exist_ok=True)
+    (sample_copy / "wizard" / "hours.yaml").write_text(
         "title: Hours\nfields: [{name: hours, label: Hours}]\n"
     )
-    text = (hello_copy / "box.yaml").read_text()
-    (hello_copy / "box.yaml").write_text(text.replace("wizard: []", "wizard: [hours]"))
+    text = (sample_copy / "bot.yaml").read_text()
+    (sample_copy / "bot.yaml").write_text(text.replace("wizard: []", "wizard: [hours]"))
     data = tmp_path / "data"
     data.mkdir()
-    client = TestClient(create_app(make_settings(hello_copy, data)), follow_redirects=False)
+    client = TestClient(create_app(make_settings(sample_copy, data)), follow_redirects=False)
     steps = setup_steps(client.app.state.manifest())
-    assert steps[-2] == "Box step: hours"
+    assert steps[-2] == "Bot step: hours"
     assert steps[-1] == "Run the self-test"
     complete_setup(client)
     # wizard step is inserted before self-test; posting connectors lands on wizard
     assert client.app.state.store.is_configured()
 
 
-def test_configured_box_does_not_redirect(tmp_path: Path) -> None:
+def test_configured_bot_does_not_redirect(tmp_path: Path) -> None:
     data = tmp_path / "data"
     data.mkdir()
-    client = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    client = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     complete_setup(client)
     assert client.get("/chat").status_code == 404
     assert client.get("/setup").headers["location"] == "/"
@@ -100,13 +100,13 @@ def test_configured_box_does_not_redirect(tmp_path: Path) -> None:
 def test_setup_steps_include_declared_tool_credentials() -> None:
     manifest = {
         "connectors": {"email": {"mode": "stub", "secrets": ["POSTMARK_TOKEN"]}},
-        "wizard": ["box_admin", "hours"],
+        "wizard": ["bot_admin", "hours"],
     }
     steps = setup_steps(manifest)
-    assert steps[0] == "Create the box-admin login"
+    assert steps[0] == "Create the bot-admin login"
     assert "Tool credentials for email: POSTMARK_TOKEN" in steps
-    assert steps[-2:] == ["Box step: hours", "Run the self-test"]
-    assert "Box step: box_admin" not in steps
+    assert steps[-2:] == ["Bot step: hours", "Run the self-test"]
+    assert "Bot step: bot_admin" not in steps
 
 
 @pytest.mark.parametrize(
@@ -143,7 +143,7 @@ def test_setup_steps_out_of_order_rejected(fresh: TestClient) -> None:
     )
     assert store.is_configured() is False
     assert _user_count(fresh) == 0
-    assert (store.get_setting("setup_step") or "box_admin") == "box_admin"
+    assert (store.get_setting("setup_step") or "bot_admin") == "bot_admin"
     assert store.get_setting("llm_provider") == "stub"
     assert store.get_setting("llm_model") == "stub"
     assert resp.status_code == 400
@@ -154,7 +154,7 @@ def test_setup_post_without_csrf_rejected(fresh: TestClient) -> None:
     resp = fresh.post(
         "/setup",
         data={
-            "step": "box_admin",
+            "step": "bot_admin",
             "username": "admin",
             "password": "secret12",
             "email": "admin@example.com",
@@ -168,14 +168,14 @@ def test_setup_post_without_csrf_rejected(fresh: TestClient) -> None:
 def test_setup_cannot_rerun_after_configured(tmp_path: Path) -> None:
     data = tmp_path / "data"
     data.mkdir()
-    client = TestClient(create_app(make_settings(HELLO, data)), follow_redirects=False)
+    client = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     complete_setup(client)
     assert client.app.state.store.is_configured() is True
     before = _user_count(client)
     resp = client.post(
         "/setup",
         data={
-            "step": "box_admin",
+            "step": "bot_admin",
             "username": "intruder",
             "password": "secret12",
             "email": "other@example.com",

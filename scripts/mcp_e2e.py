@@ -39,12 +39,12 @@ def wait_health(url: str, timeout: int) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--image", default="gvs-box-base:local")
-    parser.add_argument("--box", default=str(REPO / "tests" / "fixtures" / "mcp-box"))
+    parser.add_argument("--image", default="bot-core:local")
+    parser.add_argument("--bot", default=str(REPO / "tests" / "fixtures" / "sample-bot"))
     parser.add_argument("--port", type=int, default=18090)
     parser.add_argument("--timeout", type=int, default=60)
     args = parser.parse_args()
-    box = Path(args.box).resolve()
+    bot = Path(args.bot).resolve()
     name = f"mcp-e2e-{os.getpid()}"
     vol = f"{name}-data"
     smtp = FakeSMTP(host="0.0.0.0").start()
@@ -65,7 +65,7 @@ def main() -> int:
                 "-p",
                 f"127.0.0.1:{args.port}:8080",
                 "-v",
-                f"{box}:/box:ro",
+                f"{bot}:/bot:ro",
                 "-v",
                 f"{vol}:/data",
                 "--add-host=host.docker.internal:host-gateway",
@@ -78,7 +78,7 @@ def main() -> int:
             smtp={
                 "SMTP_HOST": "host.docker.internal",
                 "SMTP_PORT": str(smtp.port),
-                "SMTP_FROM": "box@example.com",
+                "SMTP_FROM": "bot@example.com",
             },
         )
         token = enable_mcp_http(http, mode="read_only", name="e2e")

@@ -1,8 +1,0 @@
-title: Property desk
-fields:
-  - name: property
-    label: Property name (shown on tickets and the emergency script)
-    default: "Maple Court Apartments"
-  - name: oncall
-    label: On-call callback (emergencies only; use a fictional number)
-    default: "555-0140"

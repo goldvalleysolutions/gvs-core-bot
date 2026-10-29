@@ -1,4 +1,4 @@
-"""AES-GCM master key for secrets in ``box.db``. The key lives at ``/data/box.key`` (0600)."""
+"""AES-GCM master key for secrets in ``bot.db``. The key lives at ``/data/bot.key`` (0600)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ class MasterKey:
             path.write_bytes(self.raw)
             os.chmod(path, KEY_MODE)
         if len(self.raw) != KEY_BYTES:
-            raise ValueError(f"box.key must be {KEY_BYTES} bytes")
+            raise ValueError(f"bot.key must be {KEY_BYTES} bytes")
         self._aes = AESGCM(self.raw)
 
     def encrypt(self, plaintext: str) -> bytes:

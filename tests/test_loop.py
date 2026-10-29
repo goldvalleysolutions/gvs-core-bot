@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.conftest import HELLO, app_client, complete_setup, html_post
+from tests.conftest import SAMPLE_BOT, app_client, complete_setup, html_post
 
 
 def test_lane_blocks_unlisted_tool(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     resp = client.post("/api/ask", json={"text": "CALL web.browse {}"})
     body = resp.json()
@@ -19,11 +19,11 @@ def test_lane_blocks_unlisted_tool(tmp_path: Path) -> None:
 
 def test_memory_layers(tmp_path: Path) -> None:
     data = tmp_path / "data"
-    client = app_client(HELLO, data)
+    client = app_client(SAMPLE_BOT, data)
     complete_setup(client)
     client.post("/api/ask", json={"text": "I'm Mike"})
     # restart: new app, same volume — cookieless API still shares "visitor"
-    client2 = app_client(HELLO, data)
+    client2 = app_client(SAMPLE_BOT, data)
     resp = client2.post("/api/ask", json={"text": "What's my name?"})
     assert "Mike" in resp.json()["text"]
     store = client2.app.state.store
@@ -32,7 +32,7 @@ def test_memory_layers(tmp_path: Path) -> None:
     )
     uid = client.cookies.get("gvs_uid") or "visitor"
     # facts persist
-    client3 = app_client(HELLO, data)
+    client3 = app_client(SAMPLE_BOT, data)
     assert client3.app.state.store.facts(uid).get("name") == "Mike" or "Mike" in str(
         client3.app.state.store.facts("visitor")
     )
@@ -43,7 +43,7 @@ def test_memory_layers(tmp_path: Path) -> None:
 
 
 def test_seed_on_first_boot(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     role = client.app.state.store.role_text()
     assert "café" in role.lower() or "cafe" in role.lower() or "Hello" in role
     assert client.app.state.store.skills()
@@ -55,10 +55,10 @@ def test_role_edit_changes_reply(tmp_path: Path) -> None:
     from core.auth.token import load_private_key, sign_token
     from tests.conftest import TEST_KEY
 
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     store = client.app.state.store
-    token = sign_token(load_private_key(TEST_KEY), store.box_id, secrets.token_urlsafe(8))
+    token = sign_token(load_private_key(TEST_KEY), store.bot_id, secrets.token_urlsafe(8))
     client.get(f"/gvs/login?token={token}")
     html_post(client, "/gvs/role", {"text": "You are Maple, a maple-syrup greeter."})
     resp = client.post("/api/ask", json={"text": "who are you?"})
@@ -72,10 +72,10 @@ def test_skill_edit_is_logged(tmp_path: Path) -> None:
     from core.auth.token import load_private_key, sign_token
     from tests.conftest import TEST_KEY
 
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     store = client.app.state.store
-    token = sign_token(load_private_key(TEST_KEY), store.box_id, secrets.token_urlsafe(8))
+    token = sign_token(load_private_key(TEST_KEY), store.bot_id, secrets.token_urlsafe(8))
     client.get(f"/gvs/login?token={token}")
     html_post(client, "/gvs/skills", {"name": "faq", "text": "Updated FAQ skill body"})
     names = {row["name"]: row["text"] for row in store.skills()}
@@ -84,7 +84,7 @@ def test_skill_edit_is_logged(tmp_path: Path) -> None:
 
 
 def test_theme_edit_changes_css(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     before = client.get("/static/theme.css").text
@@ -95,7 +95,7 @@ def test_theme_edit_changes_css(tmp_path: Path) -> None:
 
 
 def test_footer_cannot_be_hidden(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     html_post(client, "/admin/settings", {"theme": "hide_footer: true\nbrand_name: Hidden\n"})
@@ -107,7 +107,7 @@ def test_footer_cannot_be_hidden(tmp_path: Path) -> None:
 
 
 def test_key_masked_in_admin(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     html_post(client, "/admin/settings", {"api_key": "key-abcdef1234"})
@@ -117,7 +117,7 @@ def test_key_masked_in_admin(tmp_path: Path) -> None:
 
 
 def test_spend_cap(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     store = client.app.state.store
     store.set_setting("llm_provider", "openai_compat")

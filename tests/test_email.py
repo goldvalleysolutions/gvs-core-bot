@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 
 from core.tools.builtins import EmailDisabled, EmailRefused, email_send
-from tests.conftest import HELLO, app_client, complete_setup
+from tests.conftest import SAMPLE_BOT, app_client, complete_setup
 from tests.fakesmtp import FakeSMTP
 
 
 def test_email_disabled_without_smtp(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     store = client.app.state.store
     with pytest.raises(EmailDisabled):
@@ -22,13 +22,13 @@ def test_email_disabled_without_smtp(tmp_path: Path) -> None:
 def test_email_allowlist_blocks_other(tmp_path: Path) -> None:
     smtp = FakeSMTP().start()
     try:
-        client = app_client(HELLO, tmp_path / "data")
+        client = app_client(SAMPLE_BOT, tmp_path / "data")
         complete_setup(
             client,
             smtp={
                 "SMTP_HOST": "127.0.0.1",
                 "SMTP_PORT": str(smtp.port),
-                "SMTP_FROM": "box@example.com",
+                "SMTP_FROM": "bot@example.com",
             },
         )
         store = client.app.state.store
@@ -41,13 +41,13 @@ def test_email_allowlist_blocks_other(tmp_path: Path) -> None:
 def test_email_rate_limit(tmp_path: Path) -> None:
     smtp = FakeSMTP().start()
     try:
-        client = app_client(HELLO, tmp_path / "data")
+        client = app_client(SAMPLE_BOT, tmp_path / "data")
         complete_setup(
             client,
             smtp={
                 "SMTP_HOST": "127.0.0.1",
                 "SMTP_PORT": str(smtp.port),
-                "SMTP_FROM": "box@example.com",
+                "SMTP_FROM": "bot@example.com",
             },
         )
         store = client.app.state.store
@@ -62,13 +62,13 @@ def test_email_rate_limit(tmp_path: Path) -> None:
 def test_email_send_logged(tmp_path: Path) -> None:
     smtp = FakeSMTP().start()
     try:
-        client = app_client(HELLO, tmp_path / "data")
+        client = app_client(SAMPLE_BOT, tmp_path / "data")
         complete_setup(
             client,
             smtp={
                 "SMTP_HOST": "127.0.0.1",
                 "SMTP_PORT": str(smtp.port),
-                "SMTP_FROM": "box@example.com",
+                "SMTP_FROM": "bot@example.com",
             },
         )
         store = client.app.state.store
@@ -82,13 +82,13 @@ def test_email_send_logged(tmp_path: Path) -> None:
 
 
 def test_email_send_error_hides_smtp_details(tmp_path: Path) -> None:
-    client = app_client(HELLO, tmp_path / "data")
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(
         client,
         smtp={
             "SMTP_HOST": "127.0.0.1",
             "SMTP_PORT": "587",
-            "SMTP_FROM": "box@example.com",
+            "SMTP_FROM": "bot@example.com",
         },
     )
     store = client.app.state.store

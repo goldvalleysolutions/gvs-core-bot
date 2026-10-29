@@ -1,8 +1,8 @@
 """Admin-panel contract for optional role-defined screens.
 
-``/box/admin/<panel>.yaml`` lists fields and ``level: box_admin|root``; listed in
-``box.yaml`` under ``admin_panels``. The core Settings page renders them. Built-in
-box-admin screens (LLM, SMTP, email allowlist, spend cap, Approvals) are not yaml.
+``/bot/admin/<panel>.yaml`` lists fields and ``level: bot_admin|root``; listed in
+``bot.yaml`` under ``admin_panels``. The core Settings page renders them. Built-in
+bot-admin screens (LLM, SMTP, email allowlist, spend cap, Approvals) are not yaml.
 The activity log is GVS-only.
 """
 
@@ -12,7 +12,7 @@ from typing import Any
 
 from core.ui.html import esc
 
-LEVELS: tuple[str, ...] = ("box_admin", "root")
+LEVELS: tuple[str, ...] = ("bot_admin", "root")
 
 
 def render_panels(
@@ -23,7 +23,7 @@ def render_panels(
     values = values or {}
     bits: list[str] = []
     for panel in panels:
-        level = panel.get("level") or "box_admin"
+        level = panel.get("level") or "bot_admin"
         if level == "root" and not is_gvs:
             continue
         title = panel.get("title") or panel.get("name") or "Panel"

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from core.store import BoxStore
+from core.store import BotStore
 
 
-def search(store: BoxStore, query: str) -> list[dict[str, str]]:
+def search(store: BotStore, query: str) -> list[dict[str, str]]:
     q = query.lower()
     hits: list[dict[str, str]] = []
     role = store.role_text()
@@ -19,7 +19,7 @@ def search(store: BoxStore, query: str) -> list[dict[str, str]]:
     return hits
 
 
-def list_items(store: BoxStore, collection: str = "notes") -> list[Any]:
+def list_items(store: BotStore, collection: str = "notes") -> list[Any]:
     if collection == "notes":
         return store.list_notes()
     if collection == "skills":
