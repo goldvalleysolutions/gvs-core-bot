@@ -52,9 +52,13 @@ panels, and full-width black footer.
 |---|---|
 | ![Box login](img/box-login.jpg) | ![Box admin](img/box-admin.jpg) |
 
-| Box admin → API (no summary cards) | Box chat |
+| Box admin → API (in-product table, no `/docs` iframe) | Box chat |
 |---|---|
 | ![Box admin API](img/box-admin-api.jpg) | ![Box chat](img/box-chat.jpg) |
+
+Mobile menu (full-bleed `bg-black/95` sheet, hamburger swaps to X):
+
+![Box mobile menu](img/box-mobile-menu.jpg)
 
 ---
 
@@ -414,9 +418,11 @@ backdrop-filter: blur(4px)`.
 These are product rules that sit on top of the site chrome. They do not
 change the tokens above.
 
-1. **API** is not in the top nav. No summary cards (`api-card` / `api-grid`)
-   at the top of the reference. API lives under **Admin → API** tab
-   (OpenAPI iframe + `/openapi.json`). `/reference` may remain as a URL.
+1. **API** is not in the top nav. No summary cards (`api-card` / `api-grid`).
+   API lives under **Admin → API** as an in-product operations table from
+   `/openapi.json` — **no** `/docs` iframe on `/admin` (Swagger pulls
+   jsDelivr and must not sit same-origin next to CSRF forms). `/reference`
+   uses the same in-product table. `/docs` may still exist as a URL.
 2. **Sign-in password:** standard show/hide. Eye icon **button** next to the
    password field, `aria-label` (`Show password` / `Hide password`),
    `aria-pressed`, keyboard accessible (native button, focus-visible).

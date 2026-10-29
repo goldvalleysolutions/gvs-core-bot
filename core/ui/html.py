@@ -23,10 +23,14 @@ _EYE = (
     "<path d='M1 1l22 22'/></svg>"
 )
 _BURGER = (
-    "<svg xmlns='http://www.w3.org/2000/svg' width=24 height=24 viewBox='0 0 24 24' "
-    "fill='none' stroke='currentColor' stroke-width=2 aria-hidden=true>"
-    "<path d='M4 7h16M4 12h16M4 17h16'/></svg>"
+    "<svg class=nav-open xmlns='http://www.w3.org/2000/svg' width=24 height=24 "
+    "viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width=2 "
+    "aria-hidden=true><path d='M4 7h16M4 12h16M4 17h16'/></svg>"
+    "<svg class=nav-close xmlns='http://www.w3.org/2000/svg' width=24 height=24 "
+    "viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width=2 "
+    "aria-hidden=true><path d='M6 6l12 12M18 6L6 18'/></svg>"
 )
+_HTTP = frozenset({"get", "post", "put", "patch", "delete", "head", "options"})
 
 
 def esc(value: Any) -> str:
@@ -133,13 +137,14 @@ def _header(brand: str, nav: str) -> str:
     return (
         "<header class=site><div class=bar><div class=brand-lockup>"
         f"<a class=gvs-mark href='{GVS_HOME}' rel='noopener noreferrer' target=_blank>"
-        f"<img src={MARK} alt='Gold Valley Solutions' width=40 height=32></a>"
+        f"<img src={MARK} alt='Gold Valley Solutions' width=311 height=220></a>"
         f"<a class=brand href=/>{brand}</a></div>"
         f"<nav class=desktop>{links}</nav>"
         "<button type=button class=nav-toggle id=navToggle aria-label='Open menu' "
         f"aria-expanded=false aria-controls=mobileMenu>{_BURGER}</button>"
-        f"<nav id=mobileMenu class='mobile hidden'>{links}</nav>"
-        "</div></header>"
+        "</div>"
+        f"<nav id=mobileMenu class='mobile hidden'><div class=sheet>{links}</div></nav>"
+        "</header>"
     )
 
 
@@ -147,7 +152,7 @@ def _footer() -> str:
     return (
         "<footer class=site>"
         f"<a href='{GVS_HOME}' rel='noopener noreferrer' target=_blank>"
-        f"<img src={MARK} alt='Gold Valley Solutions' width=40 height=32>"
+        f"<img src={MARK} alt='Gold Valley Solutions' width=311 height=220>"
         f"<span>{esc(FOOTER_TEXT)}</span></a></footer>"
     )
 
@@ -185,10 +190,33 @@ def page(
 
 
 def reference_panel(spec: dict[str, Any] | None = None) -> str:
-    del spec  # path cards were removed; interactive docs are the reference
+    rows: list[str] = []
+    paths = (spec or {}).get("paths") or {}
+    for path in sorted(paths):
+        item = paths[path]
+        if not isinstance(item, dict):
+            continue
+        for method, op in item.items():
+            if method.lower() not in _HTTP or not isinstance(op, dict):
+                continue
+            summary = op.get("summary") or op.get("operationId") or ""
+            rows.append(
+                "<tr>"
+                f"<th>{esc(method.upper())}</th>"
+                f"<td><code>{esc(path)}</code></td>"
+                f"<td>{esc(summary)}</td>"
+                "</tr>"
+            )
+    table = (
+        "<table class=api-table><thead><tr><th>Method</th><th>Path</th>"
+        f"<th>Summary</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
+        if rows
+        else "<p class=muted>No operations published.</p>"
+    )
     return (
-        "<p class=muted>REST for this box. Interactive docs stay in this shell.</p>"
-        "<iframe class=api-docs src=/docs title=OpenAPI></iframe>"
+        "<p class=muted>REST for this box. Operations come from this process; "
+        "nothing is loaded from a CDN.</p>"
+        f"{table}"
         "<p class=muted>Raw spec: <a href=/openapi.json>/openapi.json</a></p>"
     )
 

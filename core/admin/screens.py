@@ -9,7 +9,12 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from core.admin.mcp import mcp_panel
-from core.admin.settings import settings_form
+from core.admin.settings import (
+    active_tab,
+    panel_hidden,
+    settings_form,
+    tab_button,
+)
 from core.auth import csrf
 from core.auth.token import TokenError
 from core.auth.users import (
@@ -138,20 +143,21 @@ def admin_home(request: Request) -> HTMLResponse:
     key = store.get_secret("LLM_API_KEY")
     allow = ", ".join(store.allowlist())
     loaded = request.app.state.loaded
+    current = active_tab(request.query_params.get("tab"))
     extra_tabs = (
-        "<button type=button role=tab id=tab-api aria-selected=false "
-        "aria-controls=panel-api data-tab=api>API</button>"
-        "<button type=button role=tab id=tab-approvals aria-selected=false "
-        "aria-controls=panel-approvals data-tab=approvals>Approvals</button>"
-        "<button type=button role=tab id=tab-mcp aria-selected=false "
-        "aria-controls=panel-mcp data-tab=mcp>MCP</button>"
+        tab_button("api", "API", active=current)
+        + tab_button("approvals", "Approvals", active=current)
+        + tab_button("mcp", "MCP", active=current)
     )
     extra_panels = (
-        "<section role=tabpanel id=panel-api aria-labelledby=tab-api hidden>"
+        f"<section role=tabpanel id=panel-api aria-labelledby=tab-api"
+        f"{panel_hidden('api', current)}>"
         f"{reference_panel(request.app.openapi())}</section>"
-        "<section role=tabpanel id=panel-approvals aria-labelledby=tab-approvals hidden>"
+        f"<section role=tabpanel id=panel-approvals aria-labelledby=tab-approvals"
+        f"{panel_hidden('approvals', current)}>"
         f"<ul>{_approvals_list(request)}</ul></section>"
-        "<section role=tabpanel id=panel-mcp aria-labelledby=tab-mcp hidden>"
+        f"<section role=tabpanel id=panel-mcp aria-labelledby=tab-mcp"
+        f"{panel_hidden('mcp', current)}>"
         f"{mcp_panel(request)}</section>"
     )
     body = (
@@ -169,6 +175,7 @@ def admin_home(request: Request) -> HTMLResponse:
             form_open=_open(request, "/admin/settings"),
             extra_tabs=extra_tabs,
             extra_panels=extra_panels,
+            active=current,
         )
         + "</div>"
     )
@@ -243,7 +250,7 @@ async def approvals_approve(aid: str, request: Request) -> Response:
         return rejected(request)
     allowed = json.loads(request.app.state.store.get_setting("tools_allowed") or "[]")
     do_approve(request.app.state.store, aid, actor.name, allowed)
-    return RedirectResponse("/admin/approvals", status_code=303)
+    return RedirectResponse("/admin?tab=approvals", status_code=303)
 
 
 @router.post("/admin/approvals/{aid}/reject")
@@ -257,7 +264,7 @@ async def approvals_reject(aid: str, request: Request) -> Response:
     if not csrf.valid(request, form):
         return rejected(request)
     do_reject(request.app.state.store, aid, actor.name)
-    return RedirectResponse("/admin/approvals", status_code=303)
+    return RedirectResponse("/admin?tab=approvals", status_code=303)
 
 
 @router.get("/gvs/login")

@@ -84,7 +84,7 @@ async def mcp_save(request: Request) -> Response:
         return rejected(request)
     mode = form.get("mode") or "read_only"
     set_mcp(request.app.state.store, enabled="enabled" in form, mode=mode)
-    return RedirectResponse("/admin/mcp", status_code=303)
+    return RedirectResponse("/admin?tab=mcp", status_code=303)
 
 
 @router.post("/admin/mcp/tokens")
@@ -100,7 +100,7 @@ async def mcp_issue(request: Request) -> Response:
         f"<div class=panel><h1>MCP token</h1>"
         f"<p>Shown once. Copy it now.</p>"
         f"<p><code>{esc(issued['token'])}</code></p>"
-        "<p><a href=/admin/mcp>Back</a></p></div>"
+        "<p><a href=/admin?tab=mcp>Back</a></p></div>"
     )
     return page(
         "MCP token",
@@ -120,4 +120,4 @@ async def mcp_revoke(tid: str, request: Request) -> Response:
     if not csrf.valid(request, form):
         return rejected(request)
     revoke_token(request.app.state.store, tid)
-    return RedirectResponse("/admin/mcp", status_code=303)
+    return RedirectResponse("/admin?tab=mcp", status_code=303)

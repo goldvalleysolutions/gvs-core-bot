@@ -126,6 +126,14 @@
     menu.addEventListener("click", function (e) {
       if (e.target.closest("a")) setOpen(false);
     });
+    if (window.matchMedia) {
+      var mq = window.matchMedia("(min-width: 768px)");
+      var close = function (e) {
+        if (e.matches) setOpen(false);
+      };
+      if (mq.addEventListener) mq.addEventListener("change", close);
+      else if (mq.addListener) mq.addListener(close);
+    }
   }
 
   function init() {

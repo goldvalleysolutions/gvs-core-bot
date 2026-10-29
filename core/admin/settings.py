@@ -9,6 +9,33 @@ from core.sdk.admin_panel import render_panels
 from core.setup.catalog import model_fields, smtp_fields
 from core.ui.html import esc, labeled, logs_window
 
+ADMIN_TABS = (
+    "model",
+    "email",
+    "look",
+    "box",
+    "logs",
+    "api",
+    "approvals",
+    "mcp",
+)
+
+
+def tab_button(name: str, label: str, *, active: str) -> str:
+    selected = "true" if name == active else "false"
+    return (
+        f"<button type=button role=tab id=tab-{name} aria-selected={selected} "
+        f"aria-controls=panel-{name} data-tab={name}>{label}</button>"
+    )
+
+
+def panel_hidden(name: str, active: str) -> str:
+    return "" if name == active else " hidden"
+
+
+def active_tab(raw: str | None) -> str:
+    return raw if raw in ADMIN_TABS else "model"
+
 
 def _wizard_fields(wizard: list[dict[str, Any]], store: Any) -> str:
     bits: list[str] = []
@@ -48,6 +75,7 @@ def settings_form(
     form_open: str,
     extra_tabs: str = "",
     extra_panels: str = "",
+    active: str = "model",
 ) -> str:
     provider = store.get_setting("llm_provider") or "stub"
     preset = store.get_setting("llm_preset") or "openrouter"
@@ -72,35 +100,35 @@ def settings_form(
     )
     tabs = (
         "<div class=tabs role=tablist>"
-        "<button type=button role=tab id=tab-model aria-selected=true "
-        "aria-controls=panel-model data-tab=model>Model</button>"
-        "<button type=button role=tab id=tab-email aria-selected=false "
-        "aria-controls=panel-email data-tab=email>Email</button>"
-        "<button type=button role=tab id=tab-look aria-selected=false "
-        "aria-controls=panel-look data-tab=look>Look</button>"
-        "<button type=button role=tab id=tab-box aria-selected=false "
-        "aria-controls=panel-box data-tab=box>This box</button>"
-        "<button type=button role=tab id=tab-logs aria-selected=false "
-        "aria-controls=panel-logs data-tab=logs>Logs</button>"
+        f"{tab_button('model', 'Model', active=active)}"
+        f"{tab_button('email', 'Email', active=active)}"
+        f"{tab_button('look', 'Look', active=active)}"
+        f"{tab_button('box', 'This box', active=active)}"
+        f"{tab_button('logs', 'Logs', active=active)}"
         f"{extra_tabs}</div>"
     )
     return (
         f"{tabs}{form_open}"
-        f"<section role=tabpanel id=panel-model aria-labelledby=tab-model>"
+        f"<section role=tabpanel id=panel-model aria-labelledby=tab-model"
+        f"{panel_hidden('model', active)}>"
         f"{model_fields(provider, preset, model, cap)}"
         "<p><button>Save</button></p></section>"
-        f"<section role=tabpanel id=panel-email aria-labelledby=tab-email hidden>"
+        f"<section role=tabpanel id=panel-email aria-labelledby=tab-email"
+        f"{panel_hidden('email', active)}>"
         f"{labeled('allowlist', 'Who can receive mail from this box', value=allow)}"
         f"{smtp_fields(smtp)}<p><button>Save</button></p></section>"
-        f"<section role=tabpanel id=panel-look aria-labelledby=tab-look hidden>"
+        f"<section role=tabpanel id=panel-look aria-labelledby=tab-look"
+        f"{panel_hidden('look', active)}>"
         f"<p><label for=theme>Colors and type (advanced)</label>"
         f"<textarea id=theme name=theme rows=6>{esc(theme)}</textarea></p>"
         "<p><button>Save</button></p></section>"
-        f"<section role=tabpanel id=panel-box aria-labelledby=tab-box hidden>"
+        f"<section role=tabpanel id=panel-box aria-labelledby=tab-box"
+        f"{panel_hidden('box', active)}>"
         f"{extra or '<p class=muted>Nothing extra for this box.</p>'}"
         "<p><button>Save</button></p></section>"
         "</form>"
-        f"<section role=tabpanel id=panel-logs aria-labelledby=tab-logs hidden>"
+        f"<section role=tabpanel id=panel-logs aria-labelledby=tab-logs"
+        f"{panel_hidden('logs', active)}>"
         f"{logs_window(rows)}</section>"
         f"{extra_panels}"
     )

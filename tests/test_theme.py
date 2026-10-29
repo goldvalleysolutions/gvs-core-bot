@@ -163,7 +163,8 @@ def test_api_nav_stays_in_product_chrome(tmp_path: Path) -> None:
     assert "Powered by Gold Valley Solutions" in ref.text
     assert "gvs-mark.png" in ref.text
     assert "/static/theme.css" in ref.text
-    assert "src=/docs" in ref.text.replace('"', "")
+    assert "src=/docs" not in ref.text.replace("'", "").replace('"', "")
+    assert "class=api-table" in ref.text
     assert "api-card" not in ref.text
     docs = client.get("/docs")
     assert docs.status_code == 200
