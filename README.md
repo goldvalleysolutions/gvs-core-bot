@@ -8,9 +8,10 @@ Solutions theme. Product bots live in their own repos and copy files into `/bot`
 > login (`cli/gvs-root`), REST + OpenAPI, MCP at `/mcp` (off by default), and
 > `/health` are in this build. `make new-bot SLUG=<slug>` writes a whole bot repo
 > (Dockerfile `FROM bot-core`, `bot/`, Makefile, CI). **There is no public Docker
-> Hub image yet.** GHCR (`ghcr.io/goldvalleysolutions/bot-core`) publishes on
-> push to `test` only when Mike sets `GHCR_PUBLISH_ENABLED`. Docker Hub stays
-> gated off (`PUBLISH_ENABLED`). Until then, build it locally.
+> Hub image yet.** GHCR (`ghcr.io/goldvalleysolutions/bot-core`) publishes from
+> the `ci.yml` `publish` job on push to `test` only when Mike sets
+> `GHCR_PUBLISH_ENABLED`. Docker Hub stays gated off (`PUBLISH_ENABLED`). Until
+> then, build it locally.
 
 _Screenshot: first-boot `/setup` and chat after the self-test._
 

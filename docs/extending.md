@@ -82,6 +82,20 @@ mcp: { expose: [ask, search, list_items, email.send] }
 Default expose is `ask`, `search`, `list_items`. Bad names fail the schema
 check.
 
+## GHCR (one-time, Mike)
+
+The `publish` job in `.github/workflows/ci.yml` pushes
+`ghcr.io/goldvalleysolutions/bot-core` (`sha-<7>` and `X.Y`) on push to `test`
+when `GHCR_PUBLISH_ENABLED=true`. Actions has no REST API for package visibility;
+do not add a visibility step (it would fail the publish).
+
+Once, in GitHub → Packages → **bot-core**:
+
+1. **Visibility** = Private
+2. **Manage Actions access** — grant **read** to the four bot repos:
+   `gvs-hello-bot`, `gvs-inbox-assistant-bot`, `gvs-front-desk-bot`,
+   `gvs-manuals-expert-bot`
+
 ## Storage
 Everything the core saves lives in **one** SQLite file, `/data/bot.db`: settings,
 encrypted secrets, role and skill edits, memory (short-term, long-term summaries, user

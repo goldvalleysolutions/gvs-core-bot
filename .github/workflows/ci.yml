@@ -1,5 +1,7 @@
 # CI for PRs to test/main and pushes to test/main. Stub model only: no secrets,
-# no paid services, nothing is pushed. Draft PRs skip CI unless labeled run-ci.
+# no paid services. Draft PRs skip CI unless labeled run-ci.
+# GHCR publish is the `publish` job below (push to test + GHCR_PUBLISH_ENABLED);
+# nothing goes to Docker Hub from this workflow.
 name: ci
 
 on:
@@ -21,7 +23,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a push-to-test run: that would cut off GHCR publish mid-push.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/test' }}
 
 env:
   PYTHON_VERSION: "3.12"
@@ -133,3 +136,46 @@ jobs:
       - run: python -m pip install --require-hashes -r requirements-dev.txt
       - name: Official MCP client, 3 modes (stub LLM, fake SMTP)
         run: python scripts/mcp_e2e.py --image bot-core:local --bot tests/fixtures/sample-bot
+
+  publish:
+    needs: [test, docker, gitleaks, pip-audit]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test' && vars.GHCR_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: bot-core-ghcr-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read VERSION
+        id: version
+        run: |
+          v="$(tr -d '[:space:]' < VERSION)"
+          { echo "version=$v"; echo "minor=${v%.*}"; echo "sha7=${GITHUB_SHA::7}"; } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push bot-core (sha-* and X.Y)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          provenance: false
+          tags: |
+            ghcr.io/goldvalleysolutions/bot-core:sha-${{ steps.version.outputs.sha7 }}
+            ghcr.io/goldvalleysolutions/bot-core:${{ steps.version.outputs.minor }}
+          build-args: |
+            CORE_VERSION=${{ steps.version.outputs.version }}
+            IMAGE_TAG=ghcr.io/goldvalleysolutions/bot-core:${{ steps.version.outputs.minor }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

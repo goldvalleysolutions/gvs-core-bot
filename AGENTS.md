@@ -69,8 +69,11 @@ header; copied files keep theirs. The repo is private until launch.
   Mike sets the repo variable `PUBLISH_ENABLED=true` (plus `DOCKERHUB_NAMESPACE` and the
   `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets). Never flip it yourself. Nothing goes
   to Docker Hub until then. **Never `latest`.**
-- GHCR (`ghcr.io/goldvalleysolutions/bot-core`, tags `sha-*` and `X.Y`) publishes only on
-  push to `test`, and only when Mike sets `GHCR_PUBLISH_ENABLED=true`. The package is private.
+- GHCR (`ghcr.io/goldvalleysolutions/bot-core`, tags `sha-*` and `X.Y`) is the `publish`
+  job in `ci.yml`: push to `test` after lint/test/docker/gitleaks/audit, only when
+  Mike sets `GHCR_PUBLISH_ENABLED=true`. `packages: write` is on that job only.
+  The package is private (one-time GitHub UI: Visibility=Private + Manage Actions
+  access for the four bot repos; see [docs/extending.md](docs/extending.md)).
 - Bump `VERSION` to release; keep `ARG CORE` and `core:` in bot manifests in step (tests check).
 - Fill in the build-report table in the PR template with real evidence (CI links, command
   output). The reviewer or CI provides the evidence, not the builder's say-so.
@@ -78,7 +81,9 @@ header; copied files keep theirs. The repo is private until launch.
 ## CI minutes
 Account minutes are scarce. Every workflow in this repo follows the CI minutes standard:
 1. `timeout-minutes` 10–15 on every job.
-2. `concurrency: group ${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress: true`.
+2. `concurrency: group ${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress: true`
+   (PRs and `main`). Push to `test` does not cancel in-progress runs; the GHCR `publish`
+   job has its own group with `cancel-in-progress: false` so a push is not cut off.
 3. `push` only on `main` and `test`. `pull_request` types `[ready_for_review, synchronize, labeled]`
    with `if: !github.event.pull_request.draft || contains(labels,'run-ci')`. `workflow_dispatch`
    allowed. No duplicate push+PR runs. `paths-ignore: docs/**, **/*.md`.

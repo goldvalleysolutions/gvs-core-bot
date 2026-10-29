@@ -122,6 +122,8 @@ def test_generated_layout_is_schema_valid_and_copy_only(tmp_path: Path) -> None:
     assert "sk-" not in dockerfile.lower()
 
     assert lint_main([str(bot)]) == 0
+    gen_ci = (dest / ".github" / "workflows" / "ci.yml").read_text()
+    assert "continue-on-error" not in gen_ci
 
 
 def test_generated_readme_follows_template_with_cost_table(tmp_path: Path) -> None:
@@ -185,23 +187,29 @@ def test_sample_fixture_is_not_the_scaffold() -> None:
 
 
 def test_ci_covers_scaffold_and_keeps_credentials_off() -> None:
-    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-    release = (REPO / ".github" / "workflows" / "release.yml").read_text()
-    ghcr = (REPO / ".github" / "workflows" / "ghcr.yml").read_text()
-    assert "scaffold-smoke" in ci
-    assert "new_bot.py" in ci or "new-bot" in ci
-    assert "lint-bot BOT=" in ci
-    assert "GHCR_PUBLISH_ENABLED" in ghcr
-    assert "ghcr.io/goldvalleysolutions/bot-core" in ghcr
-    assert "pull_request" not in ghcr
-    assert "branches: [test]" in ghcr
-    assert "sha-${{ steps.version.outputs.sha7 }}" in ghcr
-    assert "packages: write" in ghcr
-    assert "visibility=private" in ghcr
-    assert "GITHUB_TOKEN" in ghcr
-    assert "type=gha" in ghcr
-    assert "timeout-minutes:" in ghcr
-    for wf in (ci, release, ghcr):
+    ci_text = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+    release_text = (REPO / ".github" / "workflows" / "release.yml").read_text()
+    ci = yaml.safe_load(ci_text)
+    assert "scaffold-smoke" in ci_text
+    assert "new_bot.py" in ci_text or "new-bot" in ci_text
+    assert "lint-bot BOT=" in ci_text
+    assert not (REPO / ".github" / "workflows" / "ghcr.yml").exists()
+    top_packages = (ci.get("permissions") or {}).get("packages")
+    assert top_packages != "write"
+    publish = ci["jobs"]["publish"]
+    assert publish["permissions"]["packages"] == "write"
+    assert set(publish["needs"]) == {"test", "docker", "gitleaks", "pip-audit"}
+    cond = str(publish["if"])
+    assert "github.event_name == 'push'" in cond
+    assert "refs/heads/test" in cond
+    assert "GHCR_PUBLISH_ENABLED" in cond
+    assert publish["concurrency"]["cancel-in-progress"] is False
+    assert "ghcr.io/goldvalleysolutions/bot-core" in ci_text
+    assert "sha-${{ steps.version.outputs.sha7 }}" in ci_text
+    assert "GITHUB_TOKEN" in ci_text
+    assert "type=gha" in ci_text
+    assert "packages/container" not in ci_text
+    for wf in (ci_text, release_text):
         checkouts = wf.count("actions/checkout@")
         persist = wf.count("persist-credentials: false")
         assert persist >= checkouts >= 1

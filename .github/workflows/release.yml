@@ -8,7 +8,8 @@
 #   - repo secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are set
 #   - release vX.Y.Z does not exist yet
 # Otherwise it prints a notice saying why and pushes nothing.
-# Nothing goes to Docker Hub while this gate is off. GHCR is a separate workflow.
+# Nothing goes to Docker Hub while this gate is off. GHCR test tags are the
+# `publish` job in ci.yml (push to test, GHCR_PUBLISH_ENABLED).
 name: release
 
 on:

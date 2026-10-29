@@ -129,25 +129,40 @@ def test_no_provider_keys_in_ci() -> None:
             assert name not in text, (wf.name, name)
 
 
+def _workflow(name: str) -> dict:
+    return yaml.safe_load((REPO / ".github" / "workflows" / name).read_text())
+
+
 def test_ci_minutes_standard() -> None:
+    assert not (REPO / ".github" / "workflows" / "ghcr.yml").exists()
     for wf in (REPO / ".github" / "workflows").glob("*.yml"):
         text = wf.read_text()
+        data = yaml.safe_load(text)
         assert "timeout-minutes:" in text, wf.name
-        assert "github.workflow }}-${{ github.ref" in text, wf.name
-        assert "cancel-in-progress: true" in text, wf.name
-        assert "cache-from: type=gha" in text or wf.name == "placeholder", wf.name
-    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-    assert "ready_for_review" in ci
-    assert "github.event.pull_request.draft" in ci
-    assert "run-ci" in ci
-    assert "paths-ignore:" in ci
-    assert "needs: lint" in ci
-    assert "cache-from: type=gha" in ci
-    ghcr = (REPO / ".github" / "workflows" / "ghcr.yml").read_text()
-    assert "GHCR_PUBLISH_ENABLED" in ghcr
-    assert "branches: [test]" in ghcr
-    assert "ghcr.io/goldvalleysolutions/bot-core" in ghcr
-    assert "packages: write" in ghcr
-    assert "visibility=private" in ghcr
-    assert "pull_request" not in ghcr
-    assert "sha-" in ghcr
+        assert data.get("concurrency", {}).get("group"), wf.name
+        assert "cache-from: type=gha" in text, wf.name
+        for job in data["jobs"].values():
+            assert job.get("timeout-minutes") in (10, 15), wf.name
+    ci_text = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+    ci = _workflow("ci.yml")
+    assert "ready_for_review" in ci_text
+    assert "github.event.pull_request.draft" in ci_text
+    assert "run-ci" in ci_text
+    assert "paths-ignore:" in ci_text
+    assert ci["jobs"]["test"]["needs"] == "lint"
+    assert "cache-from: type=gha" in ci_text
+    release = _workflow("release.yml")
+    assert release["concurrency"]["cancel-in-progress"] is True
+    publish = ci["jobs"]["publish"]
+    top_packages = (ci.get("permissions") or {}).get("packages")
+    assert top_packages != "write"
+    assert publish["permissions"]["packages"] == "write"
+    assert set(publish["needs"]) == {"test", "docker", "gitleaks", "pip-audit"}
+    cond = str(publish["if"])
+    assert "github.event_name == 'push'" in cond
+    assert "refs/heads/test" in cond
+    assert "GHCR_PUBLISH_ENABLED" in cond
+    assert publish["concurrency"]["cancel-in-progress"] is False
+    assert "packages/container" not in ci_text
+    assert "ghcr.io/goldvalleysolutions/bot-core" in ci_text
+    assert "sha-" in ci_text

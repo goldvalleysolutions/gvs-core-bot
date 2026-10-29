@@ -18,7 +18,7 @@ Evidence = CI run link, test name, command output or screenshot. Not "works on m
 | AC-7 | Root sees everything incl. activity log | `test_root_full_access`; screenshot | ⬜ |
 | AC-8 | `bot.yaml` validated; bad manifest fails clearly | `make lint-bot BOT=tests/fixtures/sample-bot` output; `test_bad_manifest_message` | ⬜ |
 | AC-9 | Stub default; Anthropic mocked; spend cap trips | `test_providers.py`, `test_spend_cap` | ⬜ |
-| AC-10 | Release on `main`: `X.Y.Z`, `X.Y` (never `latest`) + GitHub release (gated by `PUBLISH_ENABLED`) | `release.yml`; dry-run log | ⬜ |
+| AC-10 | Release on `main`: `X.Y.Z`, `X.Y` (never `latest`) + GitHub release (gated by `PUBLISH_ENABLED`). GHCR test tags (`sha-*`, `X.Y`) on push to `test` after CI (`ci.yml` `publish`, gated by `GHCR_PUBLISH_ENABLED`) | `release.yml`; `ci.yml` publish job | ⬜ |
 | AC-11 | README quick start ≤ 5 min | README diff; timed fresh run | ⬜ |
 | AC-12 | gitleaks clean, audits 0, ruff clean, core ≤ ~2,500 lines | CI log; `cloc core/` | ⬜ |
 | AC-13 | Sample fixture walkthrough (setup, tools, MCP) | `test_sample_bot.py`, `test_mcp.py`; CI `docker` mcp-e2e | ⬜ |
