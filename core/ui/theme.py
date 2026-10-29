@@ -10,11 +10,10 @@ import yaml
 DEFAULT_THEME = "gvs"
 FOOTER_TEXT = "Powered by Gold Valley Solutions"
 GVS_HOME = "https://www.goldvalleysolutions.com"
-# Glass Contact-us modal on goldvalleysolutions.com: dark frosted panels,
-# light borders, white labels, brand gold rgb(237 170 75), vendored Inter.
+# Live goldvalleysolutions.com tokens: see docs/gvs-ui-style-guide.md.
 DEFAULTS = {
     "brand_name": "Gold Valley Solutions",
-    "colors": {"accent": "#EDAA4B", "background": "#0B0C10", "text": "#F8FAFC"},
+    "colors": {"accent": "#EDAA4B", "background": "#000000", "text": "#FFFFFF"},
     "font": "Inter",
 }
 _LAYOUT_CSS = Path(__file__).with_name("gvs.css").read_text(encoding="utf-8")
@@ -38,9 +37,10 @@ def theme_css(yaml_text: str) -> str:
     c = theme["colors"]
     font = theme["font"]
     root = (
-        f":root{{--accent:{c['accent']};--bg:{c['background']};--text:{c['text']};"
+        f":root{{--accent:{c['accent']};--brand:rgb(237 170 75);"
+        f"--bg:{c['background']};--text:{c['text']};"
         f"--font:{font},ui-sans-serif,system-ui,sans-serif;"
-        "--glass:rgb(20 20 28 / 0.42);--glass-border:rgb(255 255 255 / 0.36);"
+        "--glass:hsla(0,0%,100%,0.20);--glass-border:hsla(0,0%,100%,0.20);"
         "--muted:#94A3B8}}"
     )
     return root + _LAYOUT_CSS

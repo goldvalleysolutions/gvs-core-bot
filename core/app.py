@@ -26,7 +26,16 @@ from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
 from core.store import BoxStore
-from core.ui.html import chat_thread, esc, labeled, not_found, page, reference_panel, server_error
+from core.ui.html import (
+    chat_thread,
+    chrome_nav,
+    esc,
+    labeled,
+    not_found,
+    page,
+    reference_panel,
+    server_error,
+)
 from core.ui.theme import theme_css
 
 _UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -34,7 +43,13 @@ _FONTS_DIR = _UI_DIR / "fonts"
 _FONT_FILES = frozenset(p.name for p in _FONTS_DIR.glob("*.woff2"))
 _BOX_JS = _UI_DIR / "box.js"
 _BRAND_DIR = _UI_DIR / "brand"
-_BRAND_TYPES = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp"}
+_BRAND_TYPES = {
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+}
 _BRAND_FILES = frozenset(p.name for p in _BRAND_DIR.iterdir() if p.suffix in _BRAND_TYPES)
 
 
@@ -179,17 +194,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def api_reference(request: Request) -> Response:
         actor = current_actor(request)
         name = (loaded.get("manifest") or {}).get("name") or "Box"
-        links = "<a href=/>Chat</a> <a href=/admin>Admin</a> <a href=/reference>API</a>"
-        if actor and actor.is_gvs:
-            links = (
-                "<a href=/>Chat</a> <a href=/admin>Admin</a> "
-                "<a href=/gvs/role>Role</a> <a href=/reference>API</a>"
-            )
         return page(
             "API",
-            reference_panel(app.openapi()),
+            "<div class=panel><h1>API</h1>" + reference_panel(app.openapi()) + "</div>",
             box=name,
-            nav=links,
+            nav=chrome_nav(gvs=bool(actor and actor.is_gvs)),
             layout="wide",
         )
 
@@ -213,9 +222,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def _chat_page(request: Request, uid: str, *, new_uid: bool, extra: str = "") -> Response:
         actor = current_actor(request)
         name = (loaded.get("manifest") or {}).get("name") or "Box"
-        links = "<a href=/admin>Admin</a> <a href=/reference>API</a>"
-        if actor and actor.is_gvs:
-            links = "<a href=/admin>Admin</a> <a href=/gvs/role>Role</a> <a href=/reference>API</a>"
         html = page(
             name,
             f"<div class=panel><h1>{esc(name)}</h1>"
@@ -224,7 +230,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f"{labeled('text', 'Message', extra='autofocus')}"
             "<p><button>Send</button></p></form></div>",
             box=name,
-            nav=links,
+            nav=chrome_nav(gvs=bool(actor and actor.is_gvs)),
         )
         if new_uid:
             html.set_cookie(UID_COOKIE, uid, httponly=True, samesite="lax")

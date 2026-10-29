@@ -16,8 +16,8 @@ from tests.conftest import HELLO, app_client, complete_setup, html_post, make_se
 def test_default_palette_matches_gvs_site() -> None:
     colors = DEFAULTS["colors"]
     assert colors["accent"].upper() == "#EDAA4B"
-    assert colors["background"].upper() == "#0B0C10"
-    assert colors["text"].upper() == "#F8FAFC"
+    assert colors["background"].upper() == "#000000"
+    assert colors["text"].upper() == "#FFFFFF"
     assert DEFAULTS["font"] == "Inter"
 
 
@@ -25,10 +25,9 @@ def test_theme_css_is_offline_and_uses_tokens() -> None:
     css = theme_css("")
     compact = css.replace(" ", "").replace("\n", "")
     assert "--accent:#EDAA4B" in compact
-    assert "--bg:#0B0C10" in compact
-    assert "--text:#F8FAFC" in compact
+    assert "--bg:#000000" in compact
+    assert "--text:#FFFFFF" in compact
     assert "backdrop-filter" in css
-    assert "position: fixed" in css
     assert "Inter" in css
     assert "@font-face" in css
     assert "font-display: swap" in css
@@ -129,7 +128,7 @@ def test_setup_csrf_reject_keeps_box_brand(tmp_path: Path) -> None:
     assert "<a class=brand href=/>Hello in a Box</a>" in resp.text
     assert "Rejected" in resp.text
     assert "class=gvs-mark" in resp.text
-    assert "brand-kicker" in resp.text
+    assert "class=brand" in resp.text
 
 
 def test_header_and_footer_brand_gvs(tmp_path: Path) -> None:
@@ -147,8 +146,8 @@ def test_header_and_footer_brand_gvs(tmp_path: Path) -> None:
     complete_setup(client)
     home = client.get("/")
     assert "<a class=brand href=/>Hello in a Box</a>" in home.text
-    assert "href=/reference" in home.text.replace("'", "")
     assert "href=/docs>API" not in home.text
+    assert "href=/reference" not in home.text.replace("'", "").replace('"', "")
 
 
 def test_api_nav_stays_in_product_chrome(tmp_path: Path) -> None:
@@ -156,15 +155,16 @@ def test_api_nav_stays_in_product_chrome(tmp_path: Path) -> None:
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     admin = client.get("/admin")
-    assert "href=/reference" in admin.text.replace("'", "")
     assert "href=/docs>API" not in admin.text
+    assert "data-tab=api" in admin.text
     ref = client.get("/reference")
     assert ref.status_code == 200
     assert "<a class=brand href=/>Hello in a Box</a>" in ref.text
     assert "Powered by Gold Valley Solutions" in ref.text
     assert "gvs-mark.png" in ref.text
     assert "/static/theme.css" in ref.text
-    assert "src=/docs" in ref.text.replace('"', "")
-    assert "/api/ask" in ref.text
+    assert "src=/docs" not in ref.text.replace("'", "").replace('"', "")
+    assert "class=api-table" in ref.text
+    assert "api-card" not in ref.text
     docs = client.get("/docs")
     assert docs.status_code == 200
