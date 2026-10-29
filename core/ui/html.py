@@ -25,16 +25,69 @@ def labeled(
     *,
     kind: str = "text",
     required: bool = False,
-    value: str = "",
+    value: str | None = None,
     extra: str = "",
+    placeholder: str = "",
+    readonly: bool = False,
+    hint: str = "",
 ) -> str:
     req = " required" if required else ""
-    val = f" value='{esc(value)}'" if value else ""
+    val = "" if value is None else f" value='{esc(value)}'"
+    more = f" {extra}" if extra else ""
+    ro = " readonly" if readonly else ""
+    ph = f" placeholder='{esc(placeholder)}'" if placeholder else ""
+    note = f"<small class=hint>{esc(hint)}</small>" if hint else ""
+    return (
+        f"<p><label for={esc(name)}>{esc(label)}</label>"
+        f"<input id={esc(name)} name={esc(name)} type={kind}{req}{val}{ro}{ph}{more}>"
+        f"{note}</p>"
+    )
+
+
+def select_field(
+    name: str,
+    label: str,
+    options: list[tuple[str, str]] | tuple[tuple[str, str], ...],
+    selected: str = "",
+    extra: str = "",
+) -> str:
+    bits: list[str] = []
+    for value, text in options:
+        mark = " selected" if value == selected else ""
+        bits.append(f"<option value='{esc(value)}'{mark}>{esc(text)}</option>")
     more = f" {extra}" if extra else ""
     return (
         f"<p><label for={esc(name)}>{esc(label)}</label>"
-        f"<input id={esc(name)} name={esc(name)} type={kind}{req}{val}{more}></p>"
+        f"<select id={esc(name)} name={esc(name)}{more}>{''.join(bits)}</select></p>"
     )
+
+
+def toast(message: str, kind: str = "error") -> str:
+    return f"<p class='toast {esc(kind)}' role=alert>{esc(message)}</p>"
+
+
+def chat_thread(messages: list[dict[str, Any]]) -> str:
+    if not messages:
+        return ""
+    items: list[str] = []
+    for message in messages:
+        role = "you" if message.get("role") == "user" else "box"
+        items.append(
+            f"<li class={role}><span class=who>{esc(role)}</span> "
+            f"{esc(message.get('content') or '')}</li>"
+        )
+    return f"<ol class=transcript>{''.join(items)}</ol>"
+
+
+def logs_window(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "<div class=logs tabindex=0><p class=muted>No log entries yet.</p></div>"
+    items = "".join(
+        f"<li><time>{esc(row.get('ts'))}</time> {esc(row.get('action'))} "
+        f"{esc(str(row.get('detail') or '')[:160])}</li>"
+        for row in rows
+    )
+    return f"<div class=logs tabindex=0><ol>{items}</ol></div>"
 
 
 def page(
@@ -57,7 +110,8 @@ def page(
         f"<title>{esc(title)}</title><link rel=stylesheet href=/static/theme.css></head>"
         f"<body{klass}><header class=site><a class=brand href=/>{brand}</a>{nav_html}</header>"
         f"<main>{inner}</main>"
-        f"<footer class=site><p>{esc(FOOTER_TEXT)}</p></footer></body></html>"
+        f"<footer class=site><p>{esc(FOOTER_TEXT)}</p></footer>"
+        "<script src=/static/box.js defer></script></body></html>"
     )
     resp = HTMLResponse(doc, status_code=status)
     if csrf:

@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from core.auth import csrf
 from core.llm import get_adapter
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
+from core.setup.catalog import DEFAULT_ADMIN_USERNAME, model_fields, smtp_fields
 from core.setup.middleware import SETUP_PATH
 from core.ui.html import esc, labeled, page, rejected
 
@@ -128,13 +129,22 @@ def setup_page(request: Request) -> Response:
     if step == "box_admin":
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=box_admin>"
-            + labeled("username", "Username", required=True, extra="autocomplete=username")
+            + labeled(
+                "username",
+                "Username",
+                value=DEFAULT_ADMIN_USERNAME,
+                readonly=True,
+                extra="autocomplete=username",
+                hint=(
+                    "Username is admin for now. Social login is planned later — not in this setup."
+                ),
+            )
             + labeled(
                 "password",
                 "Password",
                 kind="password",
-                required=True,
-                extra="minlength=8 autocomplete=new-password",
+                extra="autocomplete=new-password",
+                hint="Leave blank if you want no password. There is no length rule.",
             )
             + labeled("email", "Email", kind="email", required=True, extra="autocomplete=email")
             + "<p><button>Save and continue</button></p></form>"
@@ -142,30 +152,24 @@ def setup_page(request: Request) -> Response:
     elif step == "model":
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=model>"
-            "<p><label for=provider>Provider</label>"
-            "<select id=provider name=provider>"
-            "<option value=stub selected>stub</option>"
-            "<option value=openai_compat>openai_compat</option>"
-            "<option value=anthropic>anthropic</option></select></p>"
-            "<p><label for=preset>Preset (openai_compat)</label>"
-            "<select id=preset name=preset>"
-            "<option>openrouter</option><option>openai</option><option>xai</option></select></p>"
-            f"{labeled('model', 'Model', value='stub')}"
-            f"{labeled('api_key', 'API key', kind='password', extra='autocomplete=off')}"
-            f"{labeled('spend_cap', 'Monthly spend cap (USD)', value='25')}"
-            "<p><button>Save and continue</button></p></form>"
+            + model_fields()
+            + "<p><button>Save and continue</button></p></form>"
         )
     elif step == "connectors":
         fields = []
         for name, conn in (manifest or {}).get("connectors", {}).items():
             fields.append(f"<h2>{esc(name)}</h2>")
-            for secret in conn["secrets"]:
-                fields.append(labeled(secret, secret))
+            secrets = conn["secrets"]
+            if secrets and all(item.startswith("SMTP_") for item in secrets):
+                fields.append(smtp_fields())
+            else:
+                for secret in secrets:
+                    fields.append(labeled(secret, secret))
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=connectors>"
             + "".join(fields)
             + "<p><button>Save and continue</button></p>"
-            "<p class=muted>Leave blank to skip; email stays disabled until SMTP is set.</p></form>"
+            "<p class=muted>Leave blank to skip; email stays disabled until mail is set.</p></form>"
         )
     elif step == "wizard":
         bits = []
@@ -173,7 +177,13 @@ def setup_page(request: Request) -> Response:
             bits.append(f"<h2>{esc(item.get('title') or item['name'])}</h2>")
             for field in item.get("fields") or [{"name": item["name"], "label": item["name"]}]:
                 fname = f"wiz_{field['name']}"
-                bits.append(labeled(fname, field.get("label") or field["name"]))
+                bits.append(
+                    labeled(
+                        fname,
+                        field.get("label") or field["name"],
+                        value=field.get("default") or "",
+                    )
+                )
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=wizard>"
             + "".join(bits)
@@ -206,16 +216,17 @@ async def setup_post(request: Request) -> Response:
             request, title, steps, "<p>That step is not next.</p>", status=400, current=current
         )
     if current == "box_admin":
-        if len(form.get("password") or "") < 8 or not form.get("email"):
+        # Username stays admin until social login ships. Blank password is allowed.
+        if not form.get("email"):
             return _shell(
                 request,
                 title,
                 steps,
-                "<p>Need username, password, email.</p>",
+                "<p>Need an email address.</p>",
                 status=400,
                 current=current,
             )
-        store.create_admin(form.get("username") or "admin", form["password"], form["email"])
+        store.create_admin(DEFAULT_ADMIN_USERNAME, form.get("password") or "", form["email"])
         _advance(store, "model")
     elif current == "model":
         store.set_setting("llm_provider", form.get("provider") or "stub")

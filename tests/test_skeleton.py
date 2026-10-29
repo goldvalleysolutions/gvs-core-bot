@@ -30,6 +30,8 @@ MODULES = [
     "core.plugins.loader",
     "core.setup.middleware",
     "core.setup.routes",
+    "core.setup.catalog",
+    "core.admin.settings",
     "core.auth.token",
     "core.auth.csrf",
     "core.auth.users",

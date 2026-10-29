@@ -15,7 +15,12 @@ from core.ui.html import esc
 LEVELS: tuple[str, ...] = ("box_admin", "root")
 
 
-def render_panels(panels: list[dict[str, Any]], is_gvs: bool) -> str:
+def render_panels(
+    panels: list[dict[str, Any]],
+    is_gvs: bool,
+    values: dict[str, str] | None = None,
+) -> str:
+    values = values or {}
     bits: list[str] = []
     for panel in panels:
         level = panel.get("level") or "box_admin"
@@ -27,7 +32,9 @@ def render_panels(panels: list[dict[str, Any]], is_gvs: bool) -> str:
             name = field.get("name") or "field"
             label = field.get("label") or name
             fid = f"panel_{esc(name)}"
+            current = values.get(fid) or values.get(name) or ""
+            val = f" value='{esc(current)}'" if current else ""
             bits.append(
-                f"<p><label for={fid}>{esc(label)}</label><input id={fid} name='{fid}'></p>"
+                f"<p><label for={fid}>{esc(label)}</label><input id={fid} name='{fid}'{val}></p>"
             )
     return "".join(bits)
