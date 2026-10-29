@@ -1,4 +1,4 @@
-"""Default GVS theme tokens match goldvalleysolutions.com; CSS stays offline."""
+"""Default GVS glass theme tokens match goldvalleysolutions.com; CSS stays offline."""
 
 from __future__ import annotations
 
@@ -9,15 +9,15 @@ from starlette.requests import Request
 
 from core.app import create_app
 from core.ui.html import not_found, rejected, server_error
-from core.ui.theme import DEFAULTS, theme_css
+from core.ui.theme import DEFAULTS, GVS_HOME, theme_css
 from tests.conftest import HELLO, app_client, complete_setup, html_post, make_settings
 
 
 def test_default_palette_matches_gvs_site() -> None:
     colors = DEFAULTS["colors"]
     assert colors["accent"].upper() == "#EDAA4B"
-    assert colors["background"].upper() == "#FFFFFF"
-    assert colors["text"].upper() == "#0F172A"
+    assert colors["background"].upper() == "#0B0C10"
+    assert colors["text"].upper() == "#F8FAFC"
     assert DEFAULTS["font"] == "Inter"
 
 
@@ -25,8 +25,10 @@ def test_theme_css_is_offline_and_uses_tokens() -> None:
     css = theme_css("")
     compact = css.replace(" ", "").replace("\n", "")
     assert "--accent:#EDAA4B" in compact
-    assert "--bg:#FFFFFF" in compact
-    assert "--text:#0F172A" in compact
+    assert "--bg:#0B0C10" in compact
+    assert "--text:#F8FAFC" in compact
+    assert "backdrop-filter" in css
+    assert "position: fixed" in css
     assert "Inter" in css
     assert "@font-face" in css
     assert "font-display: swap" in css
@@ -47,6 +49,16 @@ def test_static_serves_inter_and_ofl(tmp_path: Path) -> None:
     ofl = (Path(__file__).resolve().parents[1] / "core" / "ui" / "fonts" / "OFL.txt").read_text()
     assert "SIL Open Font License" in ofl
     assert client.get("/static/fonts/missing.woff2").status_code == 404
+
+
+def test_static_serves_gvs_mark(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    mark = client.get("/static/brand/gvs-mark.png")
+    assert mark.status_code == 200
+    assert mark.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert "image/png" in mark.headers["content-type"]
+    assert client.get("/static/brand/missing.png").status_code == 404
+    assert "cdn." not in mark.headers.get("content-type", "")
 
 
 def test_box_theme_yaml_overrides_accent(tmp_path: Path) -> None:
@@ -87,6 +99,8 @@ def test_error_pages_use_box_name_not_status_word(tmp_path: Path) -> None:
         assert heading in body
         assert "Powered by Gold Valley Solutions" in body
         assert "/static/theme.css" in body
+        assert "gvs-mark.png" in body
+        assert GVS_HOME in body
         assert "<a class=brand href=/>Rejected</a>" not in body
         assert "<a class=brand href=/>Not found</a>" not in body
 
@@ -114,3 +128,43 @@ def test_setup_csrf_reject_keeps_box_brand(tmp_path: Path) -> None:
     assert resp.status_code == 403
     assert "<a class=brand href=/>Hello in a Box</a>" in resp.text
     assert "Rejected" in resp.text
+    assert "class=gvs-mark" in resp.text
+    assert "brand-kicker" in resp.text
+
+
+def test_header_and_footer_brand_gvs(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    setup = client.get("/setup")
+    assert setup.status_code == 200
+    assert "<a class=brand href=/>Hello in a Box</a>" in setup.text
+    assert "Gold Valley Solutions" in setup.text
+    assert "gvs-mark.png" in setup.text
+    assert GVS_HOME in setup.text
+    assert "class=auth" in setup.text or "class='auth'" in setup.text
+    footer = setup.text.split("<footer", 1)[1]
+    assert GVS_HOME in footer
+    assert "Powered by Gold Valley Solutions" in footer
+    complete_setup(client)
+    home = client.get("/")
+    assert "<a class=brand href=/>Hello in a Box</a>" in home.text
+    assert "href=/reference" in home.text.replace("'", "")
+    assert "href=/docs>API" not in home.text
+
+
+def test_api_nav_stays_in_product_chrome(tmp_path: Path) -> None:
+    client = app_client(HELLO, tmp_path / "data")
+    complete_setup(client)
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    admin = client.get("/admin")
+    assert "href=/reference" in admin.text.replace("'", "")
+    assert "href=/docs>API" not in admin.text
+    ref = client.get("/reference")
+    assert ref.status_code == 200
+    assert "<a class=brand href=/>Hello in a Box</a>" in ref.text
+    assert "Powered by Gold Valley Solutions" in ref.text
+    assert "gvs-mark.png" in ref.text
+    assert "/static/theme.css" in ref.text
+    assert "src=/docs" in ref.text.replace('"', "")
+    assert "/api/ask" in ref.text
+    docs = client.get("/docs")
+    assert docs.status_code == 200

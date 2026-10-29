@@ -26,13 +26,16 @@ from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
 from core.store import BoxStore
-from core.ui.html import chat_thread, esc, labeled, not_found, page, server_error
+from core.ui.html import chat_thread, esc, labeled, not_found, page, reference_panel, server_error
 from core.ui.theme import theme_css
 
 _UI_DIR = Path(__file__).resolve().parent / "ui"
 _FONTS_DIR = _UI_DIR / "fonts"
 _FONT_FILES = frozenset(p.name for p in _FONTS_DIR.glob("*.woff2"))
 _BOX_JS = _UI_DIR / "box.js"
+_BRAND_DIR = _UI_DIR / "brand"
+_BRAND_TYPES = {".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp"}
+_BRAND_FILES = frozenset(p.name for p in _BRAND_DIR.iterdir() if p.suffix in _BRAND_TYPES)
 
 
 def _wants_html(request: Request) -> bool:
@@ -161,6 +164,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Cache-Control": "public, max-age=31536000, immutable"},
         )
 
+    @app.get("/static/brand/{name}")
+    def brand_asset(name: str) -> Response:
+        if name not in _BRAND_FILES:
+            return Response(status_code=404)
+        path = _BRAND_DIR / name
+        return FileResponse(
+            path,
+            media_type=_BRAND_TYPES[path.suffix.lower()],
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
+
+    @app.get("/reference")
+    def api_reference(request: Request) -> Response:
+        actor = current_actor(request)
+        name = (loaded.get("manifest") or {}).get("name") or "Box"
+        links = "<a href=/>Chat</a> <a href=/admin>Admin</a> <a href=/reference>API</a>"
+        if actor and actor.is_gvs:
+            links = (
+                "<a href=/>Chat</a> <a href=/admin>Admin</a> "
+                "<a href=/gvs/role>Role</a> <a href=/reference>API</a>"
+            )
+        return page(
+            "API",
+            reference_panel(app.openapi()),
+            box=name,
+            nav=links,
+            layout="wide",
+        )
+
     @app.exception_handler(StarletteHTTPException)
     async def http_errors(request: Request, exc: StarletteHTTPException) -> Response:
         if _wants_html(request):
@@ -181,9 +213,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def _chat_page(request: Request, uid: str, *, new_uid: bool, extra: str = "") -> Response:
         actor = current_actor(request)
         name = (loaded.get("manifest") or {}).get("name") or "Box"
-        links = "<a href=/admin>Admin</a> <a href=/docs>API</a>"
+        links = "<a href=/admin>Admin</a> <a href=/reference>API</a>"
         if actor and actor.is_gvs:
-            links = "<a href=/admin>Admin</a> <a href=/gvs/role>Role</a>"
+            links = "<a href=/admin>Admin</a> <a href=/gvs/role>Role</a> <a href=/reference>API</a>"
         html = page(
             name,
             f"<div class=panel><h1>{esc(name)}</h1>"
