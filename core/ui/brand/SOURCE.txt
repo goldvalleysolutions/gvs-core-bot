@@ -1,3 +1,8 @@
 Official Gold Valley Solutions mark, vendored from
 https://www.goldvalleysolutions.com/assets/images/logo.png
 and served at /static/brand/gvs-mark.png (offline, no CDN).
+
+Background photograph used on the live contact section
+(https://www.goldvalleysolutions.com/ #contact), originally
+https://images.unsplash.com/photo-1542744173-8e7e53415bb0
+(Unsplash License). Served at /static/brand/gvs-bg.jpg.

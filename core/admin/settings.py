@@ -46,6 +46,8 @@ def settings_form(
     wizard: list[dict[str, Any]],
     is_gvs: bool,
     form_open: str,
+    extra_tabs: str = "",
+    extra_panels: str = "",
 ) -> str:
     provider = store.get_setting("llm_provider") or "stub"
     preset = store.get_setting("llm_preset") or "openrouter"
@@ -80,21 +82,25 @@ def settings_form(
         "aria-controls=panel-box data-tab=box>This box</button>"
         "<button type=button role=tab id=tab-logs aria-selected=false "
         "aria-controls=panel-logs data-tab=logs>Logs</button>"
-        "</div>"
+        f"{extra_tabs}</div>"
     )
     return (
         f"{tabs}{form_open}"
         f"<section role=tabpanel id=panel-model aria-labelledby=tab-model>"
-        f"{model_fields(provider, preset, model, cap)}</section>"
+        f"{model_fields(provider, preset, model, cap)}"
+        "<p><button>Save</button></p></section>"
         f"<section role=tabpanel id=panel-email aria-labelledby=tab-email hidden>"
         f"{labeled('allowlist', 'Who can receive mail from this box', value=allow)}"
-        f"{smtp_fields(smtp)}</section>"
+        f"{smtp_fields(smtp)}<p><button>Save</button></p></section>"
         f"<section role=tabpanel id=panel-look aria-labelledby=tab-look hidden>"
         f"<p><label for=theme>Colors and type (advanced)</label>"
-        f"<textarea id=theme name=theme rows=6>{esc(theme)}</textarea></p></section>"
+        f"<textarea id=theme name=theme rows=6>{esc(theme)}</textarea></p>"
+        "<p><button>Save</button></p></section>"
         f"<section role=tabpanel id=panel-box aria-labelledby=tab-box hidden>"
-        f"{extra or '<p class=muted>Nothing extra for this box.</p>'}</section>"
-        "<p><button>Save</button></p></form>"
+        f"{extra or '<p class=muted>Nothing extra for this box.</p>'}"
+        "<p><button>Save</button></p></section>"
+        "</form>"
         f"<section role=tabpanel id=panel-logs aria-labelledby=tab-logs hidden>"
         f"{logs_window(rows)}</section>"
+        f"{extra_panels}"
     )

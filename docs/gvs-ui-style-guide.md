@@ -38,6 +38,24 @@ contact glass form → footer):
 
 ![Site overview](img/site-overview.jpg)
 
+## After this PR (box chrome)
+
+Hello in a Box now uses the same sticky `bg-black/90` header, gold outline
+CTA, contact-section photograph, `rounded-lg` controls, frosted `bg-white/20`
+panels, and full-width black footer.
+
+| Site contact (photo + frosted form) | Box setup (after) |
+|---|---|
+| ![Site contact](img/site-contact.jpg) | ![Box setup](img/box-setup.jpg) |
+
+| Box sign-in (eye toggle) | Box admin tabs |
+|---|---|
+| ![Box login](img/box-login.jpg) | ![Box admin](img/box-admin.jpg) |
+
+| Box admin → API (no summary cards) | Box chat |
+|---|---|
+| ![Box admin API](img/box-admin-api.jpg) | ![Box chat](img/box-chat.jpg) |
+
 ---
 
 ## Colors (hex / rgba from compiled CSS)

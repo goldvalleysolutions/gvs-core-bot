@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from core.admin.mcp import mcp_panel
 from core.admin.settings import settings_form
 from core.auth import csrf
 from core.auth.token import TokenError
@@ -19,7 +20,18 @@ from core.auth.users import (
     set_session_cookie,
 )
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME
-from core.ui.html import box_name, esc, labeled, mask_secret, not_found, page, rejected, toast
+from core.ui.html import (
+    box_name,
+    chrome_nav,
+    esc,
+    labeled,
+    mask_secret,
+    not_found,
+    page,
+    reference_panel,
+    rejected,
+    toast,
+)
 from core.ui.theme import FOOTER_TEXT
 
 router = APIRouter()
@@ -31,21 +43,7 @@ async def _form(request: Request) -> dict[str, str]:
 
 
 def _nav(gvs: bool) -> str:
-    links = [
-        ("/", "Chat"),
-        ("/admin", "Settings"),
-        ("/admin/approvals", "Approvals"),
-        ("/admin/mcp", "MCP"),
-        ("/reference", "API"),
-    ]
-    if gvs:
-        links += [
-            ("/gvs/role", "Role"),
-            ("/gvs/skills", "Skills"),
-            ("/gvs/memory", "Memory"),
-            ("/gvs/activity", "Activity"),
-        ]
-    return " ".join(f"<a href='{h}'>{n}</a>" for h, n in links)
+    return chrome_nav(gvs=gvs)
 
 
 def _open(request: Request, action: str = "", extra: str = "") -> str:
@@ -86,6 +84,7 @@ def admin_login_page(request: Request) -> HTMLResponse:
         csrf=csrf.token(request),
         box=box_name(request),
         card=True,
+        nav=_nav(False),
     )
 
 
@@ -107,10 +106,27 @@ async def admin_login(request: Request) -> Response:
             csrf=csrf.token(request),
             box=box_name(request),
             card=True,
+            nav=_nav(False),
         )
     resp = RedirectResponse("/admin", status_code=303)
     set_session_cookie(resp, sid)
     return resp
+
+
+def _approvals_list(request: Request) -> str:
+    rows = request.app.state.store.list_approvals("pending")
+    items = []
+    for row in rows:
+        aid = esc(row["id"])
+        items.append(
+            "<li>"
+            f"{esc(row['tool'])} {esc(row['args'])} "
+            f"{_open(request, f'/admin/approvals/{aid}/approve')}"
+            "<button>Approve</button></form> "
+            f"{_open(request, f'/admin/approvals/{aid}/reject')}"
+            "<button>Reject</button></form></li>"
+        )
+    return "".join(items) or "<li>None pending</li>"
 
 
 @router.get("/admin")
@@ -122,6 +138,22 @@ def admin_home(request: Request) -> HTMLResponse:
     key = store.get_secret("LLM_API_KEY")
     allow = ", ".join(store.allowlist())
     loaded = request.app.state.loaded
+    extra_tabs = (
+        "<button type=button role=tab id=tab-api aria-selected=false "
+        "aria-controls=panel-api data-tab=api>API</button>"
+        "<button type=button role=tab id=tab-approvals aria-selected=false "
+        "aria-controls=panel-approvals data-tab=approvals>Approvals</button>"
+        "<button type=button role=tab id=tab-mcp aria-selected=false "
+        "aria-controls=panel-mcp data-tab=mcp>MCP</button>"
+    )
+    extra_panels = (
+        "<section role=tabpanel id=panel-api aria-labelledby=tab-api hidden>"
+        f"{reference_panel(request.app.openapi())}</section>"
+        "<section role=tabpanel id=panel-approvals aria-labelledby=tab-approvals hidden>"
+        f"<ul>{_approvals_list(request)}</ul></section>"
+        "<section role=tabpanel id=panel-mcp aria-labelledby=tab-mcp hidden>"
+        f"{mcp_panel(request)}</section>"
+    )
     body = (
         f"<div class=panel><h1>Box settings</h1>"
         f"<p class=muted>Provider: {esc(store.get_setting('llm_provider'))} · "
@@ -135,6 +167,8 @@ def admin_home(request: Request) -> HTMLResponse:
             wizard=loaded.get("wizard") or [],
             is_gvs=actor.is_gvs,
             form_open=_open(request, "/admin/settings"),
+            extra_tabs=extra_tabs,
+            extra_panels=extra_panels,
         )
         + "</div>"
     )
@@ -144,6 +178,7 @@ def admin_home(request: Request) -> HTMLResponse:
         csrf=csrf.token(request),
         box=box_name(request),
         nav=_nav(actor.is_gvs),
+        layout="wide",
     )
 
 
@@ -185,19 +220,7 @@ def approvals_page(request: Request) -> HTMLResponse:
     actor = current_actor(request)
     if not require(actor, "box_admin"):
         return RedirectResponse("/admin/login", status_code=303)  # type: ignore[return-value]
-    rows = request.app.state.store.list_approvals("pending")
-    items = []
-    for row in rows:
-        aid = esc(row["id"])
-        items.append(
-            "<li>"
-            f"{esc(row['tool'])} {esc(row['args'])} "
-            f"{_open(request, f'/admin/approvals/{aid}/approve')}"
-            "<button>Approve</button></form> "
-            f"{_open(request, f'/admin/approvals/{aid}/reject')}"
-            "<button>Reject</button></form></li>"
-        )
-    pending = "".join(items) or "<li>None pending</li>"
+    pending = _approvals_list(request)
     body = f"<div class=panel><h1>Approvals</h1><ul>{pending}</ul></div>"
     return page(
         "Approvals",

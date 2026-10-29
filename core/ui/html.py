@@ -10,6 +10,23 @@ from fastapi.responses import HTMLResponse
 from core.ui.theme import FOOTER_TEXT, GVS_HOME
 
 MARK = "/static/brand/gvs-mark.png"
+_EYE = (
+    "<svg class=eye-open xmlns='http://www.w3.org/2000/svg' width=20 height=20 "
+    "viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width=2 "
+    "aria-hidden=true><path d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'/>"
+    "<circle cx=12 cy=12 r=3/></svg>"
+    "<svg class=eye-off xmlns='http://www.w3.org/2000/svg' width=20 height=20 "
+    "viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width=2 "
+    "aria-hidden=true><path d='M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8"
+    "a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8"
+    "a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24'/>"
+    "<path d='M1 1l22 22'/></svg>"
+)
+_BURGER = (
+    "<svg xmlns='http://www.w3.org/2000/svg' width=24 height=24 viewBox='0 0 24 24' "
+    "fill='none' stroke='currentColor' stroke-width=2 aria-hidden=true>"
+    "<path d='M4 7h16M4 12h16M4 17h16'/></svg>"
+)
 
 
 def esc(value: Any) -> str:
@@ -39,11 +56,14 @@ def labeled(
     ro = " readonly" if readonly else ""
     ph = f" placeholder='{esc(placeholder)}'" if placeholder else ""
     note = f"<small class=hint>{esc(hint)}</small>" if hint else ""
-    return (
-        f"<p><label for={esc(name)}>{esc(label)}</label>"
-        f"<input id={esc(name)} name={esc(name)} type={kind}{req}{val}{ro}{ph}{more}>"
-        f"{note}</p>"
-    )
+    control = f"<input id={esc(name)} name={esc(name)} type={kind}{req}{val}{ro}{ph}{more}>"
+    if kind == "password":
+        control = (
+            f"<span class=password-wrap>{control}"
+            f"<button type=button class=password-toggle data-password-toggle={esc(name)} "
+            f"aria-label='Show password' aria-pressed=false>{_EYE}</button></span>"
+        )
+    return f"<p><label for={esc(name)}>{esc(label)}</label>{control}{note}</p>"
 
 
 def select_field(
@@ -92,13 +112,34 @@ def logs_window(rows: list[dict[str, Any]]) -> str:
     return f"<div class=logs tabindex=0><ol>{items}</ol></div>"
 
 
-def _header(brand: str, nav_html: str) -> str:
+def chrome_nav(*, gvs: bool = False) -> str:
+    items = [("/", "Chat"), ("/admin", "Admin")]
+    if gvs:
+        items += [
+            ("/gvs/role", "Role"),
+            ("/gvs/skills", "Skills"),
+            ("/gvs/memory", "Memory"),
+            ("/gvs/activity", "Activity"),
+        ]
+    bits: list[str] = []
+    for href, name in items:
+        klass = " class=cta" if name == "Admin" else ""
+        bits.append(f"<a href='{href}'{klass}>{name}</a>")
+    return " ".join(bits)
+
+
+def _header(brand: str, nav: str) -> str:
+    links = nav or ""
     return (
-        "<header class=site><div class=brand-lockup>"
+        "<header class=site><div class=bar><div class=brand-lockup>"
         f"<a class=gvs-mark href='{GVS_HOME}' rel='noopener noreferrer' target=_blank>"
-        f"<img src={MARK} alt='Gold Valley Solutions' width=40 height=28></a>"
-        "<div class=brand-text><p class=brand-kicker>Gold Valley Solutions</p>"
-        f"<a class=brand href=/>{brand}</a></div></div>{nav_html}</header>"
+        f"<img src={MARK} alt='Gold Valley Solutions' width=40 height=32></a>"
+        f"<a class=brand href=/>{brand}</a></div>"
+        f"<nav class=desktop>{links}</nav>"
+        "<button type=button class=nav-toggle id=navToggle aria-label='Open menu' "
+        f"aria-expanded=false aria-controls=mobileMenu>{_BURGER}</button>"
+        f"<nav id=mobileMenu class='mobile hidden'>{links}</nav>"
+        "</div></header>"
     )
 
 
@@ -106,7 +147,7 @@ def _footer() -> str:
     return (
         "<footer class=site>"
         f"<a href='{GVS_HOME}' rel='noopener noreferrer' target=_blank>"
-        f"<img src={MARK} alt='' width=25 height=18>"
+        f"<img src={MARK} alt='Gold Valley Solutions' width=40 height=32>"
         f"<span>{esc(FOOTER_TEXT)}</span></a></footer>"
     )
 
@@ -126,14 +167,13 @@ def page(
     inner = f'<div class="card">{body}</div>' if card else body
     classes = [name for name in (("auth" if card else ""), layout) if name]
     klass = f" class='{' '.join(classes)}'" if classes else ""
-    nav_html = f"<nav>{nav}</nav>" if nav else ""
     doc = (
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
         f"<title>{esc(title)}</title>"
         f"<link rel=icon href={MARK} type=image/png>"
         "<link rel=stylesheet href=/static/theme.css></head>"
-        f"<body{klass}>{_header(brand, nav_html)}"
+        f"<body{klass}>{_header(brand, nav)}"
         f"<main>{inner}</main>"
         f"{_footer()}"
         "<script src=/static/box.js defer></script></body></html>"
@@ -144,29 +184,12 @@ def page(
     return resp
 
 
-def reference_panel(spec: dict[str, Any] | None) -> str:
-    cards: list[str] = []
-    for path, ops in sorted((spec or {}).get("paths", {}).items()):
-        if not path.startswith("/api/") or not isinstance(ops, dict):
-            continue
-        for method, op in ops.items():
-            if method.startswith("x-") or not isinstance(op, dict):
-                continue
-            summary = op.get("summary") or op.get("operationId") or ""
-            cards.append(
-                "<article class=api-card>"
-                f"<span class=verb>{esc(method.upper())}</span>"
-                f"<code>{esc(path)}</code>"
-                f"<p class=muted>{esc(summary)}</p></article>"
-            )
-    listed = "".join(cards) or "<p class=muted>No REST paths published.</p>"
+def reference_panel(spec: dict[str, Any] | None = None) -> str:
+    del spec  # path cards were removed; interactive docs are the reference
     return (
-        "<div class=panel><h1>API</h1>"
         "<p class=muted>REST for this box. Interactive docs stay in this shell.</p>"
-        f"<div class=api-grid>{listed}</div>"
-        "<details class=api-try><summary>Interactive OpenAPI</summary>"
-        "<iframe class=api-docs src=/docs title=OpenAPI></iframe></details>"
-        "<p class=muted>Raw spec: <a href=/openapi.json>/openapi.json</a></p></div>"
+        "<iframe class=api-docs src=/docs title=OpenAPI></iframe>"
+        "<p class=muted>Raw spec: <a href=/openapi.json>/openapi.json</a></p>"
     )
 
 

@@ -13,7 +13,7 @@ from core.llm import get_adapter
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME, model_fields, smtp_fields
 from core.setup.middleware import SETUP_PATH
-from core.ui.html import esc, labeled, page, rejected
+from core.ui.html import chrome_nav, esc, labeled, page, rejected
 
 router = APIRouter()
 
@@ -104,6 +104,7 @@ def _shell(
         csrf=csrf.token(request),
         box=title,
         card=True,
+        nav=chrome_nav(),
     )
 
 

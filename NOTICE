@@ -23,3 +23,7 @@ Vendored fonts:
     Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
     Source: https://github.com/rsms/inter/releases/tag/v4.1
     License: core/ui/fonts/OFL.txt
+
+Vendored images:
+  core/ui/brand/gvs-bg.jpg — Unsplash photo used on goldvalleysolutions.com
+    contact section (photo-1542744173-8e7e53415bb0), Unsplash License.
