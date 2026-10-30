@@ -59,6 +59,7 @@ def _actor_name(request: Request) -> str:
 
 @router.post("/api/ask")
 def api_ask(body: AskIn, request: Request) -> dict[str, Any]:
+    actor = current_actor(request)
     return ask(
         request.app.state.store,
         body.text,
@@ -66,6 +67,7 @@ def api_ask(body: AskIn, request: Request) -> dict[str, Any]:
         actor=_actor_name(request),
         source="rest",
         allowed=_allowed(request),
+        is_admin=bool(actor and actor.is_admin),
     )
 
 

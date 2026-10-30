@@ -105,6 +105,14 @@ def chat_thread(messages: list[dict[str, Any]]) -> str:
     return f"<ol class=transcript>{''.join(items)}</ol>"
 
 
+def transient_turn(user_text: str, notice: str) -> str:
+    """The user's message and a friendly bot-side error, shown once and not saved."""
+    return (
+        f"<ol class=transcript><li class=you><span class=who>you</span> {esc(user_text)}</li>"
+        f"<li class='bot error' role=alert><span class=who>bot</span> {esc(notice)}</li></ol>"
+    )
+
+
 def logs_window(rows: list[dict[str, Any]]) -> str:
     if not rows:
         return "<div class=logs tabindex=0><p class=muted>No log entries yet.</p></div>"

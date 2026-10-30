@@ -36,6 +36,7 @@ from core.ui.html import (
     page,
     reference_panel,
     server_error,
+    transient_turn,
 )
 from core.ui.theme import theme_css
 
@@ -230,13 +231,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # visitor_key() → "visitor" (AC-4 / test_memory_layers).
         return uuid4().hex, True
 
-    def _chat_page(request: Request, uid: str, *, new_uid: bool, extra: str = "") -> Response:
+    def _chat_page(
+        request: Request, uid: str, *, new_uid: bool, extra: str = "", failed: str = ""
+    ) -> Response:
         actor = current_actor(request)
         name = (loaded.get("manifest") or {}).get("name") or "Bot"
         html = page(
             name,
             f"<div class=panel><h1>{esc(name)}</h1>"
-            f"{extra}{chat_thread(store.recent_messages(uid))}"
+            f"{extra}{chat_thread(store.recent_messages(uid))}{failed}"
             "<form method=post>"
             f"{labeled('text', 'Message', extra='autofocus')}"
             "<p><button>Send</button></p></form></div>",
@@ -260,14 +263,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         uid, new_uid = _chat_uid(request)
         actor = current_actor(request)
         allowed = json.loads(store.get_setting("tools_allowed") or "[]")
-        ask(
+        result = ask(
             store,
             text,
             user_key=uid,
             actor=actor.name if actor else "visitor",
             allowed=allowed,
+            is_admin=bool(actor and actor.is_admin),
         )
-        return _chat_page(request, uid, new_uid=new_uid)
+        # An adapter error is not saved as a model reply; show it once, in the thread.
+        failed = transient_turn(text, result["text"]) if result.get("error") else ""
+        return _chat_page(request, uid, new_uid=new_uid, failed=failed)
 
     orig = app.openapi
 
