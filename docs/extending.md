@@ -51,7 +51,7 @@ Names: core repo `gvs-core-bot`; core image `core-bot`; bot image `<ns>/<slug>-b
 |---|---|---|---|
 | Role, skills, theme, demo | `/bot/role.md`, `skills/*/SKILL.md`, `theme.yaml`, `demo/` | `bot.yaml` validated against `schema/bot.schema.json` | schema + `make lint-bot` |
 | Tools | `/bot/tools/*.py` (0-3) or a package in the `gvs_core_bot.tools` entry-point group | `@tool("name")` from `core.sdk`; offered only if listed in `tools_allowed`, others refused + logged `blocked` | decorator + registry |
-| Services (routes, jobs) | `/bot/services/*.py`, `services: services/` | module exposes `router` (FastAPI, mounted under `/r/<slug>/`) and/or `jobs` | contract only |
+| Services (routes, jobs) | `/bot/services/*.py`, `services: services/` | module exposes `router` (FastAPI, mounted under `/r/<slug>/`, **bot-admin session required unless a route is marked `@public`**) and/or `jobs` | contract only |
 | Connectors | `/bot/connectors/*.py`, listed under `connectors` | subclass `core.sdk.connector.Connector` (stub + live); secret **names** in `bot.yaml` | contract only |
 | Setup steps | `/bot/wizard/*.yaml`, listed under `wizard` | extra steps appended to the core first-boot `/setup` flow | contract only |
 | Admin panels | `/bot/admin/*.yaml`, listed under `admin_panels` | fields + `level: bot_admin` or `root` | contract only |
@@ -69,6 +69,21 @@ enters the tool credentials the bot's `connectors` declare, then any bot steps u
 A bot can add steps but cannot skip or replace the core flow. The GVS operator
 login (`cli/gvs-root`, default private key `~/.ssh/gvs_root` on Mike's machines)
 is GVS-only and is not part of `/setup`.
+
+## Connectivity
+MCP (`/mcp`) is the only general external interface. There is
+no general REST API, no `/openapi.json`, `/docs` or `/redoc`. The web UI's own
+session-authenticated pages and `/health` are the only other routes. A bot may add a
+per-integration inbound webhook (for example Twilio) under `/r/<slug>/` only when that
+integration needs one, and it must verify the sender's signature (for example
+`X-Twilio-Signature`, or an HMAC with a replay window). Anything else new that is external
+goes through MCP, or needs a new, reviewed security model.
+
+A `services/*.py` `router` is for such a webhook or a page for the bot admin; it is not
+a place for a general JSON API. Add-on routes are **default-deny**: core requires the
+bot-admin session on every one (others get 404). Mark a visitor-safe page or a webhook
+with `from core.sdk import public` and `@public` under the route decorator; a public
+webhook verifies its own signature.
 
 ## MCP
 MCP ships in the core at `/mcp`. A bot does not edit `core/`. To offer extra

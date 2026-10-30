@@ -44,7 +44,7 @@ def test_setup_values_populate_admin_after_setup(tmp_path: Path) -> None:
     assert "smtp.example.com" in text
     assert "cafe@example.com" in text
     assert "7:00-15:00" in text
-    assert "brand_name: Sample Bot" in text
+    assert "id=tab-look" not in text  # Look tab parked (theme still saved via the form)
     store = client.app.state.store
     assert store.get_setting("llm_provider") == "stub"
     assert store.get_setting("llm_model") == "stub"

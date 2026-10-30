@@ -169,7 +169,7 @@ def test_admin_tab_masks_saved_key_and_gates_changes(tmp_path: Path) -> None:
     html_post(c, "/admin/login", {"username": "admin", "password": "secret12"})
     page = c.get("/admin").text
     assert SECRET not in page
-    assert "Saved key kept" in page and "data-model-gate" in page
+    assert "placeholder='******'" in page and "data-model-gate" in page
     # Untested change: not saved, sent back to the Model tab with the gate message.
     resp = html_post(c, "/admin/settings", {"provider": "openrouter", "model": "x/y"})
     assert "untested=1" in resp.headers["location"]
@@ -204,7 +204,8 @@ def test_admin_test_model_needs_admin(tmp_path: Path) -> None:
 def test_provider_peers_in_order(fresh: TestClient) -> None:
     page = fresh.get("/setup").text
     assert "<label for=provider>Select model provider</label>" in page
-    assert "<label for=model>Select model</label>" in page
+    assert "<label for=model-pick>Choose a model</label>" in page
+    assert "<label for=model>Model id</label>" in page
     values = re.findall(
         r"<option value='([a-z_]+)'", page.split("id=provider")[1].split("</select>")[0]
     )
@@ -240,7 +241,7 @@ def test_legacy_saved_settings_still_chat(tmp_path: Path, net: list[Any]) -> Non
     store.set_setting("llm_model", "grok-2")
     store.put_secret("LLM_API_KEY", SECRET)
     resp = c.post("/", data={"text": "hi"}, headers={"Accept": "application/json"})
-    assert resp.json() == {"text": "pong", "error": ""}
+    assert resp.json()["text"] == "pong" and resp.json()["error"] == ""
     assert net[-1].full_url.startswith("https://api.x.ai/")
     assert adapter_spec("anthropic", "k")[0] == "anthropic"
 

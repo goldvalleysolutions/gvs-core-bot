@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from core.services import ask
-from tests.conftest import SAMPLE_BOT, app_client, complete_setup, html_post
+from tests.conftest import ACCEPT_JSON, SAMPLE_BOT, app_client, complete_setup, html_post
 
 SECRET = "sk-test-SECRET-chat-never-echo-456"
 
@@ -196,10 +196,10 @@ def test_stub_still_works(client: TestClient) -> None:
     assert assistant_rows(client) == before + 1
 
 
-def test_rest_api_ask_is_friendly(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_chat_json_ask_is_friendly(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     configure(client, "openai_compat", "openrouter", "openai/gpt-4o-mini")
     mock_net(monkeypatch, "401")
-    resp = client.post("/api/ask", json={"text": "hi"})
+    resp = client.post("/", data={"text": "hi"}, headers=ACCEPT_JSON)
     assert resp.status_code == 200
     body = resp.json()
     assert body["error"] == "auth" and "didn't accept its key" in body["text"]

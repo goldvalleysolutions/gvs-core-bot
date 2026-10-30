@@ -10,7 +10,12 @@ from core.llm.base import Message, Reply, Usage
 
 ADAPTER_NAME = "anthropic"
 BASE_URL = "https://api.anthropic.com/v1"
-CURATED_MODELS = ["claude-sonnet-4-5", "claude-3-5-haiku-latest"]
+CURATED_MODELS = [
+    "claude-sonnet-4-5",
+    "claude-opus-4-1",
+    "claude-haiku-4-5",
+    "claude-3-5-haiku-latest",
+]
 DEFAULT_TIMEOUT_S = 30
 DEFAULT_PRICE = (3.0, 15.0)
 

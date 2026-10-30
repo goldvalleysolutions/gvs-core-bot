@@ -12,15 +12,26 @@ from core.services.mcp import (
     set_mcp,
     verify_token,
 )
-from tests.conftest import REPO, SAMPLE_BOT, app_client, complete_setup, html_post
+from tests.conftest import (
+    REPO,
+    SAMPLE_BOT,
+    app_client,
+    complete_setup,
+    html_post,
+    issue_mcp_token,
+    set_mcp_access,
+)
 from tests.fakesmtp import FakeSMTP
 from tests.mcp_helpers import (
+    approve_http,
     call_tool,
     complete_setup_http,
     enable_mcp,
     enable_mcp_http,
+    issue_token_http,
     list_tools,
     serve_bot,
+    set_mcp_access_http,
 )
 
 FORBIDDEN = ("admin", "root", "setup", "settings", "secret", "password", "smtp")
@@ -38,7 +49,7 @@ def test_mcp_off_blocks_calls(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     token = enable_mcp(client)
-    client.post("/api/admin/mcp", json={"enabled": False})
+    set_mcp_access(client, "off")
     resp = client.post("/mcp", headers={"Authorization": f"Bearer {token}"}, json={})
     assert resp.status_code == 404
 
@@ -47,10 +58,10 @@ def test_mcp_token_issue_once(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     token = enable_mcp(client, name="inspector")
-    listed = client.get("/api/admin/mcp/tokens").json()["items"]
+    listed = client.app.state.store.list_mcp_tokens()
     assert listed[0]["name"] == "inspector"
     assert token not in json.dumps(listed)
-    page = client.get("/admin/mcp")
+    page = client.get("/admin?tab=mcp")
     assert token not in page.text
     assert "inspector" in page.text
 
@@ -71,7 +82,8 @@ def test_mcp_token_not_admin(tmp_path: Path) -> None:
     client.cookies.clear()
     client.cookies.set("gvs_sid", token)
     assert client.get("/admin").status_code in {303, 401, 404}
-    assert client.get("/api/admin/mcp").status_code == 401
+    assert client.get("/admin?tab=mcp").status_code in {303, 401, 404}
+    assert set_mcp_access(client, "off").status_code in {303, 401, 403, 404}
 
 
 def test_admin_session_not_mcp(tmp_path: Path) -> None:
@@ -88,8 +100,8 @@ def test_mcp_token_revoked_401(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     token = enable_mcp(client)
-    tid = client.get("/api/admin/mcp/tokens").json()["items"][0]["id"]
-    client.post(f"/api/admin/mcp/tokens/{tid}/revoke")
+    tid = client.app.state.store.list_mcp_tokens()[0]["id"]
+    html_post(client, f"/admin/mcp/tokens/{tid}/revoke")
     resp = client.get("/mcp", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 401
 
@@ -190,16 +202,17 @@ def test_mcp_mode_default_read_only(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
-    status = client.get("/api/admin/mcp").json()
-    assert status == {"enabled": False, "mode": "read_only"}
-    page = client.get("/admin/mcp")
-    assert "read only" in page.text.lower() or "read_only" in page.text
+    store = client.app.state.store
+    assert (store.mcp_enabled(), store.mcp_mode()) == (False, "read_only")
+    page = client.get("/admin?tab=mcp")
+    assert "<option value='off' selected>Off</option>" in page.text
 
 
 def test_mcp_mode_admin_only(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    assert client.post("/api/admin/mcp", json={"enabled": True}).status_code == 401
+    assert set_mcp_access(client, "read_only").status_code == 404
+    assert client.app.state.store.mcp_enabled() is False
     with serve_bot(SAMPLE_BOT, tmp_path / "live") as (_app, base):
         http = complete_setup_http(base)
         token = enable_mcp_http(http)
@@ -212,10 +225,10 @@ def test_mcp_mode_change_applies_to_all_tokens(tmp_path: Path) -> None:
     with serve_bot(SAMPLE_BOT, tmp_path / "data") as (_app, base):
         http = complete_setup_http(base)
         first = enable_mcp_http(http, name="one")
-        second = http.post("/api/admin/mcp/tokens", json={"name": "two"}).json()["token"]
+        second = issue_token_http(http, "two")
         assert "email.send" not in list_tools(f"{base}/mcp", first)
         assert "email.send" not in list_tools(f"{base}/mcp", second)
-        http.post("/api/admin/mcp", json={"mode": "write_without_approval"})
+        set_mcp_access_http(http, "write_without_approval")
         assert "email.send" in list_tools(f"{base}/mcp", first)
         assert "email.send" in list_tools(f"{base}/mcp", second)
         http.close()
@@ -283,8 +296,8 @@ def test_write_with_approval_pending_until_approved(tmp_path: Path) -> None:
             assert "pending_approval" in text
             assert not smtp.messages
             aid = json.loads(text)["id"]
-            done = http.post(f"/api/approvals/{aid}/approve").json()
-            assert done["status"] == "approved"
+            approve_http(http, aid)
+            assert _app.state.store.get_approval(aid)["status"] == "approved"
             assert smtp.messages
             http.close()
     finally:
@@ -298,7 +311,8 @@ def test_write_with_approval_rejected(tmp_path: Path) -> None:
         text = call_tool(f"{base}/mcp", token, "notes", {"text": "do not write this"})
         assert "pending_approval" in text
         aid = json.loads(text)["id"]
-        assert http.post(f"/api/approvals/{aid}/reject").json()["status"] == "rejected"
+        approve_http(http, aid, "reject")
+        assert app.state.store.get_approval(aid)["status"] == "rejected"
         assert "do not write this" not in " ".join(app.state.store.list_notes())
         http.close()
 
@@ -440,8 +454,8 @@ def test_verify_token_compares_hashes_in_constant_time(tmp_path: Path) -> None:
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     store = client.app.state.store
     set_mcp(store, enabled=True)
-    issued = client.post("/api/admin/mcp/tokens", json={"name": "one"}).json()
-    other = client.post("/api/admin/mcp/tokens", json={"name": "two"}).json()
+    issued = {"token": issue_mcp_token(client, "one")}
+    other = {"token": issue_mcp_token(client, "two")}
     row = verify_token(store, issued["token"])
     assert row is not None
     assert row["name"] == "one"
@@ -460,10 +474,10 @@ def test_mcp_enable_disable_and_mode_logged(tmp_path: Path) -> None:
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     store = client.app.state.store
-    assert client.post("/api/admin/mcp", json={"enabled": True}).status_code == 200
+    assert set_mcp_access(client, "read_only").status_code == 303
     logs = store.activity()
     assert any(r["action"] == "mcp.enabled" and r["source"] == "admin" for r in logs)
-    assert client.post("/api/admin/mcp", json={"mode": "write_without_approval"}).status_code == 200
+    assert set_mcp_access(client, "write_without_approval").status_code == 303
     logs = store.activity()
     assert any(
         r["action"] == "mcp.mode"
@@ -471,7 +485,7 @@ def test_mcp_enable_disable_and_mode_logged(tmp_path: Path) -> None:
         and r["source"] == "admin"
         for r in logs
     )
-    assert client.post("/api/admin/mcp", json={"enabled": False}).status_code == 200
+    assert set_mcp_access(client, "off").status_code == 303
     logs = store.activity()
     assert any(r["action"] == "mcp.disabled" and r["source"] == "admin" for r in logs)
 

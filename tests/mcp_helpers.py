@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import html as html_lib
 import socket
 import threading
 import time
@@ -18,7 +19,13 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from core.app import create_app
-from tests.conftest import html_post, make_settings
+from tests.conftest import (
+    NEW_TOKEN_RE,
+    admin_login,
+    issue_mcp_token,
+    make_settings,
+    set_mcp_access,
+)
 
 
 def complete_setup_http(
@@ -64,22 +71,39 @@ def enable_mcp_http(client: httpx2.Client, mode: str = "read_only", name: str = 
         "/admin/login",
         data={"username": "admin", "password": "secret12", "csrf": csrf},
     )
-    resp = client.post("/api/admin/mcp", json={"enabled": True, "mode": mode})
+    set_mcp_access_http(client, mode)
+    return issue_token_http(client, name)
+
+
+def _form_http(client: httpx2.Client, path: str, data: dict[str, str]) -> httpx2.Response:
+    payload = dict(data)
+    payload["csrf"] = client.cookies.get("gvs_csrf") or ""
+    resp = client.post(path, data=payload)
     resp.raise_for_status()
-    issued = client.post("/api/admin/mcp/tokens", json={"name": name})
-    issued.raise_for_status()
-    token = issued.json()["token"]
+    return resp
+
+
+def set_mcp_access_http(client: httpx2.Client, access: str) -> None:
+    _form_http(client, "/admin/mcp", {"access": access})
+
+
+def issue_token_http(client: httpx2.Client, name: str = "ci", scope: str = "") -> str:
+    resp = _form_http(client, "/admin/mcp/tokens", {"name": name, "scope": scope, "days": "90"})
+    found = NEW_TOKEN_RE.search(resp.text)
+    assert found, "no one-time token in the response"
+    token = html_lib.unescape(found.group(1))
     assert token.startswith("mcp_")
     return token
 
 
+def approve_http(client: httpx2.Client, aid: str, verdict: str = "approve") -> None:
+    _form_http(client, f"/admin/approvals/{aid}/{verdict}", {})
+
+
 def enable_mcp(client: TestClient, mode: str = "read_only", name: str = "ci") -> str:
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
-    resp = client.post("/api/admin/mcp", json={"enabled": True, "mode": mode})
-    assert resp.status_code == 200, resp.text
-    issued = client.post("/api/admin/mcp/tokens", json={"name": name})
-    assert issued.status_code == 200, issued.text
-    token = issued.json()["token"]
+    admin_login(client)
+    assert set_mcp_access(client, mode).status_code in (200, 303)
+    token = issue_mcp_token(client, name)
     assert token.startswith("mcp_")
     return token
 

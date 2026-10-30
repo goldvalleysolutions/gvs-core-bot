@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.conftest import REPO, SAMPLE_BOT, app_client, complete_setup
+from tests.conftest import ACCEPT_JSON, REPO, SAMPLE_BOT, app_client, complete_setup
 
 TEMPLATE_HEADINGS = [
     "Up and running in 5 minutes",
@@ -40,7 +40,7 @@ def test_sample_adds_tool_wizard_and_admin_panel() -> None:
 def test_sample_hours_tool_is_registered(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    client.post("/api/ask", json={"text": "CALL hours.today {}"})
+    client.post("/", data={"text": "CALL hours.today {}"}, headers=ACCEPT_JSON)
     logs = client.app.state.store.activity()
     assert any(
         r["action"] == "tool_call" and "hours.today" in r["detail"] and "ok" in r["detail"]

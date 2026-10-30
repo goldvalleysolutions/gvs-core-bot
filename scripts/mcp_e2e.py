@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -18,10 +19,12 @@ import httpx2  # noqa: E402
 
 from tests.fakesmtp import FakeSMTP  # noqa: E402
 from tests.mcp_helpers import (  # noqa: E402
+    approve_http,
     call_tool,
     complete_setup_http,
     enable_mcp_http,
     list_tools,
+    set_mcp_access_http,
 )
 
 
@@ -97,7 +100,7 @@ def main() -> int:
         assert "hidden" in hidden or "not available" in hidden, hidden
         print("OK read only")
 
-        http.post("/api/admin/mcp", json={"mode": "write_with_approval"}).raise_for_status()
+        set_mcp_access_http(http, "write_with_approval")
         pending = json.loads(
             call_tool(
                 mcp_url,
@@ -108,8 +111,7 @@ def main() -> int:
         )
         assert pending["status"] == "pending_approval", pending
         assert not smtp.messages
-        approved = http.post(f"/api/approvals/{pending['id']}/approve").json()
-        assert approved["status"] == "approved", approved
+        approve_http(http, pending["id"])  # Admin → Approvals (session + CSRF)
         deadline = time.time() + 5
         while not smtp.messages and time.time() < deadline:
             time.sleep(0.1)
@@ -117,7 +119,7 @@ def main() -> int:
         print("OK write with approval")
 
         smtp.messages.clear()
-        http.post("/api/admin/mcp", json={"mode": "write_without_approval"}).raise_for_status()
+        set_mcp_access_http(http, "write_without_approval")
         direct = call_tool(
             mcp_url,
             token,
@@ -138,8 +140,12 @@ def main() -> int:
         assert "allowlist" in refused, refused
         print("OK write without approval")
 
-        tid = http.get("/api/admin/mcp/tokens").json()["items"][0]["id"]
-        http.post(f"/api/admin/mcp/tokens/{tid}/revoke").raise_for_status()
+        page = http.get("/admin?tab=mcp").text
+        tid = re.findall(r"data-token-id=([0-9a-f]+)", page)[0]
+        http.post(
+            f"/admin/mcp/tokens/{tid}/revoke",
+            data={"csrf": http.cookies.get("gvs_csrf") or ""},
+        ).raise_for_status()
         try:
             list_tools(mcp_url, token)
         except Exception as exc:

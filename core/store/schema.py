@@ -98,6 +98,8 @@ CREATE TABLE IF NOT EXISTS mcp_tokens (
   name TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
   created REAL NOT NULL,
-  revoked INTEGER NOT NULL DEFAULT 0
+  revoked INTEGER NOT NULL DEFAULT 0,
+  scope TEXT NOT NULL DEFAULT '',
+  expires REAL
 );
 """

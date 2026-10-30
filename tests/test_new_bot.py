@@ -14,7 +14,7 @@ import yaml
 from core.admin.roles import GVS_PATHS
 from core.config import load_manifest
 from core.config.lint import main as lint_main
-from tests.conftest import REPO, SAMPLE_BOT, app_client, complete_setup, html_post
+from tests.conftest import ACCEPT_JSON, REPO, SAMPLE_BOT, app_client, complete_setup, html_post
 
 SCRIPT = REPO / "scripts" / "new_bot.py"
 TEMPLATE_HEADINGS = [
@@ -204,12 +204,12 @@ def test_generated_bot_setup_lane_and_admin(tmp_path: Path) -> None:
     assert health["setup_complete"] is True
     assert client.get("/setup").status_code == 303
 
-    blocked = client.post("/api/ask", json={"text": "CALL web.browse {}"})
+    blocked = client.post("/", data={"text": "CALL web.browse {}"}, headers=ACCEPT_JSON)
     assert blocked.json()["blocked"] is True
     logs = client.app.state.store.activity()
     assert any(r["action"] == "tool_call" and "not_allowed" in r["detail"] for r in logs), logs
 
-    clock = client.post("/api/ask", json={"text": "CALL clock.now {}"})
+    clock = client.post("/", data={"text": "CALL clock.now {}"}, headers=ACCEPT_JSON)
     assert clock.status_code == 200
     assert any(
         r["action"] == "tool_call" and "clock.now" in r["detail"] and "ok" in r["detail"]

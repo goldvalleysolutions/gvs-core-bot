@@ -14,7 +14,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from core.app import create_app
-from core.llm import check
 from core.llm.check import make_token
 from core.llm.providers import normalize
 from tests.conftest import SAMPLE_BOT, html_post, make_settings
@@ -297,38 +296,11 @@ def test_model_is_typed_input_with_suggestions(client: TestClient) -> None:
     page = client.get("/setup").text
     assert "<input id=model name=model type=text list=model-options" in page
     assert "<datalist id=model-options>" in page
-    assert "Load models" in page
+    assert "Load models" not in page and "id=load-models" not in page
+    assert "data-models-url='/setup/models'" in page
 
 
 def test_typed_model_id_is_saved(client: TestClient) -> None:
     _save_model(client, "openai_compat", "openrouter", "  meta-llama/llama-3.3-70b-instruct ")
     store = client.app.state.store
     assert store.get_setting("llm_model") == "meta-llama/llama-3.3-70b-instruct"
-
-
-def test_load_models_mocked(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[Any] = []
-
-    def fake(request: urllib.request.Request, timeout: int | None = None) -> FakeResponse:
-        seen.append(request)
-        body = {"data": [{"id": "x-ai/grok-4"}, {"id": "google/gemini-2.5-flash"}, {}]}
-        return FakeResponse(json.dumps(body).encode())
-
-    monkeypatch.setattr(urllib.request, "urlopen", fake)
-    resp = client.get("/setup/models")
-    assert resp.json() == {"models": ["google/gemini-2.5-flash", "x-ai/grok-4"]}
-    assert seen[0].full_url == check.OPENROUTER_MODELS_URL
-    assert seen[0].get_header("Authorization") is None  # public endpoint, no key sent
-
-
-def test_load_models_degrades(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    mock_net(monkeypatch, "connect")
-    resp = client.get("/setup/models")
-    assert resp.status_code == 200 and resp.json() == {"models": []}
-
-
-def test_load_models_needs_admin_after_setup(client: TestClient) -> None:
-    _save_model(client, "stub", "openrouter", "stub")
-    html_post(client, "/setup", {"step": "self_test"})
-    client.cookies.clear()
-    assert client.get("/setup/models").status_code == 403

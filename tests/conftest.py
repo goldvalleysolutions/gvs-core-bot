@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html as html_lib
+import re
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
@@ -104,3 +106,31 @@ def complete_setup(
             wiz["wiz_oncall"] = "555-0140"
         html_post(client, "/setup", wiz)
     html_post(client, "/setup", {"step": "self_test"})
+
+
+ACCEPT_JSON = {"accept": "application/json"}
+NEW_TOKEN_RE = re.compile(r"id=new-token-value>([^<]+)<")
+
+
+def chat(client: TestClient, text: str) -> dict[str, object]:
+    """One chat turn through the web UI's own JSON path (what bot.js uses)."""
+    resp = client.post("/", data={"text": text}, headers={"accept": "application/json"})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def admin_login(client: TestClient, password: str = "secret12") -> None:  # noqa: S107
+    html_post(client, "/admin/login", {"username": "admin", "password": password})
+
+
+def set_mcp_access(client: TestClient, access: str) -> object:
+    """Admin → MCP → Access: ``off`` or an MCP mode (session + CSRF)."""
+    return html_post(client, "/admin/mcp", {"access": access})
+
+
+def issue_mcp_token(client: TestClient, name: str = "ci", scope: str = "", days: str = "90") -> str:
+    """Admin → MCP → Add token; returns the one-time value from the reveal dialog."""
+    resp = html_post(client, "/admin/mcp/tokens", {"name": name, "scope": scope, "days": days})
+    found = NEW_TOKEN_RE.search(resp.text)  # type: ignore[attr-defined]
+    assert found, "no one-time token in the response"
+    return html_lib.unescape(found.group(1))

@@ -7,6 +7,7 @@ import hmac
 import secrets
 import time
 import uuid
+from contextvars import ContextVar
 from typing import Any
 from urllib.parse import urlparse
 
@@ -104,12 +105,59 @@ def mcp_status(store: BotStore) -> dict[str, Any]:
     return {"enabled": store.mcp_enabled(), "mode": store.mcp_mode()}
 
 
-def issue_token(store: BotStore, name: str) -> dict[str, str]:
+EXPIRY_DAYS = (7, 30, 90, 365, 0)  # 0 = never
+_token_scope: ContextVar[str] = ContextVar("mcp_token_scope", default="")
+
+
+def expires_at(days: int | str | None, now: float | None = None) -> float | None:
+    """Epoch seconds ``days`` from now; ``None`` (never) for 0 / blank / bad input."""
+    try:
+        n = int(days or 0)
+    except (TypeError, ValueError):
+        return None
+    return (now or time.time()) + n * 86400 if n > 0 else None
+
+
+def effective_mode(store: BotStore) -> str:
+    """The bot's MCP mode, narrowed to the calling token's scope (never widened)."""
+    mode = store.mcp_mode()
+    scope = _token_scope.get()
+    if scope in MCP_MODES and MCP_MODES.index(scope) < MCP_MODES.index(mode):
+        return scope
+    return mode
+
+
+def set_token_scope(scope: str) -> Any:
+    return _token_scope.set(scope)
+
+
+def reset_token_scope(marker: Any) -> None:
+    _token_scope.reset(marker)
+
+
+def issue_token(
+    store: BotStore, name: str, scope: str = "", days: int | str | None = 90
+) -> dict[str, Any]:
+    """New token. The raw value is returned once and only its SHA-256 is stored.
+
+    ``scope`` "" follows the bot's MCP access; a mode narrows it (never widens it).
+    """
+    if scope and scope not in MCP_MODES:
+        raise ValueError(f"scope must be one of {MCP_MODES}")
     raw = "mcp_" + secrets.token_urlsafe(32)
     tid = uuid.uuid4().hex
-    store.add_mcp_token(tid, name, hash_mcp_token(raw))
-    store.log("bot_admin", "mcp.token", f"issued name={name}", source="admin")
-    return {"id": tid, "name": name, "token": raw}
+    expires = expires_at(days)
+    store.add_mcp_token(tid, name, hash_mcp_token(raw), scope, expires)
+    store.log("bot_admin", "mcp.token", f"issued name={name} scope={scope}", source="admin")
+    return {"id": tid, "name": name, "token": raw, "scope": scope, "expires": expires}
+
+
+def set_token_expiry(store: BotStore, tid: str, days: int | str | None) -> dict[str, Any]:
+    expires = expires_at(days)
+    if not store.set_mcp_token_expiry(tid, expires):
+        return {"status": "missing"}
+    store.log("bot_admin", "mcp.token", f"expiry id={tid} days={days}", source="admin")
+    return {"status": "updated", "id": tid, "expires": expires}
 
 
 def revoke_token(store: BotStore, tid: str) -> dict[str, str]:
@@ -133,7 +181,14 @@ def verify_token(store: BotStore, raw: str) -> dict[str, Any] | None:
             match = row
     if match is None or match["revoked"]:
         return None
-    return {"id": match["id"], "name": match["name"], "revoked": match["revoked"]}
+    if match.get("expires") and float(match["expires"]) <= time.time():
+        return None
+    return {
+        "id": match["id"],
+        "name": match["name"],
+        "revoked": match["revoked"],
+        "scope": match.get("scope") or "",
+    }
 
 
 def _request_host(host: str) -> str:
@@ -184,7 +239,7 @@ class RateLimiter:
 def list_mcp_tools(
     store: BotStore, manifest: dict[str, Any] | None, allowed: list[str]
 ) -> list[dict[str, Any]]:
-    mode = store.mcp_mode()
+    mode = effective_mode(store)
     expose = set(mcp_expose(manifest))
     out: list[dict[str, Any]] = []
     for name in CORE_READ_TOOLS:
@@ -234,7 +289,7 @@ def call_mcp(
     allowed: list[str],
     manifest: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    mode = store.mcp_mode()
+    mode = effective_mode(store)
     expose = set(mcp_expose(manifest))
     store.log(actor, "mcp.call", f"tool={name}", source="mcp")
     if name == "get_request":
