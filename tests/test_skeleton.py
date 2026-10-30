@@ -110,10 +110,18 @@ def test_license_is_apache_2() -> None:
     assert "Copyright 2026 Gold Valley Solutions LLC" in (REPO / "NOTICE").read_text()
 
 
-def test_release_is_hard_gated_off() -> None:
+def test_release_publishes_only_on_push_to_main() -> None:
     text = (REPO / ".github" / "workflows" / "release.yml").read_text()
-    assert "PUBLISH_ENABLED: ${{ vars.PUBLISH_ENABLED }}" in text
-    assert 'if [[ "$PUBLISH_ENABLED" != "true" ]]; then' in text
+    assert "vars." not in text  # no repo-variable gate: merging to main is the switch
+    assert "vars.PUBLISH_ENABLED" not in text and "DOCKERHUB_NAMESPACE" not in text
+    assert "$PUBLISH_ENABLED" not in text
+    assert "ns=goldvalleysolutions" in text
+    assert 'if [[ "$EVENT" != "push" || "$REF" != "refs/heads/main" ]]; then' in text
+    assert "workflow_dispatch never publishes" in text
+    assert 'gh release view "$TAG"' in text and "Bump VERSION" in text
+    assert "secret DOCKERHUB_USERNAME" in text and "secret DOCKERHUB_TOKEN" in text
+    assert "branches: [main]" in text
+    assert ":latest" not in text
     assert text.count("if: steps.mode.outputs.push == 'true'") >= 2  # login + push + verify
     assert "if: steps.mode.outputs.release == 'true'" in text
     assert "type=cacheonly" in text

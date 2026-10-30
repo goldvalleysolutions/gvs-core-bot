@@ -5,7 +5,9 @@ Tags are `X.Y.Z` and `X.Y`; never `latest`. Bots pin `core: "X.Y"` in `bot.yaml`
 
 ## 0.3.0 — 2026-10-30
 
-First Docker Hub release: `goldvalleysolutions/core-bot:0.3.0` (and `:0.3`).
+First Docker Hub release: `goldvalleysolutions/core-bot:0.3.0` (and `:0.3`). Published
+by `release.yml` when this version is merged to `main` (no repo variables; manual runs
+are dry runs).
 
 ### Added
 - **Chat history and retention:** a conversation sidebar (new chat, rename, delete), the
