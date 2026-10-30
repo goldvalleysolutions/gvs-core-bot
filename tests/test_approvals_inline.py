@@ -220,3 +220,68 @@ def test_follow_up_failure_keeps_the_decision(
     assert "buy milk" in " ".join(store.list_notes())
     assert len(store.conversation_messages(out["conversation"])) == 3
     assert any(r["action"] == "llm_error" for r in store.activity())
+
+
+def _spy_inputs(monkeypatch) -> list[tuple[str, str, str]]:
+    """Every model input (system prompt, transcript, tool results and tool schemas) as text."""
+    from core.llm.stub import StubAdapter
+
+    seen: list[tuple[str, str, str]] = []
+    real = StubAdapter.chat
+
+    def spy(self, messages, tools, model=""):
+        blob = json.dumps([[m.role, m.content] for m in messages] + [tools], ensure_ascii=False)
+        system = next((m.content for m in messages if m.role == "system"), "")
+        seen.append(("followup" if not tools else "turn", blob, system))
+        return real(self, messages, tools, model)
+
+    monkeypatch.setattr(StubAdapter, "chat", spy)
+    return seen
+
+
+def test_leak_audit_pending_turn_never_reaches_model_input(
+    tmp_path: Path, sample_copy: Path, monkeypatch
+) -> None:
+    """Leak audit: a pending-approval turn or card text must not reach the model through
+    the transcript, summaries, facts, lessons, titles, the system prompt or tool schemas
+    (chat, approve follow-up, deny follow-up, a third request) nor MCP ``ask`` context."""
+    seen = _spy_inputs(monkeypatch)
+    client = _client(tmp_path, sample_copy)
+    admin_login(client)
+    store = client.app.state.store
+    # exercise the facts and lessons layers in the same turns
+    first = 'CALL notes {"text": "I am Mike, remember oat milk"}'
+    out = _chat(client, first)
+    conv = out["conversation"]
+    aid1 = _pending(client)["id"]
+    html_post(client, f"/chat/approvals/{aid1}", {"decision": "approve"})
+    _chat(client, 'CALL notes {"text": "gym"}', conv)
+    aid2 = _pending(client)["id"]
+    html_post(client, f"/chat/approvals/{aid2}", {"decision": "deny", "reason": "no"})
+    _chat(client, 'CALL notes {"text": "third"}', conv)
+    aid3 = _pending(client)["id"]
+    assert store.facts("admin:admin") or store.lessons("admin:admin")  # layers were written
+
+    store.set_mcp_enabled(True)
+    store.set_mcp_mode("write_with_approval")
+    allowed = json.loads(store.get_setting("tools_allowed"))
+    for text in ('CALL notes {"text": "via mcp"}', 'CALL notes {"text": "again"}'):
+        mcp_service.call_mcp(store, "ask", {"text": text}, "ci", allowed, None)
+
+    card_texts = {r["summary"] for r in store.list_approvals(None, 50)}
+    banned = [WAITING_REPLY, "Approval needed", "Waiting for the bot admin", aid1, aid2, aid3]
+    banned += sorted(card_texts)
+    kinds = [k for k, _, _ in seen]
+    assert kinds.count("turn") == 5 and kinds.count("followup") == 2
+    for kind, blob, system in seen:
+        for bad in banned:
+            if bad in card_texts:
+                # The card summary may reach the model only as the decided outcome (the
+                # follow-up's tool result, then that follow-up reply in the transcript),
+                # never via the system prompt (summaries, facts, lessons) or titles.
+                assert bad not in system, (kind, bad)
+                continue
+            assert bad not in blob, (kind, bad)
+    titles = " ".join(c["title"] for c in store.list_conversations("admin:admin"))
+    assert WAITING_REPLY not in titles and "Approval" not in titles
+    assert len(store.list_approvals("pending")) == 3  # 3rd chat + 2 MCP asks queued again
