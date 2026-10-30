@@ -127,3 +127,22 @@ def test_spend_cap(tmp_path: Path) -> None:
     assert result["cap_reached"] is True
     assert any(r["action"] == "cap_reached" for r in store.activity())
     assert "(stub)" in result["text"]
+
+
+def test_stub_runs_one_call_per_turn(tmp_path: Path) -> None:
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
+    complete_setup(client)
+    resp = client.post("/api/ask", json={"text": "CALL clock.now {}"})
+    assert resp.status_code == 200
+    assert resp.json()["text"].startswith("(stub) ")
+    logs = client.app.state.store.activity()
+    runs = [r for r in logs if r["action"] == "tool_call" and "tool=clock.now" in r["detail"]]
+    assert len(runs) == 1
+
+
+def test_refused_tool_replies_instead_of_500(tmp_path: Path) -> None:
+    client = app_client(SAMPLE_BOT, tmp_path / "data")
+    complete_setup(client)
+    resp = client.post("/api/ask", json={"text": 'CALL email.send {"to": "x@nowhere.test"}'})
+    assert resp.status_code == 200
+    assert "error" in resp.json()["text"]

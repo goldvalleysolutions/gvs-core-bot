@@ -16,6 +16,9 @@ class StubAdapter:
     def chat(self, messages: list[Message], tools: list[dict[str, Any]], model: str = "") -> Reply:
         last = next((m.content for m in reversed(messages) if m.role == "user"), "")
         system = next((m.content for m in messages if m.role == "system"), "")
+        if messages and messages[-1].role == "tool":
+            # One CALL per user turn: after the tool runs, echo its result.
+            return Reply(text=f"(stub) {messages[-1].content}")
         if last.startswith("CALL "):
             rest = last[5:]
             name, _, raw = rest.partition(" ")

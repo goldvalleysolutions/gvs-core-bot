@@ -62,6 +62,8 @@ def run_turn(
             except Blocked as exc:
                 blocked = True
                 result = str(exc)
+            except Exception as exc:  # tool refused or failed; reply instead of a 500
+                result = f"error: {exc}"
             messages.append(Message("assistant", f"tool {name}"))
             messages.append(Message("tool", result))
         reply_text = reply.text
