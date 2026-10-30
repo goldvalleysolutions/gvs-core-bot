@@ -43,7 +43,7 @@ def complete_setup_http(
 
     post(
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "secret12-long", "email": email},
+        {"step": "bot_admin", "username": "admin", "password": "abcdefghijkl", "email": email},
     )
     post("/setup", {"step": "model", "provider": "stub", "model": "stub", "spend_cap": "25"})
     payload = {"step": "connectors"}
@@ -69,7 +69,7 @@ def enable_mcp_http(client: httpx2.Client, mode: str = "read_only", name: str = 
     csrf = client.cookies.get("gvs_csrf") or ""
     client.post(
         "/admin/login",
-        data={"username": "admin", "password": "secret12-long", "csrf": csrf},
+        data={"username": "admin", "password": "abcdefghijkl", "csrf": csrf},
     )
     set_mcp_access_http(client, mode)
     return issue_token_http(client, name)

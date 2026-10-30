@@ -57,7 +57,7 @@ def fresh(tmp_path: Path) -> TestClient:
     data.mkdir()
     c = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     c.get("/setup")
-    html_post(c, "/setup", {"step": "bot_admin", "password": "secret12-long", "email": "a@b.c"})
+    html_post(c, "/setup", {"step": "bot_admin", "password": "abcdefghijkl", "email": "a@b.c"})
     html_post(c, "/setup", {"step": "access", "access_policy": "anyone"})
     return c
 
@@ -171,7 +171,7 @@ def test_admin_tab_masks_saved_key_and_gates_changes(tmp_path: Path) -> None:
     complete_setup(c)
     store = c.app.state.store
     store.put_secret("LLM_API_KEY", SECRET)
-    html_post(c, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(c, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     page = c.get("/admin").text
     assert SECRET not in page
     assert "placeholder='******'" in page and "data-model-gate" in page

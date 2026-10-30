@@ -97,11 +97,11 @@ def test_legacy_hash_verifies_and_is_rehashed_on_login(tmp_path: Path, sample_co
     import hashlib
 
     salt = b"0123456789abcdef"
-    dk = hashlib.pbkdf2_hmac("sha256", b"secret12-long", salt, LEGACY_ROUNDS)
+    dk = hashlib.pbkdf2_hmac("sha256", b"abcdefghijkl", salt, LEGACY_ROUNDS)
     legacy = salt.hex() + "$" + dk.hex()
     store.cx.execute("UPDATE users SET password_hash=? WHERE username='admin'", (legacy,))
     store.cx.commit()
-    assert needs_rehash(legacy) and verify_password("secret12-long", legacy)
+    assert needs_rehash(legacy) and verify_password("abcdefghijkl", legacy)
     admin_login(client)
     assert client.get("/admin").status_code == 200
     upgraded = store.user_by_name("admin")["password_hash"]
@@ -127,9 +127,7 @@ def test_setup_has_access_step_and_saves_choice(tmp_path: Path) -> None:
 
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     client.get("/setup")
-    html_post(
-        client, "/setup", {"step": "bot_admin", "password": "secret12-long", "email": "a@b.c"}
-    )
+    html_post(client, "/setup", {"step": "bot_admin", "password": "abcdefghijkl", "email": "a@b.c"})
     page = client.get("/setup").text
     assert "Who can use this bot?" in page and "value=signed_in" in page
     assert "Step 2 of" in page
@@ -222,7 +220,7 @@ def test_admin_panel_always_needs_admin_login(tmp_path, sample_copy) -> None:
     assert html_post(user, "/admin/users", {"action": "add"}).status_code == 404
     assert user.get("/admin/api-key").status_code == 404
     # an admin username can't sign in on the user page, and vice versa
-    assert _user_login(_fresh(client), "admin", "secret12-long").status_code == 401
+    assert _user_login(_fresh(client), "admin", "abcdefghijkl").status_code == 401
     other = _fresh(client)
     other.get("/admin/login")
     resp = html_post(other, "/admin/login", {"username": "dana", "password": "dana-pass-123"})
@@ -310,7 +308,7 @@ def test_admin_login_lockout(tmp_path, sample_copy) -> None:
     for _ in range(5):
         resp = html_post(other, "/admin/login", {"username": "admin", "password": "nope"})
     assert resp.status_code == 429
-    resp = html_post(other, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    resp = html_post(other, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     assert resp.status_code == 429
 
 
@@ -373,7 +371,7 @@ def test_https_adds_hsts_and_secure_cookies(tmp_path, sample_copy) -> None:
     secure.cookies.set("gvs_csrf", resp.cookies.get("gvs_csrf") or "", domain="bot.example")
     token = secure.cookies.get("gvs_csrf")
     login = secure.post(
-        "/admin/login", data={"username": "admin", "password": "secret12-long", "csrf": token}
+        "/admin/login", data={"username": "admin", "password": "abcdefghijkl", "csrf": token}
     )
     cookie = login.headers["set-cookie"]
     assert "gvs_sid=" in cookie and "Secure" in cookie and "Max-Age=86400" in cookie
@@ -389,7 +387,7 @@ def test_forwarded_proto_only_from_trusted_proxy(tmp_path, sample_copy, monkeypa
 
 def test_session_cookie_max_age(tmp_path, sample_copy) -> None:
     client = _client(tmp_path, sample_copy)
-    resp = html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    resp = html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     assert "Max-Age=86400" in resp.headers["set-cookie"]
 
 

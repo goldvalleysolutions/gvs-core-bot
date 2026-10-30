@@ -90,7 +90,7 @@ def test_api_tab_and_reference_page_are_gone(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     home = client.get("/").text
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     admin = client.get("/admin").text
     for text in (home, admin):
         compact = text.replace("'", "").replace('"', "")
@@ -104,7 +104,7 @@ def test_api_tab_and_reference_page_are_gone(tmp_path: Path) -> None:
 def test_admin_tabs_are_real_tabs_not_page_buttons(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     admin = client.get("/admin").text
     assert "role=tablist" in admin
     assert "data-tab=look" not in admin and "data-tab=api" not in admin
@@ -147,7 +147,7 @@ def _location(resp: Any) -> str:
 def test_admin_get_has_no_docs_iframe(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     admin = client.get("/admin").text
     assert "src=/docs" not in admin.replace("'", "").replace('"', "")
     assert "<iframe" not in admin.lower()
@@ -164,7 +164,7 @@ def _queue(client: Any, text: str) -> dict[str, Any]:
 def test_no_pending_list_above_tabs_badge_counts_instead(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     pending = _queue(client, "buy milk")
     admin = client.get("/admin").text
     assert "pending-approvals" not in admin and "Waiting for your approval" not in admin
@@ -179,7 +179,7 @@ def test_no_pending_list_above_tabs_badge_counts_instead(tmp_path: Path) -> None
 def test_mcp_post_returns_to_admin_tab(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     client.app.state.store.set_setting("ui_advanced", "1")  # MCP is an Advanced tab
     saved = html_post(client, "/admin/mcp", {"access": "read_only"})
     assert saved.status_code == 303  # type: ignore[attr-defined]

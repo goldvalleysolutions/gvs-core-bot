@@ -10,7 +10,7 @@ from tests.conftest import SAMPLE_BOT, app_client, complete_setup, html_post
 
 def _admin(client) -> str:  # type: ignore[no-untyped-def]
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     return client.get("/admin").text
 
 

@@ -56,9 +56,7 @@ def test_core_alone_setup_has_no_email_step(tmp_path: Path) -> None:
     number, total = _progress(page)
     assert total == len(steps) == len(_list_items(page)) == 4
     seen.append(number)
-    html_post(
-        client, "/setup", {"step": "bot_admin", "password": "secret12-long", "email": "a@b.c"}
-    )
+    html_post(client, "/setup", {"step": "bot_admin", "password": "abcdefghijkl", "email": "a@b.c"})
     html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     page = client.get("/setup", follow_redirects=True).text
     seen.append(_progress(page)[0])
@@ -75,7 +73,7 @@ def test_core_alone_setup_has_no_email_step(tmp_path: Path) -> None:
 def test_core_alone_admin_has_no_email_tab(tmp_path: Path) -> None:
     client = app_client(tmp_path / "no-bot", tmp_path)
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     for url in ("/admin", "/admin?tab=email"):
         page = client.get(url).text
         assert "Bot settings" in page
@@ -126,7 +124,7 @@ def test_no_email_bot_hides_tool_step_tab_health(sample_copy: Path, tmp_path: Pa
     )
     assert res["status"] == "error"
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     assert "data-tab=email" not in client.get("/admin").text
 
 
@@ -145,6 +143,6 @@ def test_hello_like_bot_has_email_step_tab_and_tool(tmp_path: Path) -> None:
     assert "email.send" in [t["name"] for t in list_mcp_tools(store, manifest, allowed)]
     assert client.get("/health").json()["connectors"]["smtp"]["status"] == "not_configured"
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     page = client.get("/admin?tab=email").text
     assert "data-tab=email" in page and "id=panel-email" in page and "SMTP_HOST" in page

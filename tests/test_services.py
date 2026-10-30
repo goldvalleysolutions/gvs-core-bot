@@ -31,7 +31,7 @@ def test_no_public_rest_api(tmp_path: Path) -> None:
     even for a signed-in bot admin. The web UI keeps working."""
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     for method, path in NO_PUBLIC_API:
         resp = client.request(method, path, json={"text": "x"})
         assert resp.status_code in (404, 405), (method, path, resp.status_code)
@@ -85,7 +85,7 @@ def _request(client: object, text: str) -> dict[str, object]:
 def test_approvals_queue(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     pending = _request(client, "buy milk")
     assert pending["status"] == "approval_required"
     page = client.get("/admin")
@@ -98,7 +98,7 @@ def test_approvals_queue(tmp_path: Path) -> None:
 def test_write_with_approval_rejected(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     pending = _request(client, "do not write this")
     assert pending["status"] == "approval_required"
     html_post(client, f"/chat/approvals/{pending['id']}", {"decision": "deny"})
@@ -124,7 +124,7 @@ def test_no_root_mention_client_pages(tmp_path: Path) -> None:
         resp = client.get(path)
         assert "root" not in resp.text.lower(), path
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     paths = ("/", "/admin", "/admin?tab=mcp", "/admin?tab=logs", "/health")
     for path in paths:
         resp = client.get(path)

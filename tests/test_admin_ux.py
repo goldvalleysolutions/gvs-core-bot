@@ -19,7 +19,7 @@ def _client(tmp_path: Path) -> TestClient:
 
 
 def _login(client: TestClient) -> None:
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
 
 
 def test_setup_values_populate_admin_after_setup(tmp_path: Path) -> None:
@@ -101,7 +101,7 @@ def test_setup_username_is_admin_and_notes_social_login(tmp_path: Path) -> None:
         {
             "step": "bot_admin",
             "username": "someone-else",
-            "password": "secret12-long",
+            "password": "abcdefghijkl",
             "email": "a@b.c",
         },
     )
@@ -140,7 +140,7 @@ def test_model_setup_uses_plain_labels_and_aligned_lists(tmp_path: Path) -> None
     html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "secret12-long", "email": "a@b.c"},
+        {"step": "bot_admin", "username": "admin", "password": "abcdefghijkl", "email": "a@b.c"},
     )
     html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     page = client.get("/setup").text
@@ -161,7 +161,7 @@ def test_smtp_setup_uses_helpers_and_default_port(tmp_path: Path) -> None:
     html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "secret12-long", "email": "a@b.c"},
+        {"step": "bot_admin", "username": "admin", "password": "abcdefghijkl", "email": "a@b.c"},
     )
     html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     html_post(
@@ -191,7 +191,7 @@ def test_admin_login_failure_keeps_form_and_toasts(tmp_path: Path) -> None:
     assert "name=password" in text
     assert "name=csrf" in text
     assert "<form" in text
-    retry = html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
+    retry = html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     assert retry.status_code == 303
     assert client.get("/admin").status_code == 200
 

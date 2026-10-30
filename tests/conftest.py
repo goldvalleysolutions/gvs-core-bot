@@ -93,7 +93,7 @@ def complete_setup(
     html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "secret12-long", "email": email},
+        {"step": "bot_admin", "username": "admin", "password": "abcdefghijkl", "email": email},
     )
     html_post(
         client,
@@ -128,7 +128,7 @@ def chat(client: TestClient, text: str) -> dict[str, object]:
     return resp.json()
 
 
-def admin_login(client: TestClient, password: str = "secret12-long") -> None:  # noqa: S107
+def admin_login(client: TestClient, password: str = "abcdefghijkl") -> None:  # noqa: S107
     html_post(client, "/admin/login", {"username": "admin", "password": password})
 
 

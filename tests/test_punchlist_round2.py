@@ -217,7 +217,7 @@ def test_setup_models_endpoint_and_no_load_button(
     html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "secret12-long", "email": "a@b.co"},
+        {"step": "bot_admin", "username": "admin", "password": "abcdefghijkl", "email": "a@b.co"},
     )
     html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     page = client.get("/setup").text
