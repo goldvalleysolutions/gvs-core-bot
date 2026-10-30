@@ -53,6 +53,7 @@ def tools_for_bot(names: list[str], manifest: dict[str, Any] | None) -> list[str
     schema={"type": "object", "properties": {}},
     kind="read",
     expose=["chat", "mcp"],
+    label="Checking the time",
 )
 def clock_now(store: Any = None, actor: str = "", **_: Any) -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -63,12 +64,19 @@ def clock_now(store: Any = None, actor: str = "", **_: Any) -> str:
     schema={"type": "object", "properties": {"text": {"type": "string"}}},
     kind="action",
     expose=["chat", "mcp"],
+    label="Using notes",
+    summarize=lambda a: "saving a note" if a.get("text") else "reading saved notes",
 )
 def notes(store: Any, text: str | None = None, actor: str = "", **_: Any) -> str:
     if text:
         store.add_note(text)
         return "saved"
     return "\n".join(store.list_notes()) or "(empty)"
+
+
+def _recipients(to: Any) -> str:
+    count = len([p for p in str(to or "").replace(";", ",").split(",") if p.strip()])
+    return f"to {count} recipient" + ("" if count == 1 else "s")  # never the address
 
 
 class EmailDisabled(ValueError):
@@ -105,6 +113,8 @@ def _smtp_settings(store: Any) -> dict[str, str]:
     },
     kind="action",
     expose=["chat", "mcp"],
+    label="Sending email",
+    summarize=lambda a: _recipients(a.get("to")),
 )
 def email_send(
     store: Any,

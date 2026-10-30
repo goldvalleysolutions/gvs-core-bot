@@ -17,4 +17,9 @@ def hours_today(store: Any = None, actor: str = "", **_: Any) -> str:
 
 
 if "hours.today" not in registered():
-    tool("hours.today", schema={"type": "object", "properties": {}}, kind="read")(hours_today)
+    tool(
+        "hours.today",
+        schema={"type": "object", "properties": {}},
+        kind="read",
+        label="Checking business hours",
+    )(hours_today)

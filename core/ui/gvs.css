@@ -483,3 +483,26 @@ img.avatar { background: #000; padding: 0.2rem; border: 1px solid hsla(0, 0%, 10
 .model-row { display: flex; gap: 0.5rem; align-items: center; }
 .model-row input { flex: 1 1 auto; min-width: 0; }
 body.auth main .model-row button { width: auto; flex: 0 0 auto; }
+
+/* Live activity steps (PR B): quiet list under the thinking dots, then "Show steps". */
+.msg.bot { flex-wrap: wrap; }
+.msg.thinking .bubble { display: flex; flex-direction: column; gap: 0.25rem; min-width: 10rem; }
+.thinking-label { color: var(--muted); font-size: 0.875rem; }
+.thinking-label:empty { display: none; }
+.activity { list-style: none; margin: 0; padding: 0; font-size: 0.875rem; }
+.activity:empty { display: none; }
+.activity .step { display: flex; gap: 0.25rem; align-items: baseline; color: #e2e8f0; padding: 0.125rem 0; }
+.activity .step::before { content: "○"; color: var(--accent); width: 1rem; flex: 0 0 1rem; }
+.activity .step[data-status=running]::before { content: "◌"; animation: gvs-dot 1.2s infinite; }
+.activity .step[data-status=done]::before { content: "✓"; }
+.activity .step[data-status=blocked]::before, .activity .step[data-status=failed]::before {
+  content: "!"; color: #f8a9b0;
+}
+.activity .step-detail { color: var(--muted); }
+details.steps { flex-basis: 100%; margin: 0.25rem 0 0 2.5rem; font-size: 0.875rem; }
+details.steps summary {
+  cursor: pointer; color: var(--accent); width: fit-content; border-radius: 0.5rem;
+  padding: 0.125rem 0.25rem;
+}
+details.steps .activity { margin-top: 0.25rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem;
+  background: hsla(0, 0%, 100%, 0.05); border: 1px solid hsla(0, 0%, 100%, 0.1); }

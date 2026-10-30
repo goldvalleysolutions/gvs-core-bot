@@ -47,7 +47,9 @@ def chat_window(
     thinking = (
         f"<li class='msg bot thinking' aria-live=polite>{BOT_AVATAR}"
         "<div class=bubble><span class=sr-only>Bot is thinking</span>"
-        "<span class=dots aria-hidden=true><i></i><i></i><i></i></span></div></li>"
+        "<span class=dots aria-hidden=true><i></i><i></i><i></i></span>"
+        "<span class=thinking-label></span>"
+        "<ol class=activity aria-label='What the bot is doing'></ol></div></li>"
     )
     return (
         f"<div class=chat>{empty}"

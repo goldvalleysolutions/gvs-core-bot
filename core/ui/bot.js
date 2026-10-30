@@ -141,6 +141,88 @@
     return li;
   }
 
+  /* Live activity steps (SSE over fetch). Labels and details come from tool metadata on
+     the server; raw arguments and results are never sent. */
+  function readEvents(stream, onEvent) {
+    var reader = stream.getReader();
+    var decoder = new TextDecoder();
+    var buffer = "";
+    var gotReply = false;
+    function pump() {
+      return reader.read().then(function (chunk) {
+        if (chunk.done) return gotReply;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        var frames = buffer.split("\n\n");
+        buffer = frames.pop();
+        frames.forEach(function (frame) {
+          var name = "message";
+          var data = "";
+          frame.split("\n").forEach(function (line) {
+            if (line.indexOf("event: ") === 0) name = line.slice(7);
+            else if (line.indexOf("data: ") === 0) data += line.slice(6);
+          });
+          if (!data) return;
+          try {
+            var parsed = JSON.parse(data);
+            if (name === "reply") gotReply = true;
+            onEvent(name, parsed);
+          } catch (err) { /* ignore a malformed frame */ }
+        });
+        return pump();
+      });
+    }
+    return pump();
+  }
+
+  function showStep(thinking, step) {
+    var label = thinking.querySelector(".thinking-label");
+    var list = thinking.querySelector(".activity");
+    if (!list) return;
+    if (step.type === "thinking") {
+      if (label) label.textContent = (step.label || "Thinking") + "…";
+      return;
+    }
+    var key = (step.label || "") + "|" + (step.detail || "");
+    var item = null;
+    [].forEach.call(list.children, function (li) {
+      if (li.getAttribute("data-key") === key && li.getAttribute("data-status") === "running") item = li;
+    });
+    if (!item) {
+      item = document.createElement("li");
+      item.setAttribute("data-key", key);
+      item.className = "step " + (step.kind === "read" ? "lookup" : "action");
+      var what = document.createElement("span");
+      what.className = "step-label";
+      what.textContent = step.label || "Working";
+      item.appendChild(what);
+      if (step.detail) {
+        var detail = document.createElement("span");
+        detail.className = "step-detail";
+        detail.textContent = " · " + step.detail;
+        item.appendChild(detail);
+      }
+      list.appendChild(item);
+    }
+    item.setAttribute("data-status", step.status || "running");
+    if (label && step.status === "running") label.textContent = (step.label || "Working") + "…";
+  }
+
+  function stepsToggle(steps) {
+    var box = document.createElement("details");
+    box.className = "steps";
+    var summary = document.createElement("summary");
+    summary.textContent = "Show steps (" + steps.length + ")";
+    box.appendChild(summary);
+    var list = document.createElement("ol");
+    list.className = "activity";
+    [].forEach.call(steps, function (li) { list.appendChild(li.cloneNode(true)); });
+    box.appendChild(list);
+    box.addEventListener("toggle", function () {
+      summary.textContent = (box.open ? "Hide steps (" : "Show steps (") + steps.length + ")";
+    });
+    return box;
+  }
+
   function bindChat() {
     var form = document.getElementById("chat-form");
     var input = document.getElementById("text");
@@ -165,27 +247,40 @@
       thinking.scrollIntoView({ block: "end" });
       input.value = "";
       send.disabled = true;
-      fetch(form.getAttribute("action") || window.location.pathname, {
+      var finish = function (data) {
+        var li = row("tpl-bot", data.text || "");
+        if (data.error) { li.classList.add("error"); li.setAttribute("role", "alert"); }
+        var steps = thinking.querySelectorAll(".activity li");
+        if (steps.length) li.appendChild(stepsToggle(steps));
+        thinking.replaceWith(li);
+      };
+      var fail = function () {
+        finish({ text: "The message didn't send. Check your connection and try again.", error: "network" });
+      };
+      var url = form.getAttribute("action") || window.location.pathname;
+      var body = new URLSearchParams({ text: text }).toString();
+      var canStream = !!(window.ReadableStream && window.TextDecoder);
+      fetch(url, {
         method: "POST",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-        body: new URLSearchParams({ text: text }).toString()
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: canStream ? "text/event-stream" : "application/json"
+        },
+        body: body
       })
         .then(function (resp) {
           if (!resp.ok) throw new Error("HTTP " + resp.status);
-          return resp.json();
+          var type = resp.headers.get("content-type") || "";
+          if (!canStream || type.indexOf("text/event-stream") < 0 || !resp.body) {
+            return resp.json().then(finish);
+          }
+          return readEvents(resp.body, function (name, data) {
+            if (name === "step") showStep(thinking, data);
+            if (name === "reply") finish(data);
+          }).then(function (gotReply) { if (!gotReply) fail(); });
         })
-        .then(function (data) {
-          var li = row("tpl-bot", data.text || "");
-          if (data.error) { li.classList.add("error"); li.setAttribute("role", "alert"); }
-          thinking.replaceWith(li);
-        })
-        .catch(function () {
-          var li = row("tpl-bot", "The message didn't send. Check your connection and try again.");
-          li.classList.add("error");
-          li.setAttribute("role", "alert");
-          thinking.replaceWith(li);
-        })
+        .catch(fail)
         .then(function () {
           send.disabled = false;
           input.focus();

@@ -18,6 +18,8 @@ class ToolSpec:
     schema: dict[str, Any] = field(default_factory=dict)
     kind: str = "action"
     expose: tuple[str, ...] = ("chat",)
+    label: str = ""  # friendly activity line, e.g. "Checking business hours"
+    summarize: Callable[[dict[str, Any]], str] | None = None  # safe detail, never raw args
 
 
 _REGISTRY: dict[str, ToolSpec] = {}
@@ -28,8 +30,14 @@ def tool(
     schema: dict[str, Any] | None = None,
     kind: str = "action",
     expose: list[str] | tuple[str, ...] = ("chat",),
+    label: str = "",
+    summarize: Callable[[dict[str, Any]], str] | None = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Register a tool. ``kind`` is ``read`` or ``action`` (AC-29)."""
+    """Register a tool. ``kind`` is ``read`` or ``action`` (AC-29).
+
+    ``label`` is the friendly line shown in chat activity steps; ``summarize(args)``
+    returns a short, PII-free detail. Without it only argument *names* are shown.
+    """
 
     if kind not in KINDS:
         raise ValueError(f"kind must be read or action, not {kind!r}")
@@ -37,7 +45,7 @@ def tool(
     def register(fn: Callable[..., Any]) -> Callable[..., Any]:
         if name in _REGISTRY:
             raise ValueError(f"tool '{name}' is already registered")
-        _REGISTRY[name] = ToolSpec(name, fn, schema or {}, kind, tuple(expose))
+        _REGISTRY[name] = ToolSpec(name, fn, schema or {}, kind, tuple(expose), label, summarize)
         return fn
 
     return register
@@ -49,6 +57,27 @@ def registered() -> tuple[str, ...]:
 
 def get_spec(name: str) -> ToolSpec | None:
     return _REGISTRY.get(name)
+
+
+def describe(name: str, args: dict[str, Any]) -> dict[str, str]:
+    """Friendly, secret- and PII-safe description of a tool call for activity steps.
+
+    Raw argument values are never returned: only the tool's own ``summarize`` text
+    (which must not echo values) or the argument names.
+    """
+    spec = _REGISTRY.get(name)
+    words = name.replace(".", " ").replace("_", " ").strip()
+    label = (spec.label if spec and spec.label else "") or f"Using {words}"
+    kind = spec.kind if spec else "action"
+    detail = ""
+    if spec and spec.summarize:
+        try:
+            detail = str(spec.summarize(dict(args or {})))[:80]
+        except Exception:
+            detail = ""
+    elif args:
+        detail = "with " + ", ".join(sorted(str(k) for k in args)[:4])
+    return {"label": label, "detail": detail, "kind": kind}
 
 
 def schemas_for(names: list[str]) -> list[dict[str, Any]]:
