@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-ENTRY_POINT_GROUP = "gvs_bot_core.tools"
+ENTRY_POINT_GROUP = "gvs_core_bot.tools"
 BUILTIN_TOOLS: tuple[str, ...] = ("clock.now", "notes", "email.send")
 KINDS = ("read", "action")
 

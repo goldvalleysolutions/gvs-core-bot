@@ -1,7 +1,7 @@
 # AGENTS.md: rules for anyone (human or bot) changing this repo
 
-`gvs-bot-core` is the **Gold Valley Bots** core ("One job each"): a stable base
-image, `ghcr.io/goldvalleysolutions/bot-core:<X.Y.Z>` (also tagged `X.Y` and
+`gvs-core-bot` is the **Gold Valley Bots** core ("One job each"): a stable base
+image, `ghcr.io/goldvalleysolutions/core-bot:<X.Y.Z>` (also tagged `X.Y` and
 `sha-<7>`; never `latest`). Each product is a "[Job] Bot" in its own repo,
 image `<ns>/<slug>-bot`, that builds `FROM` a pinned core version (`ARG CORE` +
 `core:` in `bot.yaml`) and extends it only through the extension points in
@@ -69,7 +69,7 @@ header; copied files keep theirs. The repo is private until launch.
   Mike sets the repo variable `PUBLISH_ENABLED=true` (plus `DOCKERHUB_NAMESPACE` and the
   `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets). Never flip it yourself. Nothing goes
   to Docker Hub until then. **Never `latest`.**
-- GHCR (`ghcr.io/goldvalleysolutions/bot-core`, tags `sha-*` and `X.Y`) is the `publish`
+- GHCR (`ghcr.io/goldvalleysolutions/core-bot`, tags `sha-*` and `X.Y`) is the `publish`
   job in `publish.yml`: push to `test` (paths: source, Dockerfile, deps), only when
   Mike sets `GHCR_PUBLISH_ENABLED=true`. `packages: write` is on that job only.
   The package is private (one-time GitHub UI: Visibility=Private + Manage Actions

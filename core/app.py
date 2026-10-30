@@ -130,7 +130,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else:
             yield
 
-    app = FastAPI(title="gvs-bot-core", version=settings.version, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(title="gvs-core-bot", version=settings.version, redoc_url=None, lifespan=lifespan)
 
     def is_configured() -> bool:
         return store.is_configured()
@@ -303,4 +303,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 try:
     app = create_app()
 except OSError:
-    app = FastAPI(title="gvs-bot-core")
+    app = FastAPI(title="gvs-core-bot")

@@ -1,4 +1,4 @@
-# PRs go to `test`. Docker bumps CORE when bot-core publishes a new X.Y.
+# PRs go to `test`. Docker bumps CORE when core-bot publishes a new X.Y.
 version: 2
 updates:
   - package-ecosystem: docker

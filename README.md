@@ -1,14 +1,14 @@
 # Gold Valley Bots · Bot Core
 
-The stable core image every **[Job] Bot** builds on (`gvs-bot-core`). One image,
+The stable core image every **[Job] Bot** builds on (`gvs-core-bot`). One image,
 first-boot `/setup`, memory, an allowlisted tool set, and the Gold Valley
 Solutions theme. Product bots live in their own repos and copy files into `/bot`.
 
 > **Status: core 0.2.0 on `test`.** `/setup`, chat, bot admin, the GVS signed-token
 > login (`cli/gvs-root`), REST + OpenAPI, MCP at `/mcp` (off by default), and
 > `/health` are in this build. `make new-bot SLUG=<slug>` writes a whole bot repo
-> (Dockerfile `FROM bot-core`, `bot/`, Makefile, manual-only CI). **There is no public Docker
-> Hub image yet.** GHCR (`ghcr.io/goldvalleysolutions/bot-core`) publishes from
+> (Dockerfile `FROM core-bot`, `bot/`, Makefile, manual-only CI). **There is no public Docker
+> Hub image yet.** GHCR (`ghcr.io/goldvalleysolutions/core-bot`) publishes from
 > the `publish.yml` workflow on push to `test` only when Mike sets
 > `GHCR_PUBLISH_ENABLED`. Docker Hub stays gated off (`PUBLISH_ENABLED`). Until
 > then, build it locally.
@@ -20,11 +20,11 @@ _Screenshot: first-boot `/setup` and chat after the self-test._
 Until publishing is on, build the core yourself (Docker or Colima, arm64 or amd64):
 
 ```bash
-git clone git@github.com:goldvalleysolutions/gvs-bot-core.git
-cd gvs-bot-core
-make build          # bot-core:0.2.0 (+ :0.2, :local)
+git clone git@github.com:goldvalleysolutions/gvs-core-bot.git
+cd gvs-core-bot
+make build          # core-bot:0.2.0 (+ :0.2, :local)
 docker run -d -p 8080:8080 -v hello-bot-data:/data \
-  -v "$PWD/tests/fixtures/sample-bot:/bot:ro" bot-core:local
+  -v "$PWD/tests/fixtures/sample-bot:/bot:ro" core-bot:local
 ```
 
 Open <http://localhost:8080>. **The first thing you see is the setup screen** (`/setup`):
@@ -45,7 +45,7 @@ REST with OpenAPI at `/docs`. MCP is off until the bot admin enables it at `/adm
 and issues a token; see [docs/mcp.md](docs/mcp.md) for what goes through MCP vs REST.
 
 A real product bot (Hello, Inbox Assistant, Front Desk, Manuals Expert) is its own
-repo: `COPY bot/ /bot/` on top of `FROM ghcr.io/goldvalleysolutions/bot-core:0.2`.
+repo: `COPY bot/ /bot/` on top of `FROM ghcr.io/goldvalleysolutions/core-bot:0.2`.
 
 ## What it can do
 
@@ -92,7 +92,7 @@ root. A **Powered by Gold Valley Solutions** footer always shows.
 | Item | Where | Notes |
 |---|---|---|
 | Bot manifest | `bot/bot.yaml` in the bot repo; fixture `tests/fixtures/sample-bot/bot.yaml` | Validated by `make lint-bot BOT=<path>` against `schema/bot.schema.json` |
-| Images | `ghcr.io/goldvalleysolutions/bot-core`, `<slug>-bot` | Bot images build `FROM` a pinned core `X.Y` (`ARG CORE`, `core:` in `bot.yaml`); see [docs/extending.md](docs/extending.md) |
+| Images | `ghcr.io/goldvalleysolutions/core-bot`, `<slug>-bot` | Bot images build `FROM` a pinned core `X.Y` (`ARG CORE`, `core:` in `bot.yaml`); see [docs/extending.md](docs/extending.md) |
 | Data | `/data/bot.db` + `/data/bot.key` | **One** SQLite DB for settings, encrypted secrets, role/skill edits, memory, chat history and logs. Master key is 0600. Image role and skill files are seeded into it on first boot. Delete the volume to start over |
 | Port | `8080` | Runs as a non-root user |
 | API | `/reference` (chrome) · `/docs` (Swagger) | REST + OpenAPI (FastAPI) |
@@ -130,12 +130,12 @@ Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 ## Development
 
 ```bash
-git clone git@github.com:goldvalleysolutions/gvs-bot-core.git && cd gvs-bot-core
+git clone git@github.com:goldvalleysolutions/gvs-core-bot.git && cd gvs-core-bot
 python3.12 -m venv .venv && . .venv/bin/activate
 make install        # pinned, hash-checked dev dependencies
 make check          # ruff + pytest + pip-audit + lint-bot
-make smoke          # docker build bot-core, /health = 200 within 60 s
-make mcp-e2e        # official MCP client against bot-core:local + sample-bot
+make smoke          # docker build core-bot, /health = 200 within 60 s
+make mcp-e2e        # official MCP client against core-bot:local + sample-bot
 make new-bot SLUG=demo   # write a whole bot repo (or: python scripts/new_bot.py demo)
 make scaffold-smoke # throwaway repo: lint, tests, /setup green
 ```

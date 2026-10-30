@@ -1,4 +1,4 @@
-# gvs-bot-core (Gold Valley Bots core) developer commands. Run `make help` for the list.
+# gvs-core-bot (Gold Valley Bots core) developer commands. Run `make help` for the list.
 PYTHON ?= python3
 BOT ?=
 DEST ?=
@@ -47,15 +47,15 @@ secrets: ## gitleaks scan of the git history and working tree
 	gitleaks git --redact --no-banner .
 	gitleaks dir --redact --no-banner .
 
-build: ## Build bot-core:$(VERSION), :$(MINOR), :local (PLATFORM=linux/arm64 optional)
-	docker build $(PLATFORM_FLAG) -t bot-core:$(VERSION) -t bot-core:$(MINOR) -t bot-core:local \
-	  --build-arg CORE_VERSION=$(VERSION) --build-arg IMAGE_TAG=bot-core:$(VERSION)-local .
+build: ## Build core-bot:$(VERSION), :$(MINOR), :local (PLATFORM=linux/arm64 optional)
+	docker build $(PLATFORM_FLAG) -t core-bot:$(VERSION) -t core-bot:$(MINOR) -t core-bot:local \
+	  --build-arg CORE_VERSION=$(VERSION) --build-arg IMAGE_TAG=core-bot:$(VERSION)-local .
 
 smoke: build ## Build, import cryptography _rust, /health = 200 within 60 s
-	scripts/smoke.sh bot-core:local 18080 60
+	scripts/smoke.sh core-bot:local 18080 60
 
 mcp-e2e: ## Official MCP client against a running image (used by CI mcp-e2e)
-	$(PYTHON) scripts/mcp_e2e.py --image bot-core:local --bot tests/fixtures/sample-bot
+	$(PYTHON) scripts/mcp_e2e.py --image core-bot:local --bot tests/fixtures/sample-bot
 
 scaffold-smoke: ## Generate a throwaway bot repo, lint, and prove /setup (KEEP=1 to leave DEST)
 	$(PYTHON) scripts/new_bot.py scaffold-smoke --dest "$(or $(DEST),./gvs-scaffold-smoke-bot)" --force

@@ -134,7 +134,7 @@ def validate_manifest(data: Any, bot_dir: Path, core_version: str | None = None)
         if core_version and not core_satisfies(data["core"], core_version):
             problems.append(
                 f"core: bot pins core {data['core']!r} but this core is {core_version}; "
-                "rebuild the bot FROM a matching bot-core"
+                "rebuild the bot FROM a matching core-bot"
             )
         problems.extend(_mcp_expose_problems(data))
     return problems

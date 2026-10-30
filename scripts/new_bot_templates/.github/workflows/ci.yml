@@ -1,6 +1,6 @@
 # Generated bot checks, manual only (gvs-factory CI minutes standard v2).
 # Checks run locally before merge (scripts/verify-local.sh); run this by
-# workflow_dispatch for a one-off. Needs GHCR read of bot-core.
+# workflow_dispatch for a one-off. Needs GHCR read of core-bot.
 name: ci
 
 on:

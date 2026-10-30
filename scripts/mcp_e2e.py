@@ -39,7 +39,7 @@ def wait_health(url: str, timeout: int) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--image", default="bot-core:local")
+    parser.add_argument("--image", default="core-bot:local")
     parser.add_argument("--bot", default=str(REPO / "tests" / "fixtures" / "sample-bot"))
     parser.add_argument("--port", type=int, default=18090)
     parser.add_argument("--timeout", type=int, default=60)

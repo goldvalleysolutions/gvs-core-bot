@@ -1,6 +1,6 @@
 # Extending the core: how a [Job] Bot is built
 
-The core is a **stable base image**, `ghcr.io/goldvalleysolutions/bot-core:<X.Y.Z>`
+The core is a **stable base image**, `ghcr.io/goldvalleysolutions/core-bot:<X.Y.Z>`
 (also tagged `X.Y` and `sha-<7>`; never `latest`). A bot image builds `FROM` a
 pinned core `X.Y` and adds files under `/bot`. It never patches core code;
 needing more is a core change with a new core version, never a fork.
@@ -16,7 +16,7 @@ make new-bot SLUG=demo          # or: python scripts/new_bot.py demo
 # writes ./gvs-demo-bot/ (Dockerfile, bot/, Makefile, manual-only CI)
 make lint-bot BOT=gvs-demo-bot/bot
 make test
-cd gvs-demo-bot && make build CORE_IMAGE=bot-core:0.2
+cd gvs-demo-bot && make build CORE_IMAGE=core-bot:0.2
 docker run -d -p 8080:8080 -v demo-bot-data:/data demo-bot
 # open http://localhost:8080 → /setup, stub model, self-test green
 ```
@@ -28,20 +28,20 @@ proves that path. Product bots live in their own GitHub repos
 
 ```dockerfile
 ARG CORE=0.2                    # pin X.Y (picks up patches); never latest
-ARG CORE_IMAGE=ghcr.io/goldvalleysolutions/bot-core:${CORE}
+ARG CORE_IMAGE=ghcr.io/goldvalleysolutions/core-bot:${CORE}
 FROM ${CORE_IMAGE}
 COPY bot/ /bot/
 ```
 
-Local `make build` in this core repo tags `bot-core:<X.Y>` so a bot checkout can
-`make build CORE_IMAGE=bot-core:0.2` without a registry. Do not use
+Local `make build` in this core repo tags `core-bot:<X.Y>` so a bot checkout can
+`make build CORE_IMAGE=core-bot:0.2` without a registry. Do not use
 `FROM ${CORE_IMAGE}:${CORE} AS base` / `FROM base`.
 
 `bot.yaml` pins the same version: `core: "0.2"`. The core refuses to start (and
 `/health` returns 503) if it doesn't satisfy the pin: 0.x needs the same minor, from
 1.0 on, the same major and a minor at or above the pin.
 
-Names: core repo `gvs-bot-core`; core image `bot-core`; bot image `<ns>/<slug>-bot`
+Names: core repo `gvs-core-bot`; core image `core-bot`; bot image `<ns>/<slug>-bot`
 (product "[Job] Bot"); bot files at repo-root `bot/`. Example: slug `hello` →
 `gvs-hello-bot` → `<ns>/hello-bot` ("Hello Bot").
 
@@ -50,7 +50,7 @@ Names: core repo `gvs-bot-core`; core image `bot-core`; bot image `<ns>/<slug>-b
 | A bot adds | Where | Contract | Status |
 |---|---|---|---|
 | Role, skills, theme, demo | `/bot/role.md`, `skills/*/SKILL.md`, `theme.yaml`, `demo/` | `bot.yaml` validated against `schema/bot.schema.json` | schema + `make lint-bot` |
-| Tools | `/bot/tools/*.py` (0-3) or a package in the `gvs_bot_core.tools` entry-point group | `@tool("name")` from `core.sdk`; offered only if listed in `tools_allowed`, others refused + logged `blocked` | decorator + registry |
+| Tools | `/bot/tools/*.py` (0-3) or a package in the `gvs_core_bot.tools` entry-point group | `@tool("name")` from `core.sdk`; offered only if listed in `tools_allowed`, others refused + logged `blocked` | decorator + registry |
 | Services (routes, jobs) | `/bot/services/*.py`, `services: services/` | module exposes `router` (FastAPI, mounted under `/r/<slug>/`) and/or `jobs` | contract only |
 | Connectors | `/bot/connectors/*.py`, listed under `connectors` | subclass `core.sdk.connector.Connector` (stub + live); secret **names** in `bot.yaml` | contract only |
 | Setup steps | `/bot/wizard/*.yaml`, listed under `wizard` | extra steps appended to the core first-boot `/setup` flow | contract only |
@@ -89,11 +89,11 @@ check.
 ## GHCR (one-time, Mike)
 
 The `publish` job in `.github/workflows/publish.yml` pushes
-`ghcr.io/goldvalleysolutions/bot-core` (`sha-<7>` and `X.Y`) on push to `test`
+`ghcr.io/goldvalleysolutions/core-bot` (`sha-<7>` and `X.Y`) on push to `test`
 when `GHCR_PUBLISH_ENABLED=true`. Actions has no REST API for package visibility;
 do not add a visibility step (it would fail the publish).
 
-Once, in GitHub → Packages → **bot-core**:
+Once, in GitHub → Packages → **core-bot**:
 
 1. **Visibility** = Private
 2. **Manage Actions access** — grant **read** to the four bot repos:
