@@ -83,11 +83,12 @@ header; copied files keep theirs. The repo is private until launch.
 - Branch from `test` (`feat/...`, `fix/...`), open the PR **to `test`**.
 - Merge to `test` only after the four-lens review is all PASS and the Local verification block is PASS.
 - **Only Mike merges `test` -> `main`**, and nobody else commits to `main`.
-- `release.yml` is **hard-gated off**: on `main` it always does a multi-arch dry-run build, and
-  pushes to Docker Hub (`X.Y.Z`, `X.Y`) + creates GitHub release `vX.Y.Z` only when
-  Mike sets the repo variable `PUBLISH_ENABLED=true` (plus `DOCKERHUB_NAMESPACE` and the
-  `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets). Never flip it yourself. Nothing goes
-  to Docker Hub until then. **Never `latest`.**
+- `release.yml`: **merging to `main` is the publish switch** (only Mike merges to `main`).
+  On push to `main` it builds multi-arch and pushes `goldvalleysolutions/core-bot`
+  (`X.Y.Z`, `X.Y`), verifies both arches and creates GitHub release `vX.Y.Z`, when the
+  `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets exist and `vX.Y.Z` is not released yet;
+  otherwise it builds only, with a notice (bump VERSION / which secret is missing).
+  `workflow_dispatch` is always a dry run. No repo variables. **Never `latest`.**
 - GHCR (`ghcr.io/goldvalleysolutions/core-bot`, tags `sha-*` and `X.Y`) is the `publish`
   job in `publish.yml`: push to `test` (paths: source, Dockerfile, deps), only when
   Mike sets `GHCR_PUBLISH_ENABLED=true`. `packages: write` is on that job only.

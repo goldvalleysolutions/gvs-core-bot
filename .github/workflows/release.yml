@@ -1,14 +1,12 @@
-# Release workflow, HARD-GATED OFF until Mike enables publishing (standard B4.3).
-# Runs on push to main (only Mike merges test -> main) and on manual dispatch.
-# It ALWAYS builds linux/amd64 + linux/arm64 as a dry run. It pushes the core
-# <ns>/core-bot as X.Y.Z and X.Y (from VERSION, never latest) and creates GitHub
-# release vX.Y.Z ONLY when ALL of these hold:
-#   - repo variable PUBLISH_ENABLED == 'true'   (default: unset = off)
-#   - repo variable DOCKERHUB_NAMESPACE is set
+# Release workflow. Merging to main IS the publish switch (only Mike merges test -> main).
+# It always builds linux/amd64 + linux/arm64. On push to main it pushes the core
+# goldvalleysolutions/core-bot as X.Y.Z and X.Y (from VERSION, never latest), verifies both
+# arches, and creates GitHub release vX.Y.Z ONLY when:
 #   - repo secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are set
 #   - release vX.Y.Z does not exist yet
-# Otherwise it prints a notice saying why and pushes nothing.
-# Nothing goes to Docker Hub while this gate is off. GHCR test tags are the
+# Otherwise it is a build-only run with a notice saying why (already released -> bump
+# VERSION; secrets missing -> which ones). workflow_dispatch is ALWAYS a dry run (build,
+# never push), so a manual run from any branch cannot publish. GHCR test tags are the
 # `publish` job in publish.yml (push to test, GHCR_PUBLISH_ENABLED).
 name: release
 
@@ -50,27 +48,26 @@ jobs:
       - name: Publish or dry run?
         id: mode
         env:
-          PUBLISH_ENABLED: ${{ vars.PUBLISH_ENABLED }}
-          NS: ${{ vars.DOCKERHUB_NAMESPACE }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           HAS_USERNAME: ${{ secrets.DOCKERHUB_USERNAME != '' }}
           HAS_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ steps.version.outputs.version }}
         run: |
-          push=false; ns=dry-run; release=false
+          ns=goldvalleysolutions; push=false; release=false
           missing=()
-          [[ -n "$NS" ]] || missing+=("variable DOCKERHUB_NAMESPACE")
           [[ "$HAS_USERNAME" == "true" ]] || missing+=("secret DOCKERHUB_USERNAME")
           [[ "$HAS_TOKEN" == "true" ]] || missing+=("secret DOCKERHUB_TOKEN")
-          if [[ "$PUBLISH_ENABLED" != "true" ]]; then
-            echo "::notice title=Dry run (publishing disabled)::Repo variable PUBLISH_ENABLED is not 'true'. Images are built for linux/amd64 + linux/arm64 but NOT pushed, and no GitHub release is created. Only Mike enables publishing."
+          if [[ "$EVENT" != "push" || "$REF" != "refs/heads/main" ]]; then
+            echo "::notice title=Dry run (manual run)::workflow_dispatch never publishes. Images are built for linux/amd64 + linux/arm64 but NOT pushed, and no GitHub release is created. Publishing happens only when Mike merges to main."
           elif gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::notice title=Already released::$TAG already exists. Bump VERSION to publish; images are built but nothing is pushed."
           elif (( ${#missing[@]} )); then
             list="$(IFS=,; echo "${missing[*]}")"
-            echo "::notice title=Dry run (push skipped)::PUBLISH_ENABLED is on but ${list//,/, } is missing. Images are built but not pushed, and no GitHub release is created."
+            echo "::notice title=Build only (secrets missing)::${list//,/, } is missing. Images are built but not pushed, and no GitHub release is created."
           else
-            push=true; ns="$NS"; release=true
+            push=true; release=true
           fi
           { echo "push=$push"; echo "ns=$ns"; echo "release=$release"; } >> "$GITHUB_OUTPUT"
 

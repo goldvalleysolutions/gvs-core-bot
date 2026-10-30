@@ -10,8 +10,8 @@ Solutions theme. Product bots live in their own repos and copy files into `/bot`
 > `make new-bot SLUG=<slug>` writes a whole bot repo (Dockerfile `FROM core-bot`, `bot/`,
 > Makefile, manual-only CI). **Docker Hub:** the first public release is
 > `goldvalleysolutions/core-bot:0.3.0` (also `goldvalleysolutions/core-bot:0.3`; never
-> `latest`), published by the `release.yml` workflow once Mike enables it
-> (`PUBLISH_ENABLED`). GHCR (`ghcr.io/goldvalleysolutions/core-bot`) publishes from
+> `latest`), published by `release.yml` when Mike merges to `main` (merging to `main` is
+> the publish switch; manual runs are dry runs). GHCR (`ghcr.io/goldvalleysolutions/core-bot`) publishes from
 > `publish.yml` on push to `test` when `GHCR_PUBLISH_ENABLED` is set. Changes:
 > [CHANGELOG.md](CHANGELOG.md).
 
