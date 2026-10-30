@@ -13,6 +13,7 @@ from core.llm import get_adapter
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME, model_fields, smtp_fields
 from core.setup.middleware import SETUP_PATH
+from core.tools.builtins import EMAIL_CONNECTOR, EMAIL_SECRETS, email_enabled
 from core.ui.html import chrome_nav, esc, labeled, page, rejected
 
 router = APIRouter()
@@ -30,10 +31,24 @@ def _plain(name: str) -> str:
     return CONNECTOR_LABELS.get(name, name.replace("_", " ").replace(".", " ").lower())
 
 
+def setup_connectors(manifest: dict[str, Any] | None) -> dict[str, Any]:
+    """Connectors the setup asks for. The mail server only when the bot uses email.
+
+    A bot that lists ``email.send`` without an ``smtp`` connector still gets the
+    mail step; a bot without email (or core alone) never sees it.
+    """
+    connectors = dict((manifest or {}).get("connectors") or {})
+    if not email_enabled(manifest):
+        connectors.pop(EMAIL_CONNECTOR, None)
+    elif EMAIL_CONNECTOR not in connectors:
+        connectors[EMAIL_CONNECTOR] = {"mode": "stub", "secrets": list(EMAIL_SECRETS)}
+    return connectors
+
+
 def setup_steps(manifest: dict[str, Any] | None) -> list[str]:
     """One plain-language line per setup screen, so "Step N of M" matches the list."""
     steps = list(BASE_STEPS)
-    connectors = list((manifest or {}).get("connectors", {}))
+    connectors = list(setup_connectors(manifest))
     if connectors:
         steps.append("Set up " + ", ".join(_plain(n) for n in connectors) + ", optional")
     bot_steps = [s for s in (manifest or {}).get("wizard", []) if s not in CORE_STEP_NAMES]
@@ -62,7 +77,7 @@ def _title(manifest: dict[str, Any] | None) -> str:
 
 def _form_keys(manifest: dict[str, Any] | None, loaded: dict[str, Any] | None) -> list[str]:
     keys = ["bot_admin", "model"]
-    if (manifest or {}).get("connectors"):
+    if setup_connectors(manifest):
         keys.append("connectors")
     if loaded and loaded.get("wizard"):
         keys.append("wizard")
@@ -116,6 +131,9 @@ def setup_page(request: Request) -> Response:
     step = _current(store)
     steps = setup_steps(manifest)
     token = csrf.field(request)
+    if step == "connectors" and not setup_connectors(manifest):
+        _advance(store, "wizard" if state.loaded.get("wizard") else "self_test")
+        return RedirectResponse(SETUP_PATH, status_code=303)
     if step == "wizard" and not (state.loaded.get("wizard") or []):
         _advance(store, "self_test")
         return RedirectResponse(SETUP_PATH, status_code=303)
@@ -150,7 +168,7 @@ def setup_page(request: Request) -> Response:
         )
     elif step == "connectors":
         fields = []
-        for name, conn in (manifest or {}).get("connectors", {}).items():
+        for name, conn in setup_connectors(manifest).items():
             fields.append(f"<h2>{esc(_plain(name).capitalize())}</h2>")
             secrets = conn["secrets"]
             if secrets and all(item.startswith("SMTP_") for item in secrets):
@@ -162,7 +180,12 @@ def setup_page(request: Request) -> Response:
             f"<form method=post>{token}<input type=hidden name=step value=connectors>"
             + "".join(fields)
             + "<p><button>Save and continue</button></p>"
-            "<p class=muted>Leave blank to skip; email stays disabled until mail is set.</p></form>"
+            + (
+                "<p class=muted>Leave blank to skip; email stays disabled until mail is set.</p>"
+                if email_enabled(manifest)
+                else "<p class=muted>Leave blank to skip.</p>"
+            )
+            + "</form>"
         )
     elif step == "wizard":
         bits = []
@@ -228,9 +251,12 @@ async def setup_post(request: Request) -> Response:
         store.set_setting("spend_cap", form.get("spend_cap") or "25")
         if form.get("api_key"):
             store.put_secret("LLM_API_KEY", form["api_key"])
-        _advance(store, "connectors")
+        if setup_connectors(manifest):
+            _advance(store, "connectors")
+        else:
+            _advance(store, "wizard" if state.loaded.get("wizard") else "self_test")
     elif current == "connectors":
-        for conn in (manifest or {}).get("connectors", {}).values():
+        for conn in setup_connectors(manifest).values():
             for secret in conn["secrets"]:
                 if form.get(secret):
                     store.put_secret(secret, form[secret])

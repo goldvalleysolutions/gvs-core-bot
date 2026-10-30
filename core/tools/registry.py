@@ -81,6 +81,8 @@ def call(
 ) -> str:
     if name not in allowed:
         store.log(actor, "tool_call", f"tool={name} reason=not_allowed", source=source)
+        if name == "email.send":
+            raise Blocked("email is not available for this bot")
         raise Blocked(f"tool '{name}' is not allowed")
     spec = _REGISTRY.get(name)
     if spec is None:

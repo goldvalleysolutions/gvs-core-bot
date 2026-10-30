@@ -33,7 +33,9 @@ def panel_hidden(name: str, active: str) -> str:
     return "" if name == active else " hidden"
 
 
-def active_tab(raw: str | None) -> str:
+def active_tab(raw: str | None, *, email: bool = True) -> str:
+    if raw == "email" and not email:
+        return "model"
     return raw if raw in ADMIN_TABS else "model"
 
 
@@ -76,7 +78,9 @@ def settings_form(
     extra_tabs: str = "",
     extra_panels: str = "",
     active: str = "model",
+    email: bool = False,
 ) -> str:
+    """Admin tabs. The Email tab and panel appear only when the bot uses email."""
     provider = store.get_setting("llm_provider") or "stub"
     preset = store.get_setting("llm_preset") or "openrouter"
     model = store.get_setting("llm_model") or "stub"
@@ -98,10 +102,20 @@ def settings_form(
     extra = _wizard_fields(wizard, store) + render_panels(
         panels, is_gvs, values=_panel_values(panels, store)
     )
+    email_panel = (
+        (
+            f"<section role=tabpanel id=panel-email aria-labelledby=tab-email"
+            f"{panel_hidden('email', active)}>"
+            f"{labeled('allowlist', 'Who can receive mail from this bot', value=allow)}"
+            f"{smtp_fields(smtp)}<p><button>Save</button></p></section>"
+        )
+        if email
+        else ""
+    )
     tabs = (
         "<div class=tabs role=tablist>"
         f"{tab_button('model', 'Model', active=active)}"
-        f"{tab_button('email', 'Email', active=active)}"
+        f"{tab_button('email', 'Email', active=active) if email else ''}"
         f"{tab_button('look', 'Look', active=active)}"
         f"{tab_button('bot', 'This bot', active=active)}"
         f"{tab_button('logs', 'Logs', active=active)}"
@@ -113,10 +127,7 @@ def settings_form(
         f"{panel_hidden('model', active)}>"
         f"{model_fields(provider, preset, model, cap)}"
         "<p><button>Save</button></p></section>"
-        f"<section role=tabpanel id=panel-email aria-labelledby=tab-email"
-        f"{panel_hidden('email', active)}>"
-        f"{labeled('allowlist', 'Who can receive mail from this bot', value=allow)}"
-        f"{smtp_fields(smtp)}<p><button>Save</button></p></section>"
+        f"{email_panel}"
         f"<section role=tabpanel id=panel-look aria-labelledby=tab-look"
         f"{panel_hidden('look', active)}>"
         f"<p><label for=theme>Colors and type (advanced)</label>"

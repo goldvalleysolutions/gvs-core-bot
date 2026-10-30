@@ -33,6 +33,13 @@ login, picks the LLM provider and model (the stub model needs no key and costs $
 enters its key if it has one, and enters any tool credentials this bot needs (Sample:
 SMTP host, port, user, password, from). Keys are stored encrypted in the bot's `/data`
 volume, write-only and masked. Setup ends with a self-test.
+
+**Email is per bot.** The mail-server setup step, the admin **Email** tab, the
+`email.send` tool (chat and MCP) and the `smtp` line in `/health` appear only when the
+bot's `bot.yaml` declares email: `email.send` in `tools_allowed` or an `smtp` entry in
+`connectors` (Hello, Inbox Assistant and Front Desk declare both). Core alone, or a bot
+that does not declare it, has no email step, tab or tool; a call to `email.send` gets a
+plain "email is not available for this bot" reply.
 `curl -f http://localhost:8080/health` works before and after setup. The core API is
 REST with OpenAPI at `/docs`. MCP is off until the bot admin enables it at `/admin/mcp`
 and issues a token; see [docs/mcp.md](docs/mcp.md) for what goes through MCP vs REST.
