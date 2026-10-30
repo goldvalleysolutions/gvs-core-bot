@@ -235,3 +235,23 @@ def test_chat_history_survives_turns_and_reload(tmp_path: Path) -> None:
     assert "hello there" in again_a.text
     assert "second turn" in again_a.text
     assert "bravo only" not in again_a.text
+
+
+def test_admin_ids_are_unique_and_labels_resolve(tmp_path: Path) -> None:
+    """Tab buttons use tab-*/panel-* ids, never a form field's id."""
+    import re
+    from collections import Counter
+
+    client = _client(tmp_path)
+    complete_setup(client)
+    _login(client)
+    page = client.get("/admin").text
+    ids = re.findall(r"\bid=['\"]?([\w-]+)", page)
+    dups = [i for i, n in Counter(ids).items() if n > 1]
+    assert not dups, dups
+    for target in re.findall(r"\bfor=['\"]?([\w-]+)", page):
+        assert target in ids, target
+    q = "['\"]?"
+    tabs = re.findall(rf"role={q}tab{q} id={q}([\w-]+)[^>]*aria-controls={q}([\w-]+)", page)
+    assert tabs and all(t.startswith("tab-") and c.startswith("panel-") for t, c in tabs)
+    assert all(c in ids for _, c in tabs)

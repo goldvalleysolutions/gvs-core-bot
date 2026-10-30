@@ -15,6 +15,16 @@ html {
   min-height: 100%;
   color-scheme: dark;
   background-color: #000;
+}
+/* The site photo on a fixed full-viewport layer, so it covers tall pages
+   everywhere (iOS ignores background-attachment on the root; full-page
+   captures repaint only one viewport of it). */
+html::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background-image:
     linear-gradient(to right, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.6)),
     url(/static/brand/gvs-bg.jpg);

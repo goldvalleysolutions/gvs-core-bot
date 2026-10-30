@@ -18,21 +18,27 @@ from core.ui.html import chrome_nav, esc, labeled, page, rejected
 router = APIRouter()
 
 BASE_STEPS: tuple[str, ...] = (
-    "Create the bot-admin login",
-    "Pick the LLM provider and model (stub needs no key)",
-    "Enter the LLM API key (stored encrypted in /data, write-only)",
+    "Create your admin sign-in",
+    "Choose the AI model (the built-in one needs no account or key)",
 )
-SELF_TEST_STEP = "Run the self-test"
+SELF_TEST_STEP = "Check that everything works"
 STEPS = ("bot_admin", "model", "connectors", "wizard", "self_test")
+CONNECTOR_LABELS: dict[str, str] = {"smtp": "email (mail server)"}
+
+
+def _plain(name: str) -> str:
+    return CONNECTOR_LABELS.get(name, name.replace("_", " ").replace(".", " ").lower())
 
 
 def setup_steps(manifest: dict[str, Any] | None) -> list[str]:
+    """One plain-language line per setup screen, so "Step N of M" matches the list."""
     steps = list(BASE_STEPS)
-    for name, conn in (manifest or {}).get("connectors", {}).items():
-        secrets = ", ".join(conn["secrets"]) or "no secrets"
-        steps.append(f"Tool credentials for {name}: {secrets}")
+    connectors = list((manifest or {}).get("connectors", {}))
+    if connectors:
+        steps.append("Set up " + ", ".join(_plain(n) for n in connectors) + ", optional")
     bot_steps = [s for s in (manifest or {}).get("wizard", []) if s not in CORE_STEP_NAMES]
-    steps += [f"Bot step: {s}" for s in bot_steps]
+    if bot_steps:
+        steps.append("Bot settings: " + ", ".join(_plain(s) for s in bot_steps))
     steps.append(SELF_TEST_STEP)
     return steps
 
@@ -76,23 +82,9 @@ def _shell(
     keys = _form_keys(request.app.state.manifest(), request.app.state.loaded)
     total = len(keys)
     number = keys.index(current) + 1 if current in keys else 1
-    n_conn = len((request.app.state.manifest() or {}).get("connectors") or {})
-    n_wiz = len(request.app.state.loaded.get("wizard") or [])
-    current_li: set[int] = set()
-    if current == "bot_admin":
-        current_li.add(0)
-    elif current == "model":
-        current_li.update({1, 2})
-    elif current == "connectors":
-        current_li.update(range(3, 3 + max(n_conn, 1)))
-    elif current == "wizard":
-        start = 3 + n_conn
-        current_li.update(range(start, start + max(n_wiz, 1)))
-    else:
-        current_li.add(len(steps) - 1)
     items = []
     for i, s in enumerate(steps):
-        mark = " class=current aria-current=step" if i in current_li else ""
+        mark = " class=current aria-current=step" if i == number - 1 else ""
         items.append(f"<li{mark}>{esc(s)}</li>")
     note = f"<p><strong>{esc(flash)}</strong></p>" if flash else ""
     return page(
@@ -159,7 +151,7 @@ def setup_page(request: Request) -> Response:
     elif step == "connectors":
         fields = []
         for name, conn in (manifest or {}).get("connectors", {}).items():
-            fields.append(f"<h2>{esc(name)}</h2>")
+            fields.append(f"<h2>{esc(_plain(name).capitalize())}</h2>")
             secrets = conn["secrets"]
             if secrets and all(item.startswith("SMTP_") for item in secrets):
                 fields.append(smtp_fields())
@@ -193,7 +185,7 @@ def setup_page(request: Request) -> Response:
     else:
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=self_test>"
-            "<p>Self-test: stub model plus each connector.</p>"
+            "<p>We check that the AI model answers and each connection is set up.</p>"
             "<p><button>Run self-test</button></p></form>"
         )
     return _shell(request, title, steps, form, current=step)
