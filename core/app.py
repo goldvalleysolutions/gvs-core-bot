@@ -26,6 +26,7 @@ from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
 from core.store import BotStore
+from core.tools.builtins import email_enabled, tools_for_bot
 from core.ui.html import (
     chat_thread,
     chrome_nav,
@@ -90,9 +91,11 @@ def _health(settings: Settings, store: BotStore | None) -> tuple[int, dict[str, 
         "core": manifest["core"],
     }
     smtp_status = "ok" if store and store.smtp_ready() else "not_configured"
+    has_email = email_enabled(manifest)
     body["connectors"] = {
         name: {"mode": conn["mode"], "status": smtp_status if name == "smtp" else "ok"}
         for name, conn in manifest["connectors"].items()
+        if name != "smtp" or has_email
     }
     return 200, body
 
@@ -106,9 +109,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             loaded = load_bot(settings.bot_dir, settings.version)
             store.seed_role_skills(settings.bot_dir, loaded["manifest"])
-            store.set_setting("tools_allowed", json.dumps(loaded["manifest"]["tools_allowed"]))
         except ManifestError as exc:
             plugin_error = str(exc)
+    # Tools this bot may use. email.send only when the bot declares email; core
+    # alone (or a bot that failed to load) keeps no stale email.send in the store.
+    if loaded.get("manifest"):
+        names = list(loaded["manifest"]["tools_allowed"])
+    else:
+        raw = store.get_setting("tools_allowed") or "[]"
+        names = json.loads(raw) if raw.startswith("[") else [n for n in raw.split(",") if n]
+    store.set_setting("tools_allowed", json.dumps(tools_for_bot(names, loaded.get("manifest"))))
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> Any:
@@ -137,6 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.plugin_error = plugin_error
     app.state.is_configured = is_configured
     app.state.manifest = manifest
+    app.state.email_enabled = email_enabled(loaded.get("manifest"))
     app.add_middleware(SetupRedirectMiddleware, is_configured=is_configured)
     app.include_router(setup_router)
     app.include_router(admin_router)

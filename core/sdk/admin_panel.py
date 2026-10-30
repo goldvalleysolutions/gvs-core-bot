@@ -2,7 +2,8 @@
 
 ``/bot/admin/<panel>.yaml`` lists fields and ``level: bot_admin|root``; listed in
 ``bot.yaml`` under ``admin_panels``. The core Settings page renders them. Built-in
-bot-admin screens (LLM, SMTP, email allowlist, spend cap, Approvals) are not yaml.
+bot-admin screens (LLM, spend cap, Approvals, and SMTP plus email allowlist when the
+bot declares email) are not yaml.
 The activity log is GVS-only.
 """
 

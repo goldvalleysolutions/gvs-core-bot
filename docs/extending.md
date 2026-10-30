@@ -79,6 +79,10 @@ tools to an assistant, set `expose=["mcp"]` on the tool and list the name in
 mcp: { expose: [ask, search, list_items, email.send] }
 ```
 
+`email.send` is only offered when the bot declares email (`email.send` in
+`tools_allowed` or an `smtp` connector); otherwise it is never listed or run, and the
+setup step and admin Email tab are hidden too.
+
 Default expose is `ask`, `search`, `list_items`. Bad names fail the schema
 check.
 

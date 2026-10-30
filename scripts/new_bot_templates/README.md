@@ -91,7 +91,7 @@ the stub model that is **$0**.
 
 - **Working with health records?** When you run a project yourself, you choose an AI provider and host that fit your compliance needs. Our hosting and builds don't process patient health information.
 - **Can it browse the web?** No. That is not on `tools_allowed` and a call is refused and logged.
-- **Does this starter send email?** No. Add `email.send` and SMTP on `/setup` if the job needs mail. CI stays stub-only.
+- **Does this starter send email?** No, and its setup and admin pages show no email step or tab. If the job needs mail, add `email.send` to `tools_allowed` and an `smtp` entry under `connectors` in `bot.yaml`; the mail-server step then appears on `/setup`. CI stays stub-only.
 - **How do I turn this into a real bot?** Edit `bot/role.md`, replace `bot/skills/starter/`, add tools, then `make lint-bot` and `make build`.
 
 ## Help and paid services

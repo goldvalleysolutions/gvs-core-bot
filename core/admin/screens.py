@@ -25,6 +25,7 @@ from core.auth.users import (
     set_session_cookie,
 )
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME
+from core.tools.builtins import email_enabled
 from core.ui.html import (
     bot_name,
     chrome_nav,
@@ -134,6 +135,13 @@ def _approvals_list(request: Request) -> str:
     return "".join(items) or "<li>None pending</li>"
 
 
+def _has_email(request: Request) -> bool:
+    try:
+        return email_enabled(request.app.state.manifest())
+    except Exception:
+        return False
+
+
 @router.get("/admin")
 def admin_home(request: Request) -> HTMLResponse:
     actor = current_actor(request)
@@ -143,7 +151,8 @@ def admin_home(request: Request) -> HTMLResponse:
     key = store.get_secret("LLM_API_KEY")
     allow = ", ".join(store.allowlist())
     loaded = request.app.state.loaded
-    current = active_tab(request.query_params.get("tab"))
+    has_email = _has_email(request)
+    current = active_tab(request.query_params.get("tab"), email=has_email)
     extra_tabs = (
         tab_button("api", "API", active=current)
         + tab_button("approvals", "Approvals", active=current)
@@ -166,7 +175,7 @@ def admin_home(request: Request) -> HTMLResponse:
         f"model: {esc(store.get_setting('llm_model'))} · "
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
         f"<p>API key: {esc(mask_secret(key)) or 'not set'}</p>"
-        f"<p>Email allowlist: {esc(allow)}</p>"
+        + (f"<p>Email allowlist: {esc(allow)}</p>" if has_email else "")
         + settings_form(
             store,
             panels=loaded.get("panels") or [],
@@ -176,6 +185,7 @@ def admin_home(request: Request) -> HTMLResponse:
             extra_tabs=extra_tabs,
             extra_panels=extra_panels,
             active=current,
+            email=has_email,
         )
         + "</div>"
     )
@@ -210,12 +220,13 @@ async def admin_save(request: Request) -> Response:
         store.put_secret("LLM_API_KEY", form["api_key"])
     if form.get("theme"):
         store.set_theme(form["theme"])
-    if "allowlist" in form:
-        emails = [e.strip() for e in form["allowlist"].split(",") if e.strip()]
-        store.set_setting("email_allowlist", json.dumps(emails))
-    for name in ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"):
-        if form.get(name):
-            store.put_secret(name, form[name])
+    if _has_email(request):
+        if "allowlist" in form:
+            emails = [e.strip() for e in form["allowlist"].split(",") if e.strip()]
+            store.set_setting("email_allowlist", json.dumps(emails))
+        for name in ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"):
+            if form.get(name):
+                store.put_secret(name, form[name])
     for key, value in form.items():
         if key.startswith("panel_") or key.startswith("wiz_"):
             store.set_setting(key, value)

@@ -1,4 +1,8 @@
-"""Core built-ins: ``clock.now``, ``notes``, ``email.send`` (SMTP, AC-18)."""
+"""Core built-ins: ``clock.now``, ``notes``, ``email.send`` (SMTP, AC-18).
+
+``email.send`` lives here but is only offered to a bot that declares email
+(see :func:`email_enabled`).
+"""
 
 from __future__ import annotations
 
@@ -12,6 +16,36 @@ from typing import Any
 from core.tools.registry import tool
 
 EMAIL_PER_HOUR = 10
+EMAIL_TOOL = "email.send"
+EMAIL_CONNECTOR = "smtp"
+EMAIL_SECRETS: tuple[str, ...] = (
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_USER",
+    "SMTP_PASSWORD",
+    "SMTP_FROM",
+)
+EMAIL_UNAVAILABLE = "email is not available for this bot"
+
+
+def email_enabled(manifest: dict[str, Any] | None) -> bool:
+    """True only when the loaded bot declares email.
+
+    A bot declares email with ``email.send`` in ``tools_allowed`` or an ``smtp``
+    entry in ``connectors``. Core alone (no bot) has no email: no setup step, no
+    admin tab, no tool, no smtp health entry. Every email check uses this helper.
+    """
+    if not manifest:
+        return False
+    tools = manifest.get("tools_allowed") or []
+    connectors = manifest.get("connectors") or {}
+    return EMAIL_TOOL in tools or EMAIL_CONNECTOR in connectors
+
+
+def tools_for_bot(names: list[str], manifest: dict[str, Any] | None) -> list[str]:
+    """Tool names this bot may use: drops ``email.send`` unless email is enabled."""
+    keep = email_enabled(manifest)
+    return [n for n in names if n != EMAIL_TOOL or keep]
 
 
 @tool(
