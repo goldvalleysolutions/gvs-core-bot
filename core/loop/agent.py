@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from core.llm.base import Message, get_adapter
@@ -10,7 +11,7 @@ from core.llm.check import chat_message, classify
 from core.llm.providers import adapter_spec, label, saved_peer
 from core.memory.layers import load_messages, save_turn, system_prompt
 from core.store import BotStore
-from core.tools.registry import Blocked, call, schemas_for
+from core.tools.registry import Blocked, call, describe, schemas_for
 
 DEFAULT_STEP_LIMIT = 6
 log = logging.getLogger("gvs.llm")
@@ -25,6 +26,7 @@ def run_turn(
     source: str = "chat",
     read_only: bool = False,
     is_admin: bool = False,
+    on_event: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Run one user turn. Returns ``{text, blocked, cap_reached}``.
 
@@ -44,7 +46,19 @@ def run_turn(
         provider, model = "stub", "stub"
     name, options = adapter_spec(provider, store.get_secret("LLM_API_KEY") or "")
     try:
-        return _turn(store, text, user_key, tools, actor, source, name, model, options, cap_reached)
+        return _turn(
+            store,
+            text,
+            user_key,
+            tools,
+            actor,
+            source,
+            name,
+            model,
+            options,
+            cap_reached,
+            _safe_emit(on_event),
+        )
     except Exception as err:
         kind, code = classify(err)
         who = label(provider)
@@ -59,6 +73,22 @@ def run_turn(
         }
 
 
+def _safe_emit(
+    on_event: Callable[[dict[str, Any]], None] | None,
+) -> Callable[[dict[str, Any]], None]:
+    """Activity events for live steps. A broken listener never breaks the turn."""
+
+    def emit(event: dict[str, Any]) -> None:
+        if on_event is None:
+            return
+        try:
+            on_event(event)
+        except Exception:
+            log.debug("activity listener failed", exc_info=True)
+
+    return emit
+
+
 def _turn(
     store: BotStore,
     text: str,
@@ -70,6 +100,7 @@ def _turn(
     model: str,
     options: dict[str, Any],
     cap_reached: bool,
+    emit: Callable[[dict[str, Any]], None],
 ) -> dict[str, Any]:
     adapter = get_adapter(provider, **options)
     messages = [Message("system", system_prompt(store, user_key)), *load_messages(store, user_key)]
@@ -77,7 +108,8 @@ def _turn(
     schemas = schemas_for(tools)
     blocked = False
     reply_text = ""
-    for _step in range(DEFAULT_STEP_LIMIT):
+    for step in range(DEFAULT_STEP_LIMIT):
+        emit({"type": "thinking", "label": "Thinking" if step == 0 else "Thinking it over"})
         reply = adapter.chat(messages, schemas, model)
         cost = adapter.cost(reply.usage)
         if cost:
@@ -87,13 +119,18 @@ def _turn(
             break
         for item in reply.tool_calls:
             name, args = item.get("name", ""), item.get("args") or {}
+            info = describe(name, args)
+            emit({"type": "tool", "status": "running", **info})
+            status = "done"
             try:
                 result = call(name, args, tools, store, actor, source=source)
             except Blocked as exc:
-                blocked = True
+                blocked, status = True, "blocked"
                 result = str(exc)
             except Exception as exc:  # tool refused or failed; reply instead of a 500
+                status = "failed"
                 result = f"error: {exc}"
+            emit({"type": "tool", "status": status, **info})
             messages.append(Message("assistant", f"tool {name}"))
             messages.append(Message("tool", result))
         reply_text = reply.text

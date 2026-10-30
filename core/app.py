@@ -20,6 +20,7 @@ from core.api import router as api_router
 from core.auth.users import UID_COOKIE, current_actor
 from core.config import ManifestError, Settings, load_manifest, load_settings
 from core.llm import stub
+from core.loop.stream import sse_response
 from core.mcp import mount_mcp
 from core.plugins import load_bot
 from core.services import ask
@@ -263,14 +264,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         uid, new_uid = _chat_uid(request)
         actor = current_actor(request)
         allowed = json.loads(store.get_setting("tools_allowed") or "[]")
-        result = ask(
-            store,
-            text,
-            user_key=uid,
-            actor=actor.name if actor else "visitor",
-            allowed=allowed,
-            is_admin=bool(actor and actor.is_admin),
-        )
+        turn = {
+            "user_key": uid,
+            "actor": actor.name if actor else "visitor",
+            "allowed": allowed,
+            "is_admin": bool(actor and actor.is_admin),
+        }
+        if "text/event-stream" in request.headers.get("accept", ""):
+            # bot.js streaming: live activity steps, then the reply (core/loop/stream.py).
+            sse = sse_response(lambda emit: ask(store, text, on_event=emit, **turn))
+            if new_uid:
+                sse.set_cookie(UID_COOKIE, uid, httponly=True, samesite="lax")
+            return sse
+        result = ask(store, text, **turn)
         if "application/json" in request.headers.get("accept", ""):
             # bot.js fetch: no page reload. An error reply is flagged, never saved.
             data = JSONResponse({"text": result["text"], "error": result.get("error") or ""})
