@@ -13,6 +13,7 @@ minor (new point) or major (breaking) core version bump.
 | Admin panels | ``/bot/admin/*.yaml``    | ``core.sdk.admin_panel``   |
 """
 
+from core.sdk.service import public
 from core.sdk.tool import ENTRY_POINT_GROUP, tool
 
-__all__ = ["ENTRY_POINT_GROUP", "tool"]
+__all__ = ["ENTRY_POINT_GROUP", "public", "tool"]

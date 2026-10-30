@@ -23,7 +23,7 @@ and an admin session cannot call `/mcp`.
 | Setup (`/setup`) and credentials, API keys, SMTP | ✅ | ❌ never |
 | Settings, theme, spend cap, MCP access, tokens | ✅ | ❌ never |
 | Role, skills, memory, logs (GVS operator) | ✅ (operator only) | ❌ never |
-| Inbound webhooks for one integration (e.g. Twilio) | per-bot `/r/<slug>/`, signature verified | — |
+| Inbound webhooks for one integration (e.g. Twilio) | per-bot `/r/<slug>/` route marked `@public`, signature verified | — |
 | AI assistant **asks** the bot a question | — | ✅ `ask` |
 | AI assistant **looks things up** (skills / FAQ / role data) | — | ✅ `search` (+ bot tools) |
 | AI assistant **lists items** (e.g. notes; bot collections) | — | ✅ `list_items` |
@@ -84,5 +84,6 @@ The core fixture (`tests/fixtures/sample-bot/`) adds:
 mcp: { expose: [ask, search, list_items, email.send, notes, ping.echo] }
 ```
 
-Product bots list their own tools the same way. A bot's `/r/<slug>/` routes are only for
-signature-verified per-integration webhooks or admin-session pages, never a general API.
+Product bots list their own tools the same way. A bot's `/r/<slug>/` routes require the bot-admin
+session unless marked `@public` (signature-verified per-integration webhooks, visitor-safe
+pages); never a general API.

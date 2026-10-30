@@ -9,19 +9,20 @@ from typing import Any
 from urllib.parse import parse_qs
 from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from core.admin import GVS_PATHS
 from core.admin import router as admin_router
-from core.auth.users import UID_COOKIE, current_actor
+from core.auth.users import UID_COOKIE, current_actor, require
 from core.config import ManifestError, Settings, load_manifest, load_settings
 from core.llm import stub
 from core.loop.stream import sse_response
 from core.mcp import mount_mcp
 from core.plugins import load_bot
+from core.sdk.service import is_public
 from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
@@ -51,6 +52,14 @@ _BRAND_TYPES = {
     ".jpeg": "image/jpeg",
 }
 _BRAND_FILES = frozenset(p.name for p in _BRAND_DIR.iterdir() if p.suffix in _BRAND_TYPES)
+
+
+def _addon_guard(request: Request) -> None:
+    """Default-deny for bot add-on routes (``/r/<slug>/``): bot admin, or ``@public``."""
+    if is_public(request.scope.get("endpoint")):
+        return
+    if not require(current_actor(request), "bot_admin"):
+        raise StarletteHTTPException(status_code=404)
 
 
 def _wants_html(request: Request) -> bool:
@@ -158,7 +167,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_router)
     mount_mcp(app, store)
     for prefix, extra in loaded.get("routers") or []:
-        app.include_router(extra, prefix=prefix.rstrip("/"))
+        # Bot add-on routes need the bot-admin session unless marked @public.
+        app.include_router(extra, prefix=prefix.rstrip("/"), dependencies=[Depends(_addon_guard)])
 
     if plugin_error:
 
