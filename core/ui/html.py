@@ -120,8 +120,13 @@ def logs_window(rows: list[dict[str, Any]]) -> str:
     return f"<div class=logs tabindex=0><ol>{items}</ol></div>"
 
 
-def chrome_nav(*, gvs: bool = False, current: str = "") -> str:
-    """Top nav. Chat and Admin are tabs; only ``current`` (a path) is highlighted."""
+def chrome_nav(
+    *, gvs: bool = False, current: str = "", pending: int = 0, user: str = "", csrf_field: str = ""
+) -> str:
+    """Top nav. Chat and Admin are tabs; only ``current`` (a path) is highlighted.
+
+    ``pending`` (admins only) is the pending-approvals badge on Chat. ``user`` (a signed-in
+    non-admin) adds a Log out button."""
     items = [("/", "Chat"), ("/admin", "Admin")]
     if gvs:
         items += [
@@ -134,7 +139,20 @@ def chrome_nav(*, gvs: bool = False, current: str = "") -> str:
     for href, name in items:
         on = href == current
         klass = " class='cta current' aria-current=page" if on else ""
-        bits.append(f"<a href='{href}'{klass}>{name}</a>")
+        badge = ""
+        if href == "/":
+            hidden = "" if pending else " hidden"
+            badge = (
+                f"<span class=chat-badge data-pending={pending}{hidden} "
+                f"aria-label='{pending} pending approvals'>{pending}</span>"
+            )
+        link = f"<a href='{href}'{klass}>{name}</a>"
+        bits.append(f"<span class=nav-chat>{link}{badge}</span>" if badge else link)
+    if user:
+        bits.append(
+            f"<form method=post action=/logout class=logout-form>{csrf_field}"
+            f"<button class='secondary logout'>Log out {esc(user)}</button></form>"
+        )
     return " ".join(bits)
 
 

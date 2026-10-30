@@ -17,18 +17,48 @@ from core.store.conversations import ConversationsMixin
 from core.store.crypto import MasterKey
 from core.store.schema import SCHEMA
 
-PBKDF2_ROUNDS = 200_000
+PBKDF2_ROUNDS = 600_000  # OWASP 2023 for PBKDF2-HMAC-SHA256
+LEGACY_ROUNDS = 200_000  # hashes stored as "salt$dk" before 0.3 (rehashed on login)
+HASH_SCHEME = "pbkdf2_sha256"
 
 
-def hash_password(password: str, salt: bytes | None = None) -> str:
+def _derive(password: str, salt: bytes, rounds: int) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, rounds).hex()
+
+
+def hash_password(password: str, salt: bytes | None = None, rounds: int | None = None) -> str:
+    """``pbkdf2_sha256$<rounds>$<salt hex>$<dk hex>``. The round count travels with it."""
     salt = salt or hashlib.sha256(uuid.uuid4().bytes).digest()[:16]
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ROUNDS)
-    return salt.hex() + "$" + dk.hex()
+    rounds = rounds or PBKDF2_ROUNDS
+    return f"{HASH_SCHEME}${rounds}${salt.hex()}${_derive(password, salt, rounds)}"
+
+
+def _parts(stored: str) -> tuple[int, bytes, str]:
+    if stored.startswith(HASH_SCHEME + "$"):
+        _scheme, rounds, salt_hex, dk_hex = stored.split("$", 3)
+        return int(rounds), bytes.fromhex(salt_hex), dk_hex
+    salt_hex, dk_hex = stored.split("$", 1)  # legacy
+    return LEGACY_ROUNDS, bytes.fromhex(salt_hex), dk_hex
 
 
 def verify_password(password: str, stored: str) -> bool:
-    salt_hex, _dk_hex = stored.split("$", 1)
-    return hmac.compare_digest(hash_password(password, bytes.fromhex(salt_hex)), stored)
+    try:
+        rounds, salt, dk_hex = _parts(stored)
+    except ValueError:
+        return False
+    return hmac.compare_digest(_derive(password, salt, rounds), dk_hex)
+
+
+def needs_rehash(stored: str) -> bool:
+    """True for legacy or weaker hashes; login then stores a fresh one transparently."""
+    try:
+        rounds, _salt, _dk = _parts(stored)
+    except ValueError:
+        return True
+    return not stored.startswith(HASH_SCHEME + "$") or rounds < PBKDF2_ROUNDS
+
+
+USER_ROLE = "user"
 
 
 class BotStore(ConversationsMixin, ApprovalsMixin):
@@ -54,6 +84,8 @@ class BotStore(ConversationsMixin, ApprovalsMixin):
             self.set_setting("spend_cap", str(DEFAULT_MONTHLY_CAP_USD))
             self.set_setting("llm_provider", "stub")
             self.set_setting("llm_model", "stub")
+        if self.get_setting("access_policy") is None:
+            self.set_setting("access_policy", "anyone")  # existing bots: nothing breaks
         if self.get_setting("mcp_enabled") is None:
             self.set_setting("mcp_enabled", "0")
             self.set_setting("mcp_mode", "read_only")
@@ -105,6 +137,53 @@ class BotStore(ConversationsMixin, ApprovalsMixin):
         self.cx.commit()
         self.set_setting("email_allowlist", json.dumps([email]))
         return int(cur.lastrowid)
+
+    # Signed-in users (role "user"): chat and user-level bot pages, never admin.
+    def create_user(self, username: str, password: str) -> int:
+        cur = self.cx.execute(
+            "INSERT INTO users(username, password_hash, email, role) VALUES(?,?,?,?)",
+            (username, hash_password(password), "", USER_ROLE),
+        )
+        self.cx.commit()
+        return int(cur.lastrowid)
+
+    def list_users(self) -> list[dict[str, Any]]:
+        rows = self.cx.execute(
+            "SELECT id, username FROM users WHERE role=? ORDER BY username", (USER_ROLE,)
+        )
+        return [dict(r) for r in rows]
+
+    def delete_user(self, username: str) -> bool:
+        row = self.user_by_name(username)
+        if not row or row["role"] != USER_ROLE:
+            return False
+        self.cx.execute("DELETE FROM sessions WHERE user_id=? AND role=?", (row["id"], USER_ROLE))
+        self.cx.execute("DELETE FROM users WHERE id=?", (row["id"],))
+        self.cx.commit()
+        return True
+
+    def set_password(self, username: str, password: str, *, end_sessions: bool = True) -> bool:
+        row = self.user_by_name(username)
+        if not row:
+            return False
+        self.cx.execute(
+            "UPDATE users SET password_hash=? WHERE id=?", (hash_password(password), row["id"])
+        )
+        if end_sessions:
+            self.cx.execute(
+                "DELETE FROM sessions WHERE user_id=? AND role=?", (row["id"], row["role"])
+            )
+        self.cx.commit()
+        return True
+
+    def end_session(self, sid: str) -> None:
+        self.cx.execute("DELETE FROM sessions WHERE id=?", (sid,))
+        self.cx.commit()
+
+    def access_policy(self) -> str:
+        """``anyone`` (no login, the default and what existing bots migrate to) or
+        ``signed_in`` (chat and user-level bot pages need a user or admin session)."""
+        return "signed_in" if self.get_setting("access_policy") == "signed_in" else "anyone"
 
     def user_by_name(self, username: str) -> dict[str, Any] | None:
         row = self.cx.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
@@ -365,6 +444,13 @@ class BotStore(ConversationsMixin, ApprovalsMixin):
 
     def set_mcp_token_expiry(self, tid: str, expires: float | None) -> bool:
         cur = self.cx.execute("UPDATE mcp_tokens SET expires=? WHERE id=?", (expires, tid))
+        self.cx.commit()
+        return cur.rowcount > 0
+
+    def set_mcp_token_scope(self, tid: str, scope: str) -> bool:
+        cur = self.cx.execute(
+            "UPDATE mcp_tokens SET scope=? WHERE id=? AND revoked=0", (scope, tid)
+        )
         self.cx.commit()
         return cur.rowcount > 0
 

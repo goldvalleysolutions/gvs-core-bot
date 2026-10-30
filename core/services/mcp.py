@@ -184,6 +184,16 @@ def set_token_expiry(store: BotStore, tid: str, days: int | str | None) -> dict[
     return {"status": "updated", "id": tid, "expires": expires}
 
 
+def set_token_scope_for(store: BotStore, tid: str, scope: str) -> dict[str, Any]:
+    """Change a live token's scope ("" follows the bot's access; a mode narrows it)."""
+    if scope and scope not in MCP_MODES:
+        raise ValueError(f"scope must be one of {MCP_MODES}")
+    if not store.set_mcp_token_scope(tid, scope):
+        return {"status": "missing"}
+    store.log("bot_admin", "mcp.token", f"scope id={tid} scope={scope}", source="admin")
+    return {"status": "updated", "id": tid, "scope": scope}
+
+
 def revoke_token(store: BotStore, tid: str) -> dict[str, str]:
     if not store.revoke_mcp_token(tid):
         return {"status": "missing"}

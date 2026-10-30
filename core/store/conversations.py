@@ -96,6 +96,11 @@ class ConversationsMixin:
         ).fetchone()
         return dict(row) if row else None
 
+    def conversation_by_id(self, cid: str) -> dict[str, Any] | None:
+        """Any owner's conversation (admin review of a pending approval only)."""
+        row = self.cx.execute("SELECT * FROM conversations WHERE id=?", (cid,)).fetchone()
+        return dict(row) if row else None
+
     def list_conversations(self, owner: str, limit: int = 100) -> list[dict[str, Any]]:
         rows = self.cx.execute(
             "SELECT c.* FROM conversations c WHERE c.owner=? AND EXISTS "

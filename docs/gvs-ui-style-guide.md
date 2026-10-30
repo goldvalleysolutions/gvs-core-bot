@@ -393,7 +393,18 @@ Behavior (required): `role="tablist"` / `role="tab"` / `role="tabpanel"`,
 ArrowRight / Home / End**.
 
 Admin is **one page of tabs**, not a row of page-to-page header buttons.
-Tabs: Model, Email, Look, This bot, Logs, **API**, MCP. (Approvals are inline cards in chat and above the tabs.)
+Tabs: Model, Email, Look, This bot, Logs, **Users**, MCP, Data. Nothing sits above the tab bar.
+
+**Approvals live in the chat UI.** A small gold count badge (`.chat-badge`, 10px radius,
+hidden at 0) sits next to the **Chat** tab for admins. Pending cards stay in their own
+conversation; the history sidebar marks such conversations with a count (`.pending-mark`).
+Other people's requests (visitors, signed-in users, MCP) are listed in a **Needs approval**
+group above *History*; opening one shows the conversation read-only (no composer, a muted
+“Read-only” note) with Approve / Deny on the cards.
+
+**Sign-in pages.** `/login` (users) and `/admin/login` (admin) use the same glass card,
+labels and show/hide password button. The access choice (setup step and Users tab) is two
+bordered radio rows (`label.choice`); the selected one wears the gold border.
 
 ---
 
@@ -425,7 +436,7 @@ change the tokens above.
    tab, no `/reference`, `/docs`, `/redoc` or `/openapi.json`, and nothing links to
    them. Top nav is **Chat** and **Admin** only, as tabs: only the current view wears
    the gold outline (`aria-current=page`). Admin shows **Model**, (Email), the bot's
-   own tab (named from `bot.yaml`, else *Core Bot*); **Logs** and
+   own tab (named from `bot.yaml`, else *Core Bot*), **Users**; **Logs** and
    **MCP** appear only with **Advanced settings** ticked (saved per bot). Dialogs
    (MCP Add token, Adjust expiration, one-time token reveal) use the frosted
    `bg-white/20` panel over a black/60 backdrop.

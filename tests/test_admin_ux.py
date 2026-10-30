@@ -138,6 +138,7 @@ def test_model_setup_uses_plain_labels_and_aligned_lists(tmp_path: Path) -> None
         "/setup",
         {"step": "bot_admin", "username": "admin", "password": "secret12", "email": "a@b.c"},
     )
+    html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     page = client.get("/setup").text
     assert "Select model provider" in page
     assert "Test model (stub" in page
@@ -158,6 +159,7 @@ def test_smtp_setup_uses_helpers_and_default_port(tmp_path: Path) -> None:
         "/setup",
         {"step": "bot_admin", "username": "admin", "password": "secret12", "email": "a@b.c"},
     )
+    html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     html_post(
         client,
         "/setup",

@@ -462,6 +462,16 @@
     box.innerHTML = html;
     return box.firstElementChild;
   }
+  function setBadge(data) {
+    // The Chat tab's pending-approvals badge (admins): the server sends the new count.
+    if (!data || typeof data.pending !== "number") return;
+    document.querySelectorAll(".chat-badge").forEach(function (b) {
+      b.textContent = String(data.pending);
+      b.setAttribute("data-pending", String(data.pending));
+      b.setAttribute("aria-label", data.pending + " pending approvals");
+      b.hidden = data.pending === 0;
+    });
+  }
   function placeFollowUp(card, data) {
     // The model's reply to the decision, under the card, once (a reload renders it too).
     if (!card || !data || !data.followup_html) return;
@@ -478,6 +488,7 @@
       .then(function (resp) { return resp.ok ? resp.json() : null; })
       .then(function (data) {
         if (!data || !data.html) return null;
+        setBadge(data);
         var li = cardFrom(data.html);
         var was = existing && existing.getAttribute("data-status");
         if (existing) existing.replaceWith(li);
@@ -508,6 +519,7 @@
           if (!li || !data.html) return;
           var card = cardFrom(data.html);
           li.replaceWith(card);
+          setBadge(data);
           placeFollowUp(card, data);
         })
         .catch(function () {

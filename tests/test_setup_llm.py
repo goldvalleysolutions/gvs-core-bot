@@ -84,6 +84,7 @@ def client(tmp_path: Path) -> TestClient:
     c = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     c.get("/setup")
     html_post(c, "/setup", {"step": "bot_admin", "password": "", "email": "a@example.com"})
+    html_post(c, "/setup", {"step": "access", "access_policy": "anyone"})
     return c
 
 

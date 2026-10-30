@@ -33,8 +33,10 @@ per-integration inbound webhook (for example Twilio) under `/r/<slug>/` only whe
 integration needs one, and it must verify the sender's signature (for example
 `X-Twilio-Signature`, or an HMAC with a replay window). Anything else new that is external
 goes through MCP, or needs a new, reviewed security model.
-Bot add-on routes under `/r/<slug>/` require the bot-admin session by default; only routes
-marked `@public` (`core.sdk.public`) skip it. Never add a `/api/...` route, re-enable FastAPI's `openapi_url`, `docs_url` or `redoc_url`,
+Bot add-on routes under `/r/<slug>/` require the bot-admin session by default; `@user_level`
+(`core.sdk.user_level`) follows the bot's access policy (Anyone / Signed-in users only) and
+`@public` (`core.sdk.public`) is only for signature-verified webhooks. The admin panel always
+needs the admin sign-in. Never add a `/api/...` route, re-enable FastAPI's `openapi_url`, `docs_url` or `redoc_url`,
 or add token auth outside MCP. Tests (`tests/test_services.py::test_no_public_rest_api`)
 hold the line.
 

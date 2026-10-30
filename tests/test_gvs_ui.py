@@ -161,22 +161,19 @@ def _queue(client: Any, text: str) -> dict[str, Any]:
     return request_action(store, "notes", {"text": text}, "admin", allowed, require_approval=True)
 
 
-def test_pending_approvals_show_above_tabs_and_decide_inline(tmp_path: Path) -> None:
+def test_no_pending_list_above_tabs_badge_counts_instead(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     pending = _queue(client, "buy milk")
     admin = client.get("/admin").text
-    assert "Waiting for your approval (1)" in admin and f"/chat/approvals/{pending['id']}" in admin
+    assert "pending-approvals" not in admin and "Waiting for your approval" not in admin
+    assert "class=chat-badge data-pending=1 aria-label='1 pending approvals'>1<" in admin
+    assert "id=needs-approval" in client.get("/").text  # MCP request: Needs approval group
     approved = html_post(client, f"/chat/approvals/{pending['id']}", {"decision": "approve"})
     assert approved.status_code == 303  # type: ignore[attr-defined]
-    assert _location(approved) == "/"
-    leftover = _queue(client, "skip me")
-    denied = html_post(
-        client, f"/chat/approvals/{leftover['id']}", {"decision": "deny", "back": "logs"}
-    )
-    assert _location(denied) == "/admin"
-    assert "Waiting for your approval" not in client.get("/admin").text
+    assert _location(approved) == "/?review=mcp"
+    assert "data-pending=0 hidden" in client.get("/admin").text
 
 
 def test_mcp_post_returns_to_admin_tab(tmp_path: Path) -> None:

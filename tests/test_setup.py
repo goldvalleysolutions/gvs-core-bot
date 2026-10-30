@@ -110,7 +110,7 @@ def test_setup_steps_include_declared_tool_credentials() -> None:
     assert "Set up email, optional" in steps
     assert "POSTMARK_TOKEN" not in " ".join(steps)
     assert steps[-2:] == ["Bot settings: hours", "Check that everything works"]
-    assert len(steps) == 5
+    assert len(steps) == 6
 
 
 @pytest.mark.parametrize(

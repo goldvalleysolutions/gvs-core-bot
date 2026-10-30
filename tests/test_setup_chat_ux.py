@@ -58,6 +58,7 @@ def fresh(tmp_path: Path) -> TestClient:
     c = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     c.get("/setup")
     html_post(c, "/setup", {"step": "bot_admin", "password": "secret12", "email": "a@b.c"})
+    html_post(c, "/setup", {"step": "access", "access_policy": "anyone"})
     return c
 
 

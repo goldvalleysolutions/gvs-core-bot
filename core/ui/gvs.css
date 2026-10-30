@@ -686,3 +686,29 @@ body.chat-page .chat { flex: 1 1 auto; min-height: 0; display: flex; flex-direct
 .pending-approvals { margin: 0 0 1.25rem; }
 .pending-approvals .approvals-list { margin: 0.5rem 0 0; }
 .pending-approvals .msg.approval { justify-content: flex-start; }
+
+/* Access + approvals in chat (0.3) */
+.chat-badge { display: inline-block; min-width: 1.25rem; padding: 0 .35rem; margin-left: .25rem;
+  border-radius: 10px; background: var(--accent, #e9a23b); color: #111; font-size: .75rem;
+  font-weight: 700; line-height: 1.25rem; text-align: center; vertical-align: middle; }
+.chat-badge[hidden] { display: none; }
+.nav-chat { display: inline-flex; align-items: center; gap: .3rem; }
+.nav-chat .chat-badge { margin-left: 0; }
+.pending-mark { display: inline-block; min-width: 1.1rem; margin-left: .4rem; padding: 0 .3rem;
+  border-radius: 10px; background: var(--accent, #e9a23b); color: #111; font-size: .7rem;
+  font-weight: 700; line-height: 1.1rem; text-align: center; }
+.conv a .pending-mark, .pending-mark { justify-self: start; align-self: flex-start; margin: .2rem 0;
+  width: fit-content; flex: 0 0 auto; }
+.side-h.needs-h { color: var(--accent, #e9a23b); }
+.conv-list.needs-approval { margin-bottom: 1rem; }
+.review-note, .review-head { margin: .5rem 0 0; }
+.logout-form { display: inline; margin: 0; }
+.logout-form .logout { padding: .35rem .8rem; font-size: .85rem; }
+fieldset.policy { border: 0; padding: 0; margin: 0 0 1rem; display: grid; gap: .6rem; }
+fieldset.policy legend { font-weight: 600; margin-bottom: .5rem; }
+.choice { display: flex; gap: .6rem; align-items: flex-start; padding: .7rem .8rem;
+  border: 1px solid rgba(255,255,255,.18); border-radius: 12px; cursor: pointer; }
+.choice span { display: grid; gap: .15rem; }
+.choice:has(input:checked) { border-color: var(--accent, #e9a23b); }
+.inline-form { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: 0; }
+.inline-form input { max-width: 12rem; }

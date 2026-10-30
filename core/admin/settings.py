@@ -10,7 +10,7 @@ from core.setup.catalog import model_buttons, model_fields, smtp_fields
 from core.ui.approvals import decisions_table
 from core.ui.html import esc, labeled, logs_window
 
-ADMIN_TABS = ("model", "email", "bot", "logs", "mcp", "data")
+ADMIN_TABS = ("model", "email", "bot", "logs", "users", "mcp", "data")
 # Shown only when the admin ticks "Advanced settings" (persisted as ``ui_advanced``).
 ADVANCED_TABS = frozenset({"logs", "mcp", "data"})
 # The Look (theme YAML) tab is parked: code kept, hidden from the strip for now.

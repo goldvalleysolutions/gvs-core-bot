@@ -54,16 +54,17 @@ def test_core_alone_setup_has_no_email_step(tmp_path: Path) -> None:
     seen = []
     page = client.get("/setup", follow_redirects=True).text
     number, total = _progress(page)
-    assert total == len(steps) == len(_list_items(page)) == 3
+    assert total == len(steps) == len(_list_items(page)) == 4
     seen.append(number)
     html_post(client, "/setup", {"step": "bot_admin", "password": "", "email": "a@b.c"})
+    html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     page = client.get("/setup", follow_redirects=True).text
     seen.append(_progress(page)[0])
     html_post(client, "/setup", {"step": "model", "provider": "stub", "model": "stub"})
     page = client.get("/setup", follow_redirects=True).text
     assert "SMTP_HOST" not in page and "mail" not in page.lower()
     seen.append(_progress(page)[0])
-    assert seen == [1, 2, 3]
+    assert seen == [1, 3, 4]
     assert "value=self_test" in page
     html_post(client, "/setup", {"step": "self_test"})
     assert client.app.state.store.is_configured()
@@ -135,7 +136,7 @@ def test_hello_like_bot_has_email_step_tab_and_tool(tmp_path: Path) -> None:
     steps = setup_steps(manifest)
     assert EMAIL_STEP in steps
     page = client.get("/setup").text
-    assert _progress(page)[1] == len(steps) == len(_list_items(page)) == 5
+    assert _progress(page)[1] == len(steps) == len(_list_items(page)) == 6
     allowed = json.loads(store.get_setting("tools_allowed"))
     assert "email.send" in allowed
     set_mcp(store, enabled=True, mode=MODE)

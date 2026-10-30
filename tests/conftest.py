@@ -23,6 +23,15 @@ TEST_KEY = REPO / "tests" / "fixtures" / "gvs_test_ed25519"
 
 
 @pytest.fixture(autouse=True)
+def _fast_password_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """600k PBKDF2 rounds per hash would slow every login in the suite; the production
+    default is asserted in tests/test_access_hardening.py."""
+    from core.store import db
+
+    monkeypatch.setattr(db, "PBKDF2_ROUNDS", 1_000)
+
+
+@pytest.fixture(autouse=True)
 def _reset_extra_tools() -> Iterator[None]:
     """Drop role-registered tools so fixture bots can reload (AC-26)."""
     yield

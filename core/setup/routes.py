@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from core.admin.users import POLICIES, policy_fields
 from core.auth import csrf
 from core.llm.check import resolve, test_model
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
@@ -23,10 +24,11 @@ router.include_router(llm_router)
 
 BASE_STEPS: tuple[str, ...] = (
     "Create your admin sign-in",
+    "Who can use this bot?",
     "Choose the AI model (the test model needs no account or key)",
 )
 SELF_TEST_STEP = "Check that everything works"
-STEPS = ("bot_admin", "model", "connectors", "wizard", "self_test")
+STEPS = ("bot_admin", "access", "model", "connectors", "wizard", "self_test")
 CONNECTOR_LABELS: dict[str, str] = {"smtp": "email (mail server)"}
 
 
@@ -79,7 +81,7 @@ def _title(manifest: dict[str, Any] | None) -> str:
 
 
 def _form_keys(manifest: dict[str, Any] | None, loaded: dict[str, Any] | None) -> list[str]:
-    keys = ["bot_admin", "model"]
+    keys = ["bot_admin", "access", "model"]
     if setup_connectors(manifest):
         keys.append("connectors")
     if loaded and loaded.get("wizard"):
@@ -163,6 +165,14 @@ def setup_page(request: Request) -> Response:
             + labeled("email", "Email", kind="email", required=True, extra="autocomplete=email")
             + "<p><button>Save and continue</button></p></form>"
         )
+    elif step == "access":
+        form = (
+            f"<form method=post>{token}<input type=hidden name=step value=access>"
+            + policy_fields(store.access_policy())
+            + "<p class=muted>The admin panel always needs your admin sign-in. You can change "
+            "this later and add user logins in Admin → Users.</p>"
+            "<p><button>Save and continue</button></p></form>"
+        )
     elif step == "model":
         form = model_form(token)
     elif step == "connectors":
@@ -224,6 +234,12 @@ async def setup_post(request: Request) -> Response:
         return rejected(request)
     current = _current(store)
     posted = form.get("step") or ""
+    if current == "access" and posted and posted != "access":
+        # Compatibility: a client that predates the access step (e.g. a bot's test helper)
+        # posts the model step next. Keep the default (Anyone) and carry on.
+        store.set_setting("access_policy", store.access_policy())
+        _advance(store, "model")
+        current = "model"
     manifest = state.manifest()
     title, steps = _title(manifest), setup_steps(manifest)
     if posted and posted != current:
@@ -242,6 +258,11 @@ async def setup_post(request: Request) -> Response:
                 current=current,
             )
         store.create_admin(DEFAULT_ADMIN_USERNAME, form.get("password") or "", form["email"])
+        _advance(store, "access")
+    elif current == "access":
+        value = form.get("access_policy") or "anyone"
+        store.set_setting("access_policy", value if value in POLICIES else "anyone")
+        store.log("setup", "access.policy", store.access_policy(), source="setup")
         _advance(store, "model")
     elif current == "model":
         again = setup_model_post(store, form, csrf.field(request))
