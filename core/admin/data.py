@@ -38,6 +38,12 @@ def human_bytes(n: int) -> str:
     return f"{n} bytes"
 
 
+def _default_text(days: int) -> str:
+    if days:
+        return f"Default {days} days. 0 keeps forever."
+    return "Default 0 (keep forever)."
+
+
 def data_panel(request: Request) -> str:
     store = request.app.state.store
     stats = store.db_stats()
@@ -45,8 +51,7 @@ def data_panel(request: Request) -> str:
         f"<p><label for={key}>{esc(label)}</label>"
         f"<input id={key} name={key} type=number min=0 step=1 inputmode=numeric "
         f"value='{store.retention_days(key)}'>"
-        f"<small class=muted> Default {RETENTION_DEFAULTS[key] or 'keep forever'}"
-        f"{' days' if RETENTION_DEFAULTS[key] else ''}. 0 keeps forever.</small></p>"
+        f"<small class=muted> {_default_text(RETENTION_DEFAULTS[key])}</small></p>"
         for key, label in FIELDS
     )
     rows = "".join(

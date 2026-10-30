@@ -610,7 +610,9 @@ body.chat-page main {
   background: var(--glass); border: 1px solid var(--glass-border); border-radius: 1rem;
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding: 1rem;
 }
-.chat-side .new-chat { text-align: center; }
+.chat-side .new-chat, .side-toggle {
+  display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
+}
 .chat-side .side-h { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em;
   color: var(--muted); margin: 0.75rem 0 0.25rem; }
 .conv-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
@@ -649,7 +651,7 @@ body.chat-page .chat { flex: 1 1 auto; min-height: 0; display: flex; flex-direct
 @media (max-width: 47.99rem) {
   body.chat-page main { padding: 0.5rem; }
   body.chat-page .chat-panel { padding: 0.875rem; }
-  .side-toggle { display: inline-flex; height: 2.25rem; min-height: 2.25rem; padding: 0 0.875rem;
+  .chat-head .side-toggle { display: inline-flex; height: 2.25rem; min-height: 2.25rem; padding: 0 0.875rem;
     margin-bottom: 0.75rem; }
   .chat-head h1 { font-size: 1.25rem; }
   .chat-side {
