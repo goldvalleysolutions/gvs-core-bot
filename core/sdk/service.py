@@ -4,11 +4,19 @@ A module in ``/bot/services/`` exposes ``router`` (a FastAPI ``APIRouter``, moun
 ``/r/<slug>/``) and/or ``jobs`` (a list of background callables). Enabled with
 ``services: services/`` in ``bot.yaml``.
 
-**Add-on routes require the bot-admin session by default** (anyone else gets 404). A
-route that must be reachable without it, such as a visitor-safe page or a
-per-integration inbound webhook, is marked with :func:`public`. A public webhook must
-verify its sender's signature itself (for example ``X-Twilio-Signature`` or an HMAC with
-a replay window). MCP stays the only general external interface (docs/extending.md).
+Three access levels for add-on routes:
+
+* **admin** (the default, nothing to mark): bot admin / GVS session only; anyone else
+  gets 404. Use it for admin-only bot pages.
+* **user** (:func:`user_level`): pages for the bot's users, such as a ticket board or a
+  manual search. They follow the bot's *Who can use this bot?* policy: open to anyone
+  when no login is required, otherwise a signed-in user (or admin) only; logged-out
+  browsers are sent to ``/login``.
+* **public** (:func:`public`): always reachable, whatever the policy. Only for machine
+  endpoints such as a per-integration inbound webhook, which must verify its sender's
+  signature itself (for example ``X-Twilio-Signature`` or an HMAC with a replay window).
+
+MCP stays the only general external interface (docs/extending.md).
 """
 
 from collections.abc import Callable
@@ -17,6 +25,7 @@ from typing import Any
 SERVICES_KEY = "services"
 MOUNT_PREFIX = "/r"
 PUBLIC_ATTR = "__gvs_public__"
+USER_ATTR = "__gvs_user_level__"
 
 
 def mount_path(slug: str) -> str:
@@ -38,3 +47,20 @@ def public[F: Callable[..., Any]](fn: F) -> F:
 
 def is_public(endpoint: Any) -> bool:
     return bool(getattr(endpoint, PUBLIC_ATTR, False))
+
+
+def user_level[F: Callable[..., Any]](fn: F) -> F:
+    """Mark an add-on route as a user page: it follows the bot's access policy.
+
+    Put it *under* the route decorator::
+
+        @router.get("/board")
+        @user_level
+        def board(request: Request) -> Response: ...
+    """
+    setattr(fn, USER_ATTR, True)
+    return fn
+
+
+def is_user_level(endpoint: Any) -> bool:
+    return bool(getattr(endpoint, USER_ATTR, False))

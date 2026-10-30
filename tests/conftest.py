@@ -23,6 +23,15 @@ TEST_KEY = REPO / "tests" / "fixtures" / "gvs_test_ed25519"
 
 
 @pytest.fixture(autouse=True)
+def _fast_password_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """600k PBKDF2 rounds per hash would slow every login in the suite; the production
+    default is asserted in tests/test_access_hardening.py."""
+    from core.store import db
+
+    monkeypatch.setattr(db, "PBKDF2_ROUNDS", 1_000)
+
+
+@pytest.fixture(autouse=True)
 def _reset_extra_tools() -> Iterator[None]:
     """Drop role-registered tools so fixture bots can reload (AC-26)."""
     yield
@@ -84,7 +93,7 @@ def complete_setup(
     html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "secret12", "email": email},
+        {"step": "bot_admin", "username": "admin", "password": "abcdefghijkl", "email": email},
     )
     html_post(
         client,
@@ -119,7 +128,7 @@ def chat(client: TestClient, text: str) -> dict[str, object]:
     return resp.json()
 
 
-def admin_login(client: TestClient, password: str = "secret12") -> None:  # noqa: S107
+def admin_login(client: TestClient, password: str = "abcdefghijkl") -> None:  # noqa: S107
     html_post(client, "/admin/login", {"username": "admin", "password": password})
 
 

@@ -217,8 +217,9 @@ def test_setup_models_endpoint_and_no_load_button(
     html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "secret12", "email": "a@b.co"},
+        {"step": "bot_admin", "username": "admin", "password": "abcdefghijkl", "email": "a@b.co"},
     )
+    html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     page = client.get("/setup").text
     assert "Load models" not in page and "data-models-url='/setup/models'" in page
     assert "<select id=model-pick" in page

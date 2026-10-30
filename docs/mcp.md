@@ -28,7 +28,7 @@ and an admin session cannot call `/mcp`.
 | AI assistant **looks things up** (skills / FAQ / role data) | — | ✅ `search` (+ bot tools) |
 | AI assistant **lists items** (e.g. notes; bot collections) | — | ✅ `list_items` |
 | AI assistant **requests an action** (send, change data) | — | Depends on **MCP mode**: hidden in *read only* (default); returns `approval_required` in *write with approval*; runs directly in *write without approval* |
-| Check a requested action | Inline card in chat / above the admin tabs | ✅ `get_request` (write modes only) |
+| Check a requested action | Inline card in its chat; Chat badge + **Needs approval** sidebar group | ✅ `get_request` (write modes only) |
 | Approve / deny / list pending actions | Inline card (bot admin) | ✅ `approvals.approve`, `approvals.deny`, `approvals.list` (only for a token whose effective mode is *write without approval*) |
 
 **Rule:** MCP is a user-level door, like web chat. Admin, operator, keys and
@@ -58,8 +58,9 @@ An action that needs approval does not run. It returns a structured result:
 ```
 
 - **Who decides** (unchanged): the bot admin and the GVS operator — inline on the card in
-  their chat, or on the *Waiting for your approval* cards above the admin tabs (visitor
-  and MCP requests). Visitors see the card as pending and cannot decide. Decision posts
+  their chat, or from the **Needs approval** group in their chat sidebar (visitor,
+  signed-in user and MCP requests; opened read-only apart from Approve / Deny). The
+  **Chat** tab badge counts pending approvals; nothing sits above the admin tabs. Visitors see the card as pending and cannot decide. Decision posts
   need the session and the CSRF token.
 - **Over MCP**: `approvals.list`, `approvals.approve(id)` and `approvals.deny(id, reason?)`
   are listed and callable only by a token whose effective mode is *write without
@@ -115,5 +116,5 @@ mcp: { expose: [ask, search, list_items, email.send, notes, ping.echo] }
 ```
 
 Product bots list their own tools the same way. A bot's `/r/<slug>/` routes require the bot-admin
-session unless marked `@public` (signature-verified per-integration webhooks, visitor-safe
-pages); never a general API.
+session by default; `@user_level` pages follow the access policy and `@public` is only for
+signature-verified per-integration webhooks; never a general API.

@@ -118,6 +118,44 @@ class ApprovalsMixin:
         self.cx.commit()
         return cur.rowcount == 1
 
+    def pending_counts(self) -> dict[str, int]:
+        """Pending approvals per conversation id (sidebar markers)."""
+        rows = self.cx.execute(
+            "SELECT conversation_id AS cid, COUNT(*) AS n FROM approvals"
+            " WHERE status='pending' AND conversation_id IS NOT NULL GROUP BY conversation_id"
+        )
+        return {r["cid"]: int(r["n"]) for r in rows}
+
+    def pending_total(self) -> int:
+        row = self.cx.execute("SELECT COUNT(*) AS n FROM approvals WHERE status='pending'")
+        return int(row.fetchone()["n"])
+
+    def needs_approval(self, admin_owner: str) -> list[dict[str, Any]]:
+        """Conversations with pending approvals that are not this admin's own (visitors,
+        signed-in users), newest first, plus one ``mcp`` item for MCP requests."""
+        rows = self.cx.execute(
+            "SELECT c.id AS id, c.title AS title, COUNT(*) AS n, MAX(a.ts) AS ts"
+            " FROM approvals a JOIN conversations c ON c.id = a.conversation_id"
+            " WHERE a.status='pending' AND c.owner != ? GROUP BY c.id ORDER BY ts DESC",
+            (admin_owner,),
+        )
+        items = [dict(r) for r in rows]
+        mcp = self.cx.execute(
+            "SELECT COUNT(*) AS n FROM approvals WHERE status='pending'"
+            " AND (conversation_id IS NULL OR conversation_id = '')"
+        ).fetchone()["n"]
+        if mcp:
+            items.append({"id": "mcp", "title": "MCP requests", "n": int(mcp), "ts": 0})
+        return items
+
+    def loose_pending(self) -> list[dict[str, Any]]:
+        """Pending approvals with no conversation (MCP), oldest first."""
+        rows = self.cx.execute(
+            "SELECT * FROM approvals WHERE status='pending'"
+            " AND (conversation_id IS NULL OR conversation_id = '') ORDER BY ts"
+        )
+        return [_row(r) for r in rows]
+
     def set_followup(self, aid: str, text: str) -> None:
         """The model's reply after the decision (shown under the card, also a chat row)."""
         self.cx.execute("UPDATE approvals SET followup=? WHERE id=?", (text, aid))

@@ -17,6 +17,8 @@ def _to_model_step(page, base: str) -> None:
     page.fill("#email", "admin@example.com")
     page.fill("#password", ADMIN_PW)
     page.click("button:has-text('Save and continue')")
+    page.wait_for_selector("text=Who can use this bot?")  # the access step (Anyone)
+    page.click("button:has-text('Save and continue')")
     page.wait_for_selector("#provider")
 
 

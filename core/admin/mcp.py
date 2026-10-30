@@ -26,6 +26,9 @@ from core.services import (
     set_mcp,
     set_token_expiry,
 )
+from core.services.mcp import (
+    set_token_scope_for,
+)
 from core.ui.html import esc, labeled, not_found, rejected, select_field
 
 router = APIRouter()
@@ -86,6 +89,8 @@ def token_table(request: Request) -> str:
         actions = (
             f"<button type=button class=secondary data-dialog-open=exp-{tid}>"
             "Adjust expiration</button>"
+            f"<button type=button class=secondary data-dialog-open=scope-{tid}>"
+            "Adjust scope</button>"
             f"{_open(request, f'/admin/mcp/tokens/{tid}/revoke')}"
             f"<button class='secondary danger' aria-label='Revoke {esc(row['name'])}'>"
             "Revoke</button></form>"
@@ -107,6 +112,20 @@ def token_table(request: Request) -> str:
                     + select_field(f"days-{tid}", "Expires", _days_options(), "90").replace(
                         f"name=days-{tid}", "name=days"
                     )
+                    + f"<div class=btn-row>{_close()}<button>Save</button></div></form>",
+                )
+            )
+            dialogs.append(
+                _dialog(
+                    f"scope-{tid}",
+                    f"Scope for {row['name']}",
+                    _open(request, f"/admin/mcp/tokens/{tid}/scope")
+                    + select_field(
+                        f"scope-{tid}",
+                        "Scope",
+                        [(m, MODE_LABELS[m]) for m in ("", *MCP_MODES)],
+                        row.get("scope") or "",
+                    ).replace(f"name=scope-{tid}", "name=scope")
                     + f"<div class=btn-row>{_close()}<button>Save</button></div></form>",
                 )
             )
@@ -256,4 +275,16 @@ async def mcp_expiry(tid: str, request: Request) -> Response:
     if not csrf.valid(request, form):
         return rejected(request)
     set_token_expiry(request.app.state.store, tid, form.get("days") or "0")
+    return RedirectResponse("/admin?tab=mcp", status_code=303)
+
+
+@router.post("/admin/mcp/tokens/{tid}/scope")
+async def mcp_scope(tid: str, request: Request) -> Response:
+    if not _admin(request):
+        return not_found(request)
+    form = await _form(request)
+    if not csrf.valid(request, form):
+        return rejected(request)
+    scope = form.get("scope") if form.get("scope") in MCP_MODES else ""
+    set_token_scope_for(request.app.state.store, tid, scope or "")
     return RedirectResponse("/admin?tab=mcp", status_code=303)

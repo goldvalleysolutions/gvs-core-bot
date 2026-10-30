@@ -19,6 +19,7 @@ from core.admin.settings import (
     settings_form,
     tab_button,
 )
+from core.admin.users import users_panel
 from core.auth import csrf
 from core.auth.token import TokenError
 from core.auth.users import (
@@ -31,10 +32,10 @@ from core.auth.users import (
 from core.llm.check import save_allowed
 from core.llm.providers import label as provider_label
 from core.llm.providers import saved_peer
+from core.security import client_ip
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME
 from core.setup.llm_step import GATE_MESSAGE, models_json, save_model, test_json
 from core.tools.builtins import email_enabled
-from core.ui.approvals import approval_card
 from core.ui.html import (
     bot_name,
     chrome_nav,
@@ -55,8 +56,8 @@ async def _form(request: Request) -> dict[str, str]:
     return {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
 
 
-def _nav(gvs: bool, current: str = "/admin") -> str:
-    return chrome_nav(gvs=gvs, current=current)
+def _nav(gvs: bool, current: str = "/admin", pending: int = 0) -> str:
+    return chrome_nav(gvs=gvs, current=current, pending=pending)
 
 
 def _open(request: Request, action: str = "", extra: str = "") -> str:
@@ -89,7 +90,8 @@ def _login_form(request: Request, flash: str = "") -> str:
 
 @router.get("/admin/login")
 def admin_login_page(request: Request) -> HTMLResponse:
-    if current_actor(request):
+    actor = current_actor(request)
+    if actor and actor.is_admin:  # a signed-in *user* still sees the admin login form
         return RedirectResponse("/admin", status_code=303)  # type: ignore[return-value]
     return page(
         "Admin login",
@@ -106,16 +108,34 @@ async def admin_login(request: Request) -> Response:
     form = await _form(request)
     if not csrf.valid(request, form):
         return rejected(request)
-    sid = login_admin(
-        request.app.state.store,
-        form.get("username") or DEFAULT_ADMIN_USERNAME,
-        form.get("password") or "",
-    )
+    store = request.app.state.store
+    username = form.get("username") or DEFAULT_ADMIN_USERNAME
+    ip = client_ip(request.scope)
+    limiter = request.app.state.login_limiter
+    wait = limiter.locked_for("admin", username, ip)
+    flash = ""
+    status = 401
+    sid = None
+    if wait:
+        store.log(username[:40], "login.locked", f"admin ip={ip}", source="auth")
+        flash = f"Too many failed attempts. Try again in {max(1, int(wait // 60) + 1)} minutes."
+        status = 429
+    else:
+        sid = login_admin(store, username, form.get("password") or "")
+        if sid:
+            limiter.succeeded("admin", username, ip)
+        else:
+            store.log(username[:40], "login.failed", f"admin ip={ip}", source="auth")
+            if limiter.failed("admin", username, ip):
+                store.log(username[:40], "login.locked", f"admin ip={ip} 15m", source="auth")
+                flash, status = "Too many failed attempts. Try again in 15 minutes.", 429
+            else:
+                flash = "Could not sign in. Check the username and password."
     if not sid:
         return page(
             "Admin login",
-            _login_form(request, "Could not sign in. Check the username and password."),
-            status=401,
+            _login_form(request, flash),
+            status=status,
             csrf=csrf.token(request),
             bot=bot_name(request),
             card=True,
@@ -124,22 +144,6 @@ async def admin_login(request: Request) -> Response:
     resp = RedirectResponse("/admin", status_code=303)
     set_session_cookie(resp, sid)
     return resp
-
-
-def _pending_block(request: Request) -> str:
-    """Requests waiting for a decision (from visitors' chats or MCP), above the tabs."""
-    rows = request.app.state.store.list_approvals("pending")
-    if not rows:
-        return ""
-    field = csrf.field(request)
-    cards = "".join(
-        approval_card(row, can_decide=True, csrf_field=field, back="logs") for row in rows
-    )
-    return (
-        "<section class=pending-approvals aria-labelledby=pending-h>"
-        f"<h2 id=pending-h>Waiting for your approval ({len(rows)})</h2>"
-        f"<ol class='chat-log approvals-list'>{cards}</ol></section>"
-    )
 
 
 def _has_email(request: Request) -> bool:
@@ -160,10 +164,14 @@ def admin_page(
     advanced = advanced_on(store)
     current = active_tab(tab, email=has_email, advanced=advanced)
     name = bot_name(request)
-    extra_tabs = tab_button("mcp", "MCP", active=current, advanced=advanced) + tab_button(
-        "data", "Data", active=current, advanced=advanced
+    extra_tabs = (
+        tab_button("users", "Users", active=current)
+        + tab_button("mcp", "MCP", active=current, advanced=advanced)
+        + tab_button("data", "Data", active=current, advanced=advanced)
     )
     extra_panels = (
+        f"<section role=tabpanel id=panel-users aria-labelledby=tab-users"
+        f"{panel_hidden('users', current)}>{users_panel(request)}</section>"
         f"<section role=tabpanel id=panel-mcp aria-labelledby=tab-mcp"
         f"{panel_hidden('mcp', current)}>"
         f"{mcp_panel(request, issued)}</section>"
@@ -175,7 +183,6 @@ def admin_page(
         + advanced_toggle(_open(request, "/admin/advanced"), advanced)
         + "</div>"
         + (toast(GATE_MESSAGE) if request.query_params.get("untested") else "")
-        + _pending_block(request)
         + f"<p class=muted>Provider: {esc(provider_label(saved_peer(store)))} · "
         f"model: {esc(store.get_setting('llm_model'))} · "
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
@@ -199,7 +206,7 @@ def admin_page(
         body,
         csrf=csrf.token(request),
         bot=name,
-        nav=_nav(actor.is_gvs),
+        nav=_nav(actor.is_gvs, pending=store.pending_total()),
         layout="wide",
     )
 

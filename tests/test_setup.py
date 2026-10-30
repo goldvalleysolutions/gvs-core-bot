@@ -110,7 +110,7 @@ def test_setup_steps_include_declared_tool_credentials() -> None:
     assert "Set up email, optional" in steps
     assert "POSTMARK_TOKEN" not in " ".join(steps)
     assert steps[-2:] == ["Bot settings: hours", "Check that everything works"]
-    assert len(steps) == 5
+    assert len(steps) == 6
 
 
 @pytest.mark.parametrize(
@@ -160,7 +160,7 @@ def test_setup_post_without_csrf_rejected(fresh: TestClient) -> None:
         data={
             "step": "bot_admin",
             "username": "admin",
-            "password": "secret12",
+            "password": "abcdefghijkl",
             "email": "admin@example.com",
         },
     )
@@ -181,7 +181,7 @@ def test_setup_cannot_rerun_after_configured(tmp_path: Path) -> None:
         data={
             "step": "bot_admin",
             "username": "intruder",
-            "password": "secret12",
+            "password": "abcdefghijkl",
             "email": "other@example.com",
         },
     )

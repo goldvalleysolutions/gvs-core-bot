@@ -88,10 +88,41 @@ Live planning range $0.01–0.03/turn; the bot falls back to stub at **$25**.
 | LLM provider, model, API key | ✅ | ✅ |
 | Tool / connector credentials | ✅ | ✅ |
 | Theme, spend cap, health, MCP (approvals are decided inline in chat) | ✅ | ✅ |
+| Users tab: who can use the bot, user logins (add, reset, remove) | ✅ | ✅ |
 | Role, skills, allowed tools | ❌ 404 | ✅ |
 | Memory, activity logs, chats, users | ❌ 404 | ✅ |
 
-Bot admin is created on `/setup`. The GVS operator login is `cli/gvs-root login`
+Bot admin is created on `/setup`. The admin panel **always** needs the admin sign-in.
+
+**Who can use this bot?** (setup step, later Admin → Users): **Anyone** (no login; the
+default, and what existing bots migrate to) or **Signed-in users only**. Under
+*Signed-in users only*, chat and the bot's user pages (`@user_level` routes such as a
+ticket board or manual search) send logged-out browsers to `/login`; users get logins
+from Admin → Users. A signed-in user's chats are theirs on any device (`user:<name>`),
+like an admin's. Admin-only bot pages stay admin.
+
+**Approvals in chat.** Nothing sits above the admin tabs. The **Chat** tab shows a badge
+with the number of pending approvals; the history sidebar marks conversations with a
+pending card (a count dot); cards stay in their own conversation. Requests from
+visitors, signed-in users or MCP appear in a **Needs approval** group at the top of the
+admin's sidebar. Opening one shows that conversation (or the MCP requests) **read-only**:
+the admin can Approve or Deny, never chat into someone else's thread. After a decision
+the model writes a short follow-up; after a Deny it says the admin declined it.
+
+**Security.** Passwords: at least 12 characters for the admin (setup) and for users (add
+and reset), with an inline error otherwise; existing hashes keep working. PBKDF2-SHA256,
+600,000 rounds (older hashes are upgraded transparently at the next sign-in). Login
+lockout: 5 failures for one account from one IP lock it for 15 minutes (admin and user
+logins; logged as `login.failed` / `login.locked`). Visitor/user chat rate limit: setting
+`chat_rate_per_min` (default 20 per `gvs_uid` or user, 3x that per IP; 0 = off; admins are
+not limited). **Both limits are kept in memory per process:** a restart clears every
+lockout and counter, and several workers or replicas each count on their own (run one
+process per bot, as the image does). Details: [docs/security.md](docs/security.md). Every response sends CSP (`'self'`, no inline script), `X-Frame-Options:
+DENY` / `frame-ancestors 'none'`, `Referrer-Policy: strict-origin-when-cross-origin` and
+`X-Content-Type-Options: nosniff`. Over HTTPS cookies get `Secure` and responses get HSTS.
+HTTPS is the request scheme (uvicorn `--proxy-headers`) or `X-Forwarded-Proto: https`
+from a peer in `GVS_TRUSTED_PROXIES` (comma-separated IPs, default `127.0.0.1,::1`).
+The session cookie `gvs_sid` lasts 24 h (`Max-Age=86400`). The GVS operator login is `cli/gvs-root login`
 (short-lived Ed25519 token, `keys/gvs_root.pub`). No password, no self-hoster
 root. A **Powered by Gold Valley Solutions** footer always shows.
 
@@ -105,7 +136,8 @@ root. A **Powered by Gold Valley Solutions** footer always shows.
 | Port | `8080` | Runs as a non-root user |
 | External interface | `/mcp` only | No general REST API or OpenAPI docs; per-integration webhooks under `/r/<slug>/` must verify signatures |
 | MCP | `/mcp` | Off by default; bot-admin token; [docs/mcp.md](docs/mcp.md) |
-| Chat history | `/` sidebar | Per visitor (`gvs_uid` cookie) or per admin user; only the owner can open or delete a chat |
+| Chat history | `/` sidebar | Per visitor (`gvs_uid` cookie), per signed-in user or per admin user; only the owner can open or delete a chat (admins may open others' chats read-only from **Needs approval**) |
+| Access | Admin → Users | `access_policy`: `anyone` (default) or `signed_in`; `chat_rate_per_min` (default 20); `GVS_TRUSTED_PROXIES` env |
 | Retention | Admin → Advanced → Data | Visitor chats deleted after 90 days idle, admin chats kept, log kept 365 days (0 = forever). Cleanup runs daily in-process and is logged. Shows `bot.db` size and row counts |
 | Spend cap | bot admin | Default $25/month; override in admin; fallback to stub at the cap |
 | Version | `VERSION` | Drives image tags `X.Y.Z`, `X.Y`, `sha-<7>`. Never `latest` |

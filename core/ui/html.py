@@ -56,7 +56,12 @@ def labeled(
     readonly: bool = False,
     hint: str = "",
     toggle_label: str = "password",
+    error: str = "",
 ) -> str:
+    """A labelled input. ``error`` shows a clear inline message under the field (and marks
+    the input invalid for assistive tech)."""
+    if error:
+        extra = f"{extra} aria-invalid=true aria-describedby={esc(name)}-error".strip()
     req = " required" if required else ""
     val = "" if value is None else f" value='{esc(value)}'"
     more = f" {extra}" if extra else ""
@@ -71,7 +76,12 @@ def labeled(
             f"aria-label='Show {esc(toggle_label)}' data-toggle-label='{esc(toggle_label)}' "
             f"aria-pressed=false>{_EYE}</button></span>"
         )
-    return f"<p><label for={esc(name)}>{esc(label)}</label>{control}{note}</p>"
+    bad = (
+        f"<small class=field-error id={esc(name)}-error role=alert>{esc(error)}</small>"
+        if error
+        else ""
+    )
+    return f"<p><label for={esc(name)}>{esc(label)}</label>{control}{bad}{note}</p>"
 
 
 def select_field(
@@ -120,8 +130,13 @@ def logs_window(rows: list[dict[str, Any]]) -> str:
     return f"<div class=logs tabindex=0><ol>{items}</ol></div>"
 
 
-def chrome_nav(*, gvs: bool = False, current: str = "") -> str:
-    """Top nav. Chat and Admin are tabs; only ``current`` (a path) is highlighted."""
+def chrome_nav(
+    *, gvs: bool = False, current: str = "", pending: int = 0, user: str = "", csrf_field: str = ""
+) -> str:
+    """Top nav. Chat and Admin are tabs; only ``current`` (a path) is highlighted.
+
+    ``pending`` (admins only) is the pending-approvals badge on Chat. ``user`` (a signed-in
+    non-admin) adds a Log out button."""
     items = [("/", "Chat"), ("/admin", "Admin")]
     if gvs:
         items += [
@@ -134,7 +149,20 @@ def chrome_nav(*, gvs: bool = False, current: str = "") -> str:
     for href, name in items:
         on = href == current
         klass = " class='cta current' aria-current=page" if on else ""
-        bits.append(f"<a href='{href}'{klass}>{name}</a>")
+        badge = ""
+        if href == "/":
+            hidden = "" if pending else " hidden"
+            badge = (
+                f"<span class=chat-badge data-pending={pending}{hidden} "
+                f"aria-label='{pending} pending approvals'>{pending}</span>"
+            )
+        link = f"<a href='{href}'{klass}>{name}</a>"
+        bits.append(f"<span class=nav-chat>{link}{badge}</span>" if badge else link)
+    if user:
+        bits.append(
+            f"<form method=post action=/logout class=logout-form>{csrf_field}"
+            f"<button class='secondary logout'>Log out {esc(user)}</button></form>"
+        )
     return " ".join(bits)
 
 

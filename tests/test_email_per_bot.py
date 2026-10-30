@@ -54,16 +54,17 @@ def test_core_alone_setup_has_no_email_step(tmp_path: Path) -> None:
     seen = []
     page = client.get("/setup", follow_redirects=True).text
     number, total = _progress(page)
-    assert total == len(steps) == len(_list_items(page)) == 3
+    assert total == len(steps) == len(_list_items(page)) == 4
     seen.append(number)
-    html_post(client, "/setup", {"step": "bot_admin", "password": "", "email": "a@b.c"})
+    html_post(client, "/setup", {"step": "bot_admin", "password": "abcdefghijkl", "email": "a@b.c"})
+    html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     page = client.get("/setup", follow_redirects=True).text
     seen.append(_progress(page)[0])
     html_post(client, "/setup", {"step": "model", "provider": "stub", "model": "stub"})
     page = client.get("/setup", follow_redirects=True).text
     assert "SMTP_HOST" not in page and "mail" not in page.lower()
     seen.append(_progress(page)[0])
-    assert seen == [1, 2, 3]
+    assert seen == [1, 3, 4]
     assert "value=self_test" in page
     html_post(client, "/setup", {"step": "self_test"})
     assert client.app.state.store.is_configured()
@@ -72,7 +73,7 @@ def test_core_alone_setup_has_no_email_step(tmp_path: Path) -> None:
 def test_core_alone_admin_has_no_email_tab(tmp_path: Path) -> None:
     client = app_client(tmp_path / "no-bot", tmp_path)
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     for url in ("/admin", "/admin?tab=email"):
         page = client.get(url).text
         assert "Bot settings" in page
@@ -123,7 +124,7 @@ def test_no_email_bot_hides_tool_step_tab_health(sample_copy: Path, tmp_path: Pa
     )
     assert res["status"] == "error"
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     assert "data-tab=email" not in client.get("/admin").text
 
 
@@ -135,13 +136,13 @@ def test_hello_like_bot_has_email_step_tab_and_tool(tmp_path: Path) -> None:
     steps = setup_steps(manifest)
     assert EMAIL_STEP in steps
     page = client.get("/setup").text
-    assert _progress(page)[1] == len(steps) == len(_list_items(page)) == 5
+    assert _progress(page)[1] == len(steps) == len(_list_items(page)) == 6
     allowed = json.loads(store.get_setting("tools_allowed"))
     assert "email.send" in allowed
     set_mcp(store, enabled=True, mode=MODE)
     assert "email.send" in [t["name"] for t in list_mcp_tools(store, manifest, allowed)]
     assert client.get("/health").json()["connectors"]["smtp"]["status"] == "not_configured"
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     page = client.get("/admin?tab=email").text
     assert "data-tab=email" in page and "id=panel-email" in page and "SMTP_HOST" in page

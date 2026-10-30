@@ -86,17 +86,25 @@ def test_visitor_waits_cannot_decide_and_sees_denial(tmp_path: Path, sample_copy
     assert other.get(f"/chat/approvals/{row['id']}", headers=JSON).status_code == 404
     admin = app_client(sample_copy, tmp_path / "data")
     admin_login(admin)
-    assert "Waiting for your approval (1)" in admin.get("/admin").text
+    chat = admin.get("/").text
+    assert "id=needs-approval" in chat and f"/?review={out['conversation']}" in chat
+    review = admin.get(f"/?review={out['conversation']}").text
+    assert "id=chat-form" not in review and "Read-only" in review and "value=approve" in review
     resp = admin.post(
         f"/chat/approvals/{row['id']}",
         data={"decision": "deny", "reason": "not today", "csrf": admin.cookies.get("gvs_csrf")},
         headers=JSON,
     )
     assert resp.json()["status"] == "denied" and "Denied by admin" in resp.json()["html"]
-    assert "did not run. Reason: not today" in resp.json()["followup_html"]
+    # the admin page drops the sidebar item and badge from these numbers, no reload
+    assert resp.json()["conversation"] == out["conversation"]
+    assert resp.json()["conv_pending"] == 0 and resp.json()["pending"] == 0
+    assert "declined" in resp.json()["followup_html"]
+    assert "Reason: not today" in resp.json()["followup_html"]
     card = client.get(f"/chat/approvals/{row['id']}", headers=JSON).json()
     assert card["status"] == "denied" and "not today" in card["html"]
-    assert "did not run" in card["followup_html"]  # the visitor's poll gets the reply too
+    assert "conv_pending" not in card and "pending" not in card  # admin-only numbers
+    assert "declined" in card["followup_html"]  # the visitor's poll gets the reply too
     assert "buy milk" not in " ".join(client.app.state.store.list_notes())
 
 

@@ -54,7 +54,7 @@ def test_admin_denies_in_chat(page, ready, project) -> None:
     denied = _card(page, "denied")
     assert "Denied by admin" in denied.inner_text()
     page.locator("li.approval[data-status=denied] + li.msg.bot").wait_for()
-    assert "did not run" in page.locator("li.approval + li.msg.bot").inner_text()
+    assert "declined" in page.locator("li.approval + li.msg.bot").inner_text()
     page.reload()
     _card(page, "denied")
     assert page.locator("li.approval + li.msg.bot").count() == 1
@@ -67,13 +67,30 @@ def test_visitor_waits_and_sees_the_admins_decision(page, context, browser, read
     card = _ask_for_action(page, "visitor request")
     assert "Waiting for the bot admin" in card.inner_text()
     assert card.locator("button").count() == 0
-    admin_ctx = browser.new_context()
+    admin_ctx = browser.new_context(viewport=page.viewport_size)
     admin = admin_ctx.new_page()
     admin_login(admin, ready.url)
-    admin.goto(ready.url + "/admin")
-    assert "Waiting for your approval (1)" in admin.inner_text(".pending-approvals")
-    admin.locator(".pending-approvals button.approve").click()
-    admin.locator(".pending-approvals li.approval[data-status=approved]").wait_for()
+    assert admin.locator(".pending-approvals").count() == 0  # nothing above the tabs
+    admin.goto(ready.url + "/")
+    if project == "mobile":
+        admin.click(".side-toggle")
+    group = admin.locator("#needs-approval li.review")
+    group.first.wait_for()
+    assert "visitor request" in group.first.inner_text()
+    group.first.locator("a").click()
+    admin.wait_for_url("**/?review=*")
+    assert admin.locator("#chat-form").count() == 0 and admin.is_visible("#review-note")
+    assert admin.locator("#needs-approval li.review").count() == 1
+    assert admin.get_attribute(".chat-badge", "data-pending") == "1"
+    admin.evaluate("window.__noReload = 1")
+    admin.locator("li.approval button.approve").click()
+    admin.locator("li.approval[data-status=approved]").wait_for()
+    # live, without a reload: the Needs approval item and group go, the badge drops to 0
+    admin.wait_for_function("!document.querySelector('#needs-approval li.review')")
+    assert admin.locator("#needs-approval, #needs-approval-h").count() == 0
+    assert admin.get_attribute(".chat-badge", "data-pending") == "0"
+    assert admin.evaluate("[...document.querySelectorAll('.chat-badge')].every(b => b.hidden)")
+    assert admin.evaluate("window.__noReload") == 1
     admin_ctx.close()
     # the visitor's open page updates by itself (poll), and after a reload
     page.locator("li.approval[data-status=approved]").wait_for(timeout=12_000)

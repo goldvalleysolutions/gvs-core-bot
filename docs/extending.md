@@ -52,7 +52,7 @@ Names: core repo `gvs-core-bot`; core image `core-bot`; bot image `<ns>/<slug>-b
 | Role, skills, theme, demo | `/bot/role.md`, `skills/*/SKILL.md`, `theme.yaml`, `demo/` | `bot.yaml` validated against `schema/bot.schema.json` | schema + `make lint-bot` |
 | Tools | `/bot/tools/*.py` (0-3) or a package in the `gvs_core_bot.tools` entry-point group | `@tool("name")` from `core.sdk`; offered only if listed in `tools_allowed`, others refused + logged `blocked` | decorator + registry |
 | Approvals | `approval_required: [tool, …]` in `bot.yaml` | listed tools are queued as an inline approval card in chat instead of running; only the bot admin / GVS operator decides (see docs/mcp.md#approvals) | manifest key |
-| Services (routes, jobs) | `/bot/services/*.py`, `services: services/` | module exposes `router` (FastAPI, mounted under `/r/<slug>/`, **bot-admin session required unless a route is marked `@public`**) and/or `jobs` | contract only |
+| Services (routes, jobs) | `/bot/services/*.py`, `services: services/` | module exposes `router` (FastAPI, mounted under `/r/<slug>/`, **bot-admin session by default; `@user_level` follows the access policy; `@public` is always open**) and/or `jobs` | contract only |
 | Connectors | `/bot/connectors/*.py`, listed under `connectors` | subclass `core.sdk.connector.Connector` (stub + live); secret **names** in `bot.yaml` | contract only |
 | Setup steps | `/bot/wizard/*.yaml`, listed under `wizard` | extra steps appended to the core first-boot `/setup` flow | contract only |
 | Admin panels | `/bot/admin/*.yaml`, listed under `admin_panels` | fields + `level: bot_admin` or `root` | contract only |
@@ -82,9 +82,17 @@ goes through MCP, or needs a new, reviewed security model.
 
 A `services/*.py` `router` is for such a webhook or a page for the bot admin; it is not
 a place for a general JSON API. Add-on routes are **default-deny**: core requires the
-bot-admin session on every one (others get 404). Mark a visitor-safe page or a webhook
-with `from core.sdk import public` and `@public` under the route decorator; a public
-webhook verifies its own signature.
+bot-admin session on every one (others get 404). Three levels, chosen per route
+with a decorator under the route decorator:
+
+| Level | Mark | Who gets in |
+|---|---|---|
+| admin | nothing (default) | bot admin / GVS session; everyone else 404 |
+| user | `from core.sdk import user_level`, `@user_level` | follows **Who can use this bot?**: anyone when no login is required, otherwise signed-in users (and admins); logged-out browsers go to `/login?next=…`, other clients get 401 |
+| public | `from core.sdk import public`, `@public` | always, whatever the policy; only for signature-verified webhooks (never a page for people) |
+
+Use `@user_level` for pages people use (Front Desk's ticket board, Manuals' search);
+keep admin-only pages unmarked.
 
 ## MCP
 MCP ships in the core at `/mcp`. A bot does not edit `core/`. To offer extra

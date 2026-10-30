@@ -185,9 +185,48 @@ def server(tmp_path: Path, fake: Any) -> Iterator[Server]:
     yield from _serve(SAMPLE_BOT, tmp_path / "data")
 
 
+BOARD_SERVICE = """
+from fastapi import APIRouter
+from fastapi.responses import HTMLResponse
+from core.sdk import user_level
+
+router = APIRouter()
+
+
+@router.get("/board")
+@user_level
+def board() -> HTMLResponse:
+    return HTMLResponse("<!doctype html><title>Board</title><h1>Ticket board</h1>")
+
+
+@router.get("/report")
+def report() -> HTMLResponse:
+    return HTMLResponse("<h1>Admin report</h1>")
+"""
+
+
+@pytest.fixture
+def board(tmp_path: Path, fake: Any) -> Iterator[Server]:
+    """Sample bot plus a user-level page (/r/sample/board) and an admin page (/report),
+    set up like ``ready``."""
+    import shutil
+
+    bot = tmp_path / "board-bot"
+    shutil.copytree(SAMPLE_BOT, bot)
+    (bot / "services").mkdir()
+    (bot / "services" / "pages.py").write_text(BOARD_SERVICE)
+    (bot / "bot.yaml").write_text((bot / "bot.yaml").read_text() + "services: services/\n")
+    for srv in _serve(bot, tmp_path / "data"):
+        yield _set_up(srv)
+
+
 @pytest.fixture
 def ready(server: Server) -> Server:
     """Set up through the real setup routes (stub model); admin is ``admin``/``ADMIN_PW``."""
+    return _set_up(server)
+
+
+def _set_up(server: Server) -> Server:
     from starlette.testclient import TestClient
 
     from tests.conftest import complete_setup

@@ -41,8 +41,12 @@ def chat_window(
     name: str = "Bot",
     conversation: str = "",
     card: Any = None,
+    read_only: bool = False,
 ) -> str:
     """Transcript, the composer form and the templates ``bot.js`` clones.
+
+    ``read_only`` (an admin reviewing someone else's conversation for a pending approval)
+    drops the composer: the admin can approve or deny, never chat into that thread.
 
     ``card(approval_id)`` renders an approval row (``role == "approval"``) as its card.
     """
@@ -69,13 +73,19 @@ def chat_window(
         f"{''.join(rows)}</ol></div>"
         "<button type=button class='jump-latest' id=jump-latest hidden>"
         "Jump to latest ↓</button>"
-        "<form method=post class=composer id=chat-form>"
-        f"<input type=hidden name=conversation id=conversation value='{esc(conversation)}'>"
-        "<label for=text class=sr-only>Message</label>"
-        "<textarea id=text name=text rows=1 required autofocus "
-        "placeholder='Type a message…' aria-describedby=compose-hint></textarea>"
-        "<span id=compose-hint class=sr-only>Enter sends, Shift+Enter adds a line.</span>"
-        "<button id=chat-send>Send</button></form>"
+        + (
+            "<p class='muted review-note' id=review-note>Read-only: you can approve or deny "
+            "here, but not reply in this conversation.</p>"
+            if read_only
+            else "<form method=post class=composer id=chat-form>"
+            f"<input type=hidden name=conversation id=conversation value='{esc(conversation)}'>"
+            "<label for=text class=sr-only>Message</label>"
+            "<textarea id=text name=text rows=1 required autofocus "
+            "placeholder='Type a message…' aria-describedby=compose-hint></textarea>"
+            "<span id=compose-hint class=sr-only>Enter sends, Shift+Enter adds a line.</span>"
+            "<button id=chat-send>Send</button></form>"
+        )
+        + ""
         f"<template id=tpl-you>{message_row('user', '')}</template>"
         f"<template id=tpl-bot>{message_row('bot', '')}</template>"
         f"<template id=tpl-thinking>{thinking}</template>"
@@ -89,8 +99,29 @@ def _date(ts: float) -> str:
     return time.strftime("%b %d", time.localtime(ts)).replace(" 0", " ")
 
 
-def chat_sidebar(convs: list[dict[str, Any]], current: str, csrf_field: str) -> str:
-    """History sidebar: New chat, past conversations, delete with a glass confirm."""
+def _pending_mark(n: int) -> str:
+    if not n:
+        return ""
+    word = "approval" if n == 1 else "approvals"
+    return (
+        f"<span class=pending-mark title='{n} pending {word}'>"
+        f"<span aria-hidden=true>{n}</span><span class=sr-only>, {n} pending {word}</span></span>"
+    )
+
+
+def chat_sidebar(
+    convs: list[dict[str, Any]],
+    current: str,
+    csrf_field: str,
+    pending: dict[str, int] | None = None,
+    review: list[dict[str, Any]] | None = None,
+) -> str:
+    """History sidebar: New chat, past conversations, delete with a glass confirm.
+
+    ``pending`` marks conversations with pending approvals; ``review`` (admins only) is the
+    *Needs approval* group: other people's conversations (and MCP) waiting on a decision.
+    """
+    pending = pending or {}
     items: list[str] = []
     dialogs: list[str] = []
     for conv in convs:
@@ -99,7 +130,7 @@ def chat_sidebar(convs: list[dict[str, Any]], current: str, csrf_field: str) -> 
         here = " aria-current=page" if conv["id"] == current else ""
         items.append(
             f"<li class=conv data-id={cid}><a href='/?c={cid}'{here}>"
-            f"<span class=conv-title>{title}</span>"
+            f"<span class=conv-title>{title}</span>{_pending_mark(pending.get(conv['id'], 0))}"
             f"<small class=conv-date>{esc(_date(conv['updated']))}</small></a>"
             f"<button type=button class=conv-del data-dialog-open=del-{cid} "
             f"aria-label='Delete {title}' title=Delete>"
@@ -123,8 +154,22 @@ def chat_sidebar(convs: list[dict[str, Any]], current: str, csrf_field: str) -> 
         else "<ul class=conv-list id=conv-list></ul>"
         "<p class='muted conv-none'>No past chats yet.</p>"
     )
+    group = ""
+    if review:
+        rows = "".join(
+            f"<li class='conv review' data-id={esc(r['id'])}>"
+            f"<a href='/?review={esc(r['id'])}'"
+            f"{' aria-current=page' if r['id'] == current else ''}>"
+            f"<span class=conv-title>{esc(r['title'])}</span>{_pending_mark(int(r['n']))}</a></li>"
+            for r in review
+        )
+        group = (
+            "<h2 class='side-h needs-h' id=needs-approval-h>Needs approval</h2>"
+            f"<ul class='conv-list needs-approval' id=needs-approval "
+            f"aria-labelledby=needs-approval-h>{rows}</ul>"
+        )
     return (
         "<aside class=chat-side id=chat-side aria-label='Chat history'>"
         "<a class='btn new-chat' href='/?new=1'>+ New chat</a>"
-        f"<h2 class=side-h>History</h2>{listing}</aside>{''.join(dialogs)}"
+        f"{group}<h2 class=side-h>History</h2>{listing}</aside>{''.join(dialogs)}"
     )

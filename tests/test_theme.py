@@ -63,7 +63,7 @@ def test_static_serves_gvs_mark(tmp_path: Path) -> None:
 def test_bot_theme_yaml_overrides_accent(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     html_post(client, "/admin/settings", {"theme": "colors: {accent: '#ff00aa'}\n"})
     css = client.get("/static/theme.css").text
     assert "#ff00aa" in css
@@ -154,7 +154,7 @@ def test_header_and_footer_brand_gvs(tmp_path: Path) -> None:
 def test_no_api_docs_or_reference_pages(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     admin = client.get("/admin")
     assert "href=/docs>API" not in admin.text
     assert "data-tab=api" not in admin.text

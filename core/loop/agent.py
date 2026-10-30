@@ -209,22 +209,29 @@ def follow_up(store: BotStore, aid: str) -> str:
         )
     else:
         reason = f" Reason: {row['reason']}" if row.get("reason") else ""
-        outcome = f"The bot admin ({who}) denied '{what}'; it did not run.{reason}"
+        outcome = (
+            f"DECLINED BY THE ADMIN: the bot admin ({who}) declined '{what}', so it did not "
+            f"run. The tool works; the admin chose not to allow it.{reason}"
+        )
     provider = saved_peer(store)
     model = store.get_setting("llm_model") or "stub"
     if store.cap_reached() and provider != "stub":
         provider, model = "stub", "stub"
     name, options = adapter_spec(provider, store.get_secret("LLM_API_KEY") or "")
+    if row["status"] == "approved":
+        instruction = (
+            "An action you requested was just approved by the bot admin and ran. Tell the "
+            "user the outcome in one or two short sentences."
+        )
+    else:
+        instruction = (
+            "An action you requested was just declined by the bot admin. In one or two "
+            "short sentences, tell the user plainly that the admin declined it, so it was "
+            "not done. Do not say the tool is unavailable, broken or failed, and do not "
+            "offer to try it again."
+        )
     messages = [
-        Message(
-            "system",
-            system_prompt(
-                store,
-                owner,
-                "An action you requested was just decided. Tell the user the outcome in "
-                "one or two short sentences. Do not ask to run it again.",
-            ),
-        ),
+        Message("system", system_prompt(store, owner, instruction)),
         *load_messages(store, owner, conv),
         Message("assistant", f"tool {row['tool']}"),
         Message("tool", outcome),

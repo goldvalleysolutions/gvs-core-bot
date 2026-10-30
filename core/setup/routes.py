@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from core.admin.users import POLICIES, policy_fields
 from core.auth import csrf
 from core.llm.check import resolve, test_model
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
@@ -15,6 +16,7 @@ from core.setup.catalog import DEFAULT_ADMIN_USERNAME, smtp_fields
 from core.setup.llm_step import model_form, setup_model_post
 from core.setup.llm_step import router as llm_router
 from core.setup.middleware import SETUP_PATH
+from core.store.db import MIN_PASSWORD, password_problem
 from core.tools.builtins import EMAIL_CONNECTOR, EMAIL_SECRETS, email_enabled
 from core.ui.html import CORE_NAME, chrome_nav, esc, labeled, page, rejected, toast
 
@@ -23,10 +25,11 @@ router.include_router(llm_router)
 
 BASE_STEPS: tuple[str, ...] = (
     "Create your admin sign-in",
+    "Who can use this bot?",
     "Choose the AI model (the test model needs no account or key)",
 )
 SELF_TEST_STEP = "Check that everything works"
-STEPS = ("bot_admin", "model", "connectors", "wizard", "self_test")
+STEPS = ("bot_admin", "access", "model", "connectors", "wizard", "self_test")
 CONNECTOR_LABELS: dict[str, str] = {"smtp": "email (mail server)"}
 
 
@@ -79,7 +82,7 @@ def _title(manifest: dict[str, Any] | None) -> str:
 
 
 def _form_keys(manifest: dict[str, Any] | None, loaded: dict[str, Any] | None) -> list[str]:
-    keys = ["bot_admin", "model"]
+    keys = ["bot_admin", "access", "model"]
     if setup_connectors(manifest):
         keys.append("connectors")
     if loaded and loaded.get("wizard"):
@@ -123,6 +126,39 @@ def _has_admin(store: Any) -> bool:
     return row is not None
 
 
+def _admin_form(token: str, *, email: str = "", error: str = "") -> str:
+    """Bot admin step. The password needs MIN_PASSWORD characters (inline error if not)."""
+    return (
+        f"<form method=post>{token}<input type=hidden name=step value=bot_admin>"
+        + labeled(
+            "username",
+            "Username",
+            value=DEFAULT_ADMIN_USERNAME,
+            readonly=True,
+            extra="autocomplete=username",
+            hint=("Username is admin for now. Social login is planned later — not in this setup."),
+        )
+        + labeled(
+            "password",
+            "Password",
+            kind="password",
+            required=True,
+            extra=f"autocomplete=new-password minlength={MIN_PASSWORD}",
+            hint=f"At least {MIN_PASSWORD} characters. You need it to open the admin panel.",
+            error=error,
+        )
+        + labeled(
+            "email",
+            "Email",
+            kind="email",
+            required=True,
+            value=email or None,
+            extra="autocomplete=email",
+        )
+        + "<p><button>Save and continue</button></p></form>"
+    )
+
+
 @router.get(SETUP_PATH, response_class=HTMLResponse)
 def setup_page(request: Request) -> Response:
     state = request.app.state
@@ -141,27 +177,14 @@ def setup_page(request: Request) -> Response:
         _advance(store, "self_test")
         return RedirectResponse(SETUP_PATH, status_code=303)
     if step == "bot_admin":
+        form = _admin_form(token)
+    elif step == "access":
         form = (
-            f"<form method=post>{token}<input type=hidden name=step value=bot_admin>"
-            + labeled(
-                "username",
-                "Username",
-                value=DEFAULT_ADMIN_USERNAME,
-                readonly=True,
-                extra="autocomplete=username",
-                hint=(
-                    "Username is admin for now. Social login is planned later — not in this setup."
-                ),
-            )
-            + labeled(
-                "password",
-                "Password",
-                kind="password",
-                extra="autocomplete=new-password",
-                hint="Leave blank if you want no password. There is no length rule.",
-            )
-            + labeled("email", "Email", kind="email", required=True, extra="autocomplete=email")
-            + "<p><button>Save and continue</button></p></form>"
+            f"<form method=post>{token}<input type=hidden name=step value=access>"
+            + policy_fields(store.access_policy())
+            + "<p class=muted>The admin panel always needs your admin sign-in. You can change "
+            "this later and add user logins in Admin → Users.</p>"
+            "<p><button>Save and continue</button></p></form>"
         )
     elif step == "model":
         form = model_form(token)
@@ -224,6 +247,12 @@ async def setup_post(request: Request) -> Response:
         return rejected(request)
     current = _current(store)
     posted = form.get("step") or ""
+    if current == "access" and posted and posted != "access":
+        # Compatibility: a client that predates the access step (e.g. a bot's test helper)
+        # posts the model step next. Keep the default (Anyone) and carry on.
+        store.set_setting("access_policy", store.access_policy())
+        _advance(store, "model")
+        current = "model"
     manifest = state.manifest()
     title, steps = _title(manifest), setup_steps(manifest)
     if posted and posted != current:
@@ -231,7 +260,11 @@ async def setup_post(request: Request) -> Response:
             request, title, steps, "<p>That step is not next.</p>", status=400, current=current
         )
     if current == "bot_admin":
-        # Username stays admin until social login ships. Blank password is allowed.
+        # Username stays admin until social login ships. Password: MIN_PASSWORD characters.
+        problem = password_problem(form.get("password") or "")
+        if problem:
+            page = _admin_form(csrf.field(request), email=form.get("email") or "", error=problem)
+            return _shell(request, title, steps, page, status=400, current=current)
         if not form.get("email"):
             return _shell(
                 request,
@@ -242,6 +275,11 @@ async def setup_post(request: Request) -> Response:
                 current=current,
             )
         store.create_admin(DEFAULT_ADMIN_USERNAME, form.get("password") or "", form["email"])
+        _advance(store, "access")
+    elif current == "access":
+        value = form.get("access_policy") or "anyone"
+        store.set_setting("access_policy", value if value in POLICIES else "anyone")
+        store.log("setup", "access.policy", store.access_policy(), source="setup")
         _advance(store, "model")
     elif current == "model":
         again = setup_model_post(store, form, csrf.field(request))
