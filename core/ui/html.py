@@ -14,7 +14,7 @@ _EYE = (
     "<svg class=eye-open xmlns='http://www.w3.org/2000/svg' width=20 height=20 "
     "viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width=2 "
     "aria-hidden=true><path d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'/>"
-    "<circle cx=12 cy=12 r=3/></svg>"
+    "<circle cx=12 cy=12 r=3></circle></svg>"
     "<svg class=eye-off xmlns='http://www.w3.org/2000/svg' width=20 height=20 "
     "viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width=2 "
     "aria-hidden=true><path d='M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-10-8-10-8"
@@ -37,9 +37,12 @@ def esc(value: Any) -> str:
     return html_lib.escape("" if value is None else str(value))
 
 
+CORE_NAME = "Core Bot"  # core's own name; a bot's ``name`` in bot.yaml overrides it
+
+
 def bot_name(request: Any) -> str:
     manifest = request.app.state.manifest() if hasattr(request.app.state, "manifest") else None
-    return (manifest or {}).get("name") or "Bot"
+    return (manifest or {}).get("name") or CORE_NAME
 
 
 def labeled(
@@ -53,6 +56,7 @@ def labeled(
     placeholder: str = "",
     readonly: bool = False,
     hint: str = "",
+    toggle_label: str = "password",
 ) -> str:
     req = " required" if required else ""
     val = "" if value is None else f" value='{esc(value)}'"
@@ -65,7 +69,8 @@ def labeled(
         control = (
             f"<span class=password-wrap>{control}"
             f"<button type=button class=password-toggle data-password-toggle={esc(name)} "
-            f"aria-label='Show password' aria-pressed=false>{_EYE}</button></span>"
+            f"aria-label='Show {esc(toggle_label)}' data-toggle-label='{esc(toggle_label)}' "
+            f"aria-pressed=false>{_EYE}</button></span>"
         )
     return f"<p><label for={esc(name)}>{esc(label)}</label>{control}{note}</p>"
 
@@ -103,14 +108,6 @@ def chat_thread(messages: list[dict[str, Any]]) -> str:
             f"{esc(message.get('content') or '')}</li>"
         )
     return f"<ol class=transcript>{''.join(items)}</ol>"
-
-
-def transient_turn(user_text: str, notice: str) -> str:
-    """The user's message and a friendly bot-side error, shown once and not saved."""
-    return (
-        f"<ol class=transcript><li class=you><span class=who>you</span> {esc(user_text)}</li>"
-        f"<li class='bot error' role=alert><span class=who>bot</span> {esc(notice)}</li></ol>"
-    )
 
 
 def logs_window(rows: list[dict[str, Any]]) -> str:

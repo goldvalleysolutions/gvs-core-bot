@@ -6,7 +6,8 @@ import logging
 from typing import Any
 
 from core.llm.base import Message, get_adapter
-from core.llm.check import chat_message, classify, label
+from core.llm.check import chat_message, classify
+from core.llm.providers import adapter_spec, label, saved_peer
 from core.memory.layers import load_messages, save_turn, system_prompt
 from core.store import BotStore
 from core.tools.registry import Blocked, call, schemas_for
@@ -35,27 +36,18 @@ def run_turn(
         from core.tools.registry import get_spec
 
         tools = [n for n in tools if (get_spec(n) and get_spec(n).kind == "read")]
-    provider = store.get_setting("llm_provider") or "stub"
+    provider = saved_peer(store)
     model = store.get_setting("llm_model") or "stub"
     cap_reached = store.cap_reached() and provider != "stub"
     if cap_reached:
         store.log(actor, "cap_reached", f"spent={store.spent_usd()}", source=source)
         provider, model = "stub", "stub"
-    options: dict[str, Any] = {}
-    if provider == "openai_compat":
-        options = {
-            "api_key": store.get_secret("LLM_API_KEY") or "",
-            "base_url": store.get_setting("llm_preset") or "openrouter",
-        }
-    elif provider == "anthropic":
-        options = {"api_key": store.get_secret("LLM_API_KEY") or ""}
+    name, options = adapter_spec(provider, store.get_secret("LLM_API_KEY") or "")
     try:
-        return _turn(
-            store, text, user_key, tools, actor, source, provider, model, options, cap_reached
-        )
+        return _turn(store, text, user_key, tools, actor, source, name, model, options, cap_reached)
     except Exception as err:
         kind, code = classify(err)
-        who = label(provider, store.get_setting("llm_preset") or "openrouter")
+        who = label(provider)
         detail = f"kind={kind} type={type(err).__name__}" + (f" http={code}" if code else "")
         log.warning("chat llm error provider=%s %s", provider, detail)
         store.log(actor, "llm_error", f"provider={provider} {detail}", source=source)

@@ -23,6 +23,19 @@ DEFAULT_TIMEOUT_S = 30
 DEFAULT_PRICE = (0.15, 0.60)  # USD / 1M in, out
 
 
+def wire_name(name: str) -> str:
+    """Tool names like ``clock.now`` break the OpenAI pattern ``^[a-zA-Z0-9_-]+$``."""
+    return "".join(c if c.isalnum() or c in "_-" else "__" for c in name)
+
+
+def _wire_message(m: Message) -> dict[str, Any]:
+    # The loop keeps tool results as plain ``tool`` turns without tool_call ids; the
+    # OpenAI format rejects those, so they go back to the model as user-side context.
+    if m.role == "tool":
+        return {"role": "user", "content": f"[tool result] {m.content}"}
+    return {"role": m.role, "content": m.content}
+
+
 class OpenAICompatAdapter:
     name = ADAPTER_NAME
 
@@ -51,13 +64,17 @@ class OpenAICompatAdapter:
         body: dict[str, Any] = {
             "model": model,
             "max_tokens": self.max_tokens,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [_wire_message(m) for m in messages],
         }
+        names = {wire_name(t["name"]): t["name"] for t in tools}
         if tools:
             body["tools"] = [
                 {
                     "type": "function",
-                    "function": {"name": t["name"], "parameters": t.get("schema") or {}},
+                    "function": {
+                        "name": wire_name(t["name"]),
+                        "parameters": t.get("schema") or {"type": "object", "properties": {}},
+                    },
                 }
                 for t in tools
             ]
@@ -69,7 +86,8 @@ class OpenAICompatAdapter:
         for item in message.get("tool_calls") or []:
             fn = item.get("function") or {}
             args = fn.get("arguments") or "{}"
-            calls.append({"name": fn.get("name", ""), "args": json.loads(args) if args else {}})
+            wire = fn.get("name", "")
+            calls.append({"name": names.get(wire, wire), "args": json.loads(args) if args else {}})
         return Reply(
             text=message.get("content") or "",
             tool_calls=calls,

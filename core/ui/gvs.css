@@ -323,35 +323,45 @@ footer.site a:hover { color: var(--accent); }
   color: #f8a9b0;
   border: 1px solid rgba(220, 53, 69, 0.3);
 }
+/* Connected tab strip: one bar, white/20 baseline, gold underline on the active tab.
+   Scrolls sideways on narrow screens instead of wrapping into button rows. */
 .tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0 0 1rem;
+  gap: 0;
+  margin: 0 0 1.25rem;
+  border-bottom: 1px solid hsla(0, 0%, 100%, 0.2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
 }
 .tabs [role=tab] {
+  flex: 0 0 auto;
   height: auto;
   min-height: 0;
   background: transparent;
-  color: #fff;
-  border: 2px solid hsla(0, 0%, 100%, 0.2);
-  border-radius: 0.5rem;
-  padding: 0.375rem 1.25rem;
+  color: #cbd5e1;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0.5rem 0.5rem 0 0;
+  margin-bottom: -1px;
+  padding: 0.625rem 1rem;
   font-size: 0.875rem;
   font-weight: 300;
+  white-space: nowrap;
   box-shadow: none;
 }
 .tabs [role=tab]:hover {
   color: var(--accent);
-  border-color: var(--accent);
-  background: transparent;
+  background: hsla(0, 0%, 100%, 0.05);
+  border-color: transparent;
 }
 .tabs [role=tab][aria-selected=true] {
-  background: var(--accent);
+  background: hsla(0, 0%, 100%, 0.05);
   color: #fff;
-  border-color: var(--accent);
+  border-bottom-color: var(--accent);
   font-weight: 600;
 }
+.tabs [role=tab]:focus-visible { outline-offset: -2px; }
 .logs {
   max-height: 20rem;
   overflow: auto;
@@ -390,11 +400,86 @@ ol.transcript .who { font-weight: 600; margin-right: 0.35rem; }
   h1 { font-size: 1.5rem; line-height: 2rem; }
 }
 
+/* Secondary = the site's gold outline (Let's Talk): white text, hover fill gold. */
 button.secondary, .btn.secondary {
   background: transparent;
-  color: var(--accent);
+  color: #fff;
+  box-shadow: none;
 }
 button.secondary:hover, .btn.secondary:hover { background: var(--accent); color: #fff; }
+button[disabled], button[disabled]:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: var(--accent);
+  color: #fff;
+}
+button.secondary[disabled] { background: transparent; }
+.btn-row { display: flex; gap: 0.75rem; margin: 1rem 0 0.25rem; }
+.btn-row button { flex: 1 1 0; }
+body.auth main .btn-row button { width: auto; }
+.model-status:empty { display: none; }
+.model-status { padding: 0.75rem 1rem; border-radius: 0.5rem; margin: 1rem 0 0; }
+.model-status.ok {
+  background: rgba(237, 170, 75, 0.2); color: #edaa4b; border: 1px solid rgba(237, 170, 75, 0.3);
+}
+.model-status.error {
+  background: rgba(220, 53, 69, 0.2); color: #f8a9b0; border: 1px solid rgba(220, 53, 69, 0.3);
+}
+.model-status.busy { color: var(--muted); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+/* Chat: bot left with the GVS mark, you on the right. Panel recipe from the guide. */
+.chat-panel { max-width: 48rem; margin-inline: auto; }
+.chat-log { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.msg { display: flex; align-items: flex-end; gap: 0.5rem; max-width: 85%; }
+.msg.bot { align-self: flex-start; }
+.msg.you { align-self: flex-end; }
+.msg .bubble {
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg.bot .bubble {
+  background: rgba(237, 170, 75, 0.1);
+  border: 1px solid rgba(237, 170, 75, 0.4);
+  border-bottom-left-radius: 0.25rem;
+}
+.msg.you .bubble {
+  background: hsla(0, 0%, 100%, 0.1);
+  border: 1px solid hsla(0, 0%, 100%, 0.2);
+  border-bottom-right-radius: 0.25rem;
+}
+.msg.bot.error .bubble {
+  background: rgba(220, 53, 69, 0.2);
+  border-color: rgba(220, 53, 69, 0.3);
+  color: #f8a9b0;
+}
+.avatar { flex: 0 0 2rem; width: 2rem; height: 2rem; border-radius: 0.5rem; object-fit: contain; }
+img.avatar { background: #000; padding: 0.2rem; border: 1px solid hsla(0, 0%, 100%, 0.1); }
+.user-avatar {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: hsla(0, 0%, 100%, 0.1); border: 1px solid hsla(0, 0%, 100%, 0.2); color: #fff;
+}
+.dots { display: inline-flex; gap: 0.25rem; align-items: center; height: 1.5rem; }
+.dots i {
+  width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--accent);
+  animation: gvs-dot 1.2s infinite ease-in-out;
+}
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes gvs-dot { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 0.7; } }
+.composer { display: flex; gap: 0.5rem; align-items: flex-end; }
+.composer textarea {
+  flex: 1 1 auto; min-height: 3rem; height: 3rem; max-height: 10rem; resize: none;
+  padding: 0.75rem 1rem; line-height: 1.5;
+}
+.composer button { flex: 0 0 auto; }
+@media (max-width: 40rem) { .msg { max-width: 100%; } }
 .model-row { display: flex; gap: 0.5rem; align-items: center; }
 .model-row input { flex: 1 1 auto; min-width: 0; }
 body.auth main .model-row button { width: auto; flex: 0 0 auto; }

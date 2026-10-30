@@ -60,6 +60,10 @@ def get_adapter(name: str = DEFAULT_ADAPTER, **options: Any) -> LLMAdapter:
         from core.llm.openai_compat import OpenAICompatAdapter
 
         return OpenAICompatAdapter(**options)
+    if name in ("openrouter", "openai", "xai"):  # provider peers on the openai_compat adapter
+        from core.llm.openai_compat import OpenAICompatAdapter
+
+        return OpenAICompatAdapter(base_url=name, **options)
     if name == "anthropic":
         from core.llm.anthropic import AnthropicAdapter
 

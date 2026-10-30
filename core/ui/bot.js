@@ -11,12 +11,11 @@
     }
   }
 
-  function listFor(data, provider, preset) {
-    var block = data[provider] || {};
-    if (block[preset]) return block[preset];
-    if (block[""]) return block[""];
-    if (block.models) return block.models;
-    return [];
+  function suggested() {
+    var data = catalog();
+    var provider = document.getElementById("provider");
+    if (!data || !provider) return [];
+    return data[provider.value] || [];
   }
 
   function setOptions(list, ids) {
@@ -28,32 +27,84 @@
     });
   }
 
-  function suggested() {
-    var data = catalog();
-    var provider = document.getElementById("provider");
-    var preset = document.getElementById("preset");
-    if (!data || !provider) return [];
-    var presetVal = preset ? preset.value : "openrouter";
-    return listFor(data, provider.value, presetVal).map(function (pair) { return pair[0]; });
-  }
-
   function fillModels(event) {
     var provider = document.getElementById("provider");
-    var preset = document.getElementById("preset");
     var model = document.getElementById("model");
     var list = document.getElementById("model-options");
     if (!provider || !model || !list) return;
-    var wrap = document.getElementById("preset-wrap");
     var keyWrap = document.getElementById("api-key-wrap");
     var load = document.getElementById("load-models");
-    var presetVal = preset ? preset.value : "openrouter";
-    if (wrap) wrap.hidden = provider.value !== "openai_compat";
     if (keyWrap) keyWrap.hidden = provider.value === "stub";
-    if (load) load.hidden = !(provider.value === "openai_compat" && presetVal === "openrouter");
+    if (load) load.hidden = provider.value !== "openrouter";
     var ids = suggested();
     setOptions(list, ids);
     // A provider switch makes the old id meaningless; offer the first suggestion instead.
     if (event && ids.length && ids.indexOf(model.value) < 0) model.value = ids[0];
+  }
+
+  /* Save stays disabled until Test model passes for the current provider + model + key.
+     The server enforces the same rule with the returned token. */
+  function bindModelGate() {
+    var gate = document.querySelector("[data-model-gate]");
+    if (!gate) return;
+    var form = gate.closest("form");
+    var save = document.getElementById("save-model");
+    var test = document.getElementById("test-model");
+    var token = document.getElementById("model_token");
+    var status = document.getElementById("model-status");
+    var provider = document.getElementById("provider");
+    if (!form || !save || !test || !token || !provider) return;
+    var savedOk = gate.hasAttribute("data-saved-ok");
+
+    function setSave(on) {
+      save.disabled = !on;
+      save.setAttribute("aria-disabled", on ? "false" : "true");
+    }
+    function say(text, kind) {
+      if (!status) return;
+      status.textContent = text;
+      status.className = "model-status" + (kind ? " " + kind : "");
+    }
+    function changed() {
+      token.value = "";
+      savedOk = false;
+      setSave(provider.value === "stub");
+      say(provider.value === "stub" ? "" : "Settings changed. Test the model to unlock Save.", "");
+    }
+    ["provider", "model", "api_key"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("input", changed);
+      el.addEventListener("change", changed);
+    });
+    if (!savedOk) setSave(provider.value === "stub" || !!token.value);
+
+    test.addEventListener("click", function (e) {
+      if (!window.fetch) return; // no fetch: the button posts the form (server fallback)
+      e.preventDefault();
+      var body = new URLSearchParams(new FormData(form));
+      body.set("action", "test");
+      test.disabled = true;
+      say("Testing the model…", "busy");
+      fetch(gate.getAttribute("data-test-url"), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: body.toString()
+      })
+        .then(function (resp) { return resp.json(); })
+        .then(function (data) {
+          token.value = data.ok ? data.token || "" : "";
+          setSave(!!data.ok);
+          say(data.message || (data.ok ? "The model answered." : "The test failed."), data.ok ? "ok" : "error");
+        })
+        .catch(function () {
+          token.value = "";
+          setSave(false);
+          say("Could not run the test. Check the connection and try again.", "error");
+        })
+        .then(function () { test.disabled = false; });
+    });
   }
 
   function bindLoadModels() {
@@ -78,6 +129,68 @@
           if (hint) hint.textContent = "Could not load the list. Type a model id or pick a suggestion.";
         })
         .then(function () { load.disabled = false; });
+    });
+  }
+
+  function row(tplId, text) {
+    var tpl = document.getElementById(tplId);
+    if (!tpl) return null;
+    var li = tpl.content.firstElementChild.cloneNode(true);
+    var bubble = li.querySelector(".bubble");
+    if (bubble && text !== null) bubble.appendChild(document.createTextNode(text));
+    return li;
+  }
+
+  function bindChat() {
+    var form = document.getElementById("chat-form");
+    var input = document.getElementById("text");
+    var log = document.getElementById("chat-log");
+    var send = document.getElementById("chat-send");
+    if (!form || !input || !log || !window.fetch) return;
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit"));
+      }
+    });
+    form.addEventListener("submit", function (e) {
+      var text = input.value.trim();
+      e.preventDefault();
+      if (!text) return;
+      var empty = document.querySelector(".chat-empty");
+      if (empty) empty.remove();
+      log.appendChild(row("tpl-you", text));
+      var thinking = row("tpl-thinking", null);
+      log.appendChild(thinking);
+      thinking.scrollIntoView({ block: "end" });
+      input.value = "";
+      send.disabled = true;
+      fetch(form.getAttribute("action") || window.location.pathname, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: new URLSearchParams({ text: text }).toString()
+      })
+        .then(function (resp) {
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          return resp.json();
+        })
+        .then(function (data) {
+          var li = row("tpl-bot", data.text || "");
+          if (data.error) { li.classList.add("error"); li.setAttribute("role", "alert"); }
+          thinking.replaceWith(li);
+        })
+        .catch(function () {
+          var li = row("tpl-bot", "The message didn't send. Check your connection and try again.");
+          li.classList.add("error");
+          li.setAttribute("role", "alert");
+          thinking.replaceWith(li);
+        })
+        .then(function () {
+          send.disabled = false;
+          input.focus();
+          log.lastElementChild.scrollIntoView({ block: "end" });
+        });
     });
   }
 
@@ -139,7 +252,8 @@
         var show = input.type === "password";
         input.type = show ? "text" : "password";
         btn.setAttribute("aria-pressed", show ? "true" : "false");
-        btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+        var what = btn.getAttribute("data-toggle-label") || "password";
+        btn.setAttribute("aria-label", (show ? "Hide " : "Show ") + what);
       });
     });
   }
@@ -174,10 +288,10 @@
     bindPasswordToggle();
     bindNav();
     bindLoadModels();
+    bindModelGate();
+    bindChat();
     var provider = document.getElementById("provider");
-    var preset = document.getElementById("preset");
     if (provider) provider.addEventListener("change", fillModels);
-    if (preset) preset.addEventListener("change", fillModels);
   }
 
   if (document.readyState === "loading") {
