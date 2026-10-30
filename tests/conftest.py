@@ -66,7 +66,7 @@ def sample_copy(tmp_path: Path) -> Path:
 
 
 def make_settings(bot_dir: Path, tmp_path: Path) -> Settings:
-    return Settings(version="0.2.0", image_tag="test:1", bot_dir=bot_dir, data_dir=tmp_path)
+    return Settings(version="0.3.0", image_tag="test:1", bot_dir=bot_dir, data_dir=tmp_path)
 
 
 def app_client(bot_dir: Path, data_dir: Path, follow: bool = False) -> TestClient:

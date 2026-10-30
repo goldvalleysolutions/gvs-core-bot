@@ -101,7 +101,7 @@ def test_core_dockerfile_never_latest_and_sets_bot_dir() -> None:
     assert ":latest" not in bake
     core_minor = ".".join((REPO / "VERSION").read_text().strip().split(".")[:2])
     manifest = yaml.safe_load((REPO / "tests" / "fixtures" / "sample-bot" / "bot.yaml").read_text())
-    assert manifest["core"] == core_minor == "0.2"
+    assert manifest["core"] == core_minor == "0.3"
 
 
 def test_license_is_apache_2() -> None:

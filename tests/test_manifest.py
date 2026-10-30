@@ -126,9 +126,9 @@ def test_core_satisfies(pin: str, core: str, ok: bool) -> None:
 
 
 def test_core_pin_mismatch_refuses(sample_copy: Path) -> None:
-    load_manifest(sample_copy, core_version="0.2.3")
-    with pytest.raises(ManifestError, match=r"bot pins core '0\.2' but this core is 0\.3\.0"):
-        load_manifest(sample_copy, core_version="0.3.0")
+    load_manifest(sample_copy, core_version="0.3.3")
+    with pytest.raises(ManifestError, match=r"bot pins core '0\.3' but this core is 0\.4\.0"):
+        load_manifest(sample_copy, core_version="0.4.0")
 
 
 def test_core_pin_mismatch_refuses_start(sample_copy: Path, tmp_path: Path) -> None:
@@ -138,7 +138,7 @@ def test_core_pin_mismatch_refuses_start(sample_copy: Path, tmp_path: Path) -> N
     from tests.conftest import make_settings
 
     settings = make_settings(sample_copy, tmp_path)
-    settings = type(settings)(**{**settings.__dict__, "version": "0.3.0"})
+    settings = type(settings)(**{**settings.__dict__, "version": "0.4.0"})
     client = TestClient(create_app(settings), follow_redirects=False)
     health = client.get("/health")
     assert health.status_code == 503
