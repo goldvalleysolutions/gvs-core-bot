@@ -143,13 +143,16 @@ def test_ci_minutes_standard() -> None:
         assert "cache-from: type=gha" in text, wf.name
         for job in data["jobs"].values():
             assert job.get("timeout-minutes") in (10, 15), wf.name
-    ci_text = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-    ci = _workflow("ci.yml")
-    assert "ready_for_review" in ci_text
-    assert "github.event.pull_request.draft" in ci_text
-    assert "run-ci" in ci_text
-    assert "paths-ignore:" in ci_text
-    assert ci["jobs"]["test"]["needs"] == "lint"
+    # CI minutes standard v2: no PR-triggered workflows; publish only on push with paths.
+    assert not (REPO / ".github" / "workflows" / "ci.yml").exists()
+    for wf in (REPO / ".github" / "workflows").glob("*.yml"):
+        assert "pull_request" not in yaml.safe_load(wf.read_text())[True], wf.name
+    ci_text = (REPO / ".github" / "workflows" / "publish.yml").read_text()
+    ci = _workflow("publish.yml")
+    assert set(ci[True]) == {"push"}
+    assert set(ci[True]["push"]["branches"]) == {"main", "test"}
+    assert "paths" in ci[True]["push"] and "paths-ignore" not in ci[True]["push"]
+    assert "Dockerfile" in ci[True]["push"]["paths"]
     assert "cache-from: type=gha" in ci_text
     release = _workflow("release.yml")
     assert release["concurrency"]["cancel-in-progress"] is True
@@ -157,7 +160,7 @@ def test_ci_minutes_standard() -> None:
     top_packages = (ci.get("permissions") or {}).get("packages")
     assert top_packages != "write"
     assert publish["permissions"]["packages"] == "write"
-    assert set(publish["needs"]) == {"test", "docker", "gitleaks", "pip-audit"}
+    assert "needs" not in publish
     cond = str(publish["if"])
     assert "github.event_name == 'push'" in cond
     assert "refs/heads/test" in cond

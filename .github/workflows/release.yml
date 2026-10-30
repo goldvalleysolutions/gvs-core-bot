@@ -9,7 +9,7 @@
 #   - release vX.Y.Z does not exist yet
 # Otherwise it prints a notice saying why and pushes nothing.
 # Nothing goes to Docker Hub while this gate is off. GHCR test tags are the
-# `publish` job in ci.yml (push to test, GHCR_PUBLISH_ENABLED).
+# `publish` job in publish.yml (push to test, GHCR_PUBLISH_ENABLED).
 name: release
 
 on:

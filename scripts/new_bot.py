@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a whole Gold Valley Bot repo (Dockerfile, bot/, Makefile, CI).
+"""Create a whole Gold Valley Bot repo (Dockerfile, bot/, Makefile, manual-only CI).
 
 Usage:
   python scripts/new_bot.py <slug>
@@ -8,7 +8,8 @@ Usage:
 
 The generated tree is a minimal valid bot (not a Hello clone): copy-only
 Dockerfile with ``ARG CORE_IMAGE``, schema-valid ``bot/bot.yaml``, ``role.md``,
-one skill, empty ``tools/``, ``demo/scenario.yaml``, Makefile, and CI. A freshly
+one skill, empty ``tools/``, ``demo/scenario.yaml``, Makefile, and a manual-only
+(workflow_dispatch) CI. A freshly
 generated repo is meant to pass ``make lint-bot``, pytest (lane + admin),
 ``make build CORE_IMAGE=bot-core:<X.Y>``, and ``docker run`` → ``/setup``.
 """
@@ -92,7 +93,7 @@ def create_bot(slug: str, *, root: Path, dest: Path | None = None, force: bool =
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="new-bot",
-        description="Create a whole Gold Valley Bot repo (Dockerfile, bot/, Makefile, CI).",
+        description="Create a whole Gold Valley Bot repo (Dockerfile, bot/, Makefile, manual CI).",
     )
     parser.add_argument("slug", help="bot id, e.g. demo → gvs-demo-bot and demo-bot")
     parser.add_argument(

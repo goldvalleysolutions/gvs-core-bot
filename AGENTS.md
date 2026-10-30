@@ -62,7 +62,7 @@ header; copied files keep theirs. The repo is private until launch.
 
 ## Git flow
 - Branch from `test` (`feat/...`, `fix/...`), open the PR **to `test`**.
-- Merge to `test` only after the four-lens review is all PASS and CI is green.
+- Merge to `test` only after the four-lens review is all PASS and the Local verification block is PASS.
 - **Only Mike merges `test` -> `main`**, and nobody else commits to `main`.
 - `release.yml` is **hard-gated off**: on `main` it always does a multi-arch dry-run build, and
   pushes to Docker Hub (`X.Y.Z`, `X.Y`) + creates GitHub release `vX.Y.Z` only when
@@ -70,26 +70,25 @@ header; copied files keep theirs. The repo is private until launch.
   `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets). Never flip it yourself. Nothing goes
   to Docker Hub until then. **Never `latest`.**
 - GHCR (`ghcr.io/goldvalleysolutions/bot-core`, tags `sha-*` and `X.Y`) is the `publish`
-  job in `ci.yml`: push to `test` after lint/test/docker/gitleaks/audit, only when
+  job in `publish.yml`: push to `test` (paths: source, Dockerfile, deps), only when
   Mike sets `GHCR_PUBLISH_ENABLED=true`. `packages: write` is on that job only.
   The package is private (one-time GitHub UI: Visibility=Private + Manage Actions
   access for the four bot repos; see [docs/extending.md](docs/extending.md)).
 - Bump `VERSION` to release; keep `ARG CORE` and `core:` in bot manifests in step (tests check).
-- Fill in the build-report table in the PR template with real evidence (CI links, command
+- Fill in the build-report table in the PR template with real evidence (verify-local block, command
   output). The reviewer or CI provides the evidence, not the builder's say-so.
 
 ## CI minutes
-Account minutes are scarce. Every workflow in this repo follows the CI minutes standard:
-1. `timeout-minutes` 10–15 on every job.
-2. `concurrency: group ${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress: true`
-   (PRs and `main`). Push to `test` does not cancel in-progress runs; the GHCR `publish`
-   job has its own group with `cancel-in-progress: false` so a push is not cut off.
-3. `push` only on `main` and `test`. `pull_request` types `[ready_for_review, synchronize, labeled]`
-   with `if: !github.event.pull_request.draft || contains(labels,'run-ci')`. `workflow_dispatch`
-   allowed. No duplicate push+PR runs. `paths-ignore: docs/**, **/*.md`.
-4. Fast **lint** job first; test / docker / e2e `needs: lint`.
-5. Docker builds use `docker/build-push-action` with `cache-from` / `cache-to` `type=gha`.
-6. Drafts and agent review rounds run checks **locally**; mark the PR ready once.
+Account minutes are scarce. This repo follows gvs-factory's CI minutes standard v2:
+1. No PR-triggered CI. Before merge to `test`, run gvs-factory `scripts/verify-local.sh`
+   (plus `make lint`, `make test`, `make audit`, `make secrets`, `make smoke`, `make mcp-e2e`)
+   on the PR head and paste the Local verification block into the PR.
+2. CI keeps only `publish.yml` (GHCR, push to `test`/`main`, `paths` filter on source,
+   Dockerfile and dependency files) and the gated `release.yml`.
+3. `timeout-minutes` 10–15 on every job; `concurrency` group per workflow and ref. Push to
+   `test` does not cancel in-progress runs; the GHCR `publish` job has its own group with
+   `cancel-in-progress: false` so a push is not cut off.
+4. Docker builds use `docker/build-push-action` with `cache-from` / `cache-to` `type=gha`.
 
 ## Commands
 `make install` · `make lint` · `make test` · `make lint-bot BOT=tests/fixtures/sample-bot` · `make audit` ·

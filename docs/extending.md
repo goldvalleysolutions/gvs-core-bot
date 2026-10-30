@@ -13,7 +13,7 @@ and `docker run` → `/setup`.
 
 ```bash
 make new-bot SLUG=demo          # or: python scripts/new_bot.py demo
-# writes ./gvs-demo-bot/ (Dockerfile, bot/, Makefile, CI)
+# writes ./gvs-demo-bot/ (Dockerfile, bot/, Makefile, manual-only CI)
 make lint-bot BOT=gvs-demo-bot/bot
 make test
 cd gvs-demo-bot && make build CORE_IMAGE=bot-core:0.2
@@ -88,7 +88,7 @@ check.
 
 ## GHCR (one-time, Mike)
 
-The `publish` job in `.github/workflows/ci.yml` pushes
+The `publish` job in `.github/workflows/publish.yml` pushes
 `ghcr.io/goldvalleysolutions/bot-core` (`sha-<7>` and `X.Y`) on push to `test`
 when `GHCR_PUBLISH_ENABLED=true`. Actions has no REST API for package visibility;
 do not add a visibility step (it would fail the publish).
