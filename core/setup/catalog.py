@@ -106,7 +106,7 @@ def smtp_fields(values: dict[str, str] | None = None) -> str:
                 label,
                 value=values.get(name) or default,
                 placeholder=placeholder,
-                hint=f"{name}. {hint}",
+                hint=hint,
             )
         )
     return "".join(bits)

@@ -38,11 +38,14 @@ def test_setup_page_lists_bot_steps(fresh: TestClient) -> None:
     resp = fresh.get("/setup")
     assert resp.status_code == 200
     assert "Set up Sample Bot" in resp.text
-    assert "Create the bot-admin login" in resp.text
+    assert "Create your admin sign-in" in resp.text
     assert "Create the root password" not in resp.text
-    assert "LLM API key" in resp.text
-    assert "SMTP_HOST" in resp.text
-    assert "Run the self-test" in resp.text
+    assert "AI model" in resp.text
+    assert "Set up email (mail server), optional" in resp.text
+    assert "<h2>smtp</h2>" not in resp.text
+    assert "Check that everything works" in resp.text
+    for jargon in ("LLM", "SMTP_HOST", "Tool credentials", "Bot step"):
+        assert jargon not in resp.text
     assert "username" in resp.text.lower()
     assert "Powered by Gold Valley Solutions" in resp.text
     assert "root" not in resp.text.lower()
@@ -80,8 +83,8 @@ def test_bot_steps_after_core_steps(sample_copy: Path, tmp_path: Path) -> None:
     data.mkdir()
     client = TestClient(create_app(make_settings(sample_copy, data)), follow_redirects=False)
     steps = setup_steps(client.app.state.manifest())
-    assert steps[-2] == "Bot step: hours"
-    assert steps[-1] == "Run the self-test"
+    assert steps[-2] == "Bot settings: hours"
+    assert steps[-1] == "Check that everything works"
     complete_setup(client)
     # wizard step is inserted before self-test; posting connectors lands on wizard
     assert client.app.state.store.is_configured()
@@ -103,10 +106,11 @@ def test_setup_steps_include_declared_tool_credentials() -> None:
         "wizard": ["bot_admin", "hours"],
     }
     steps = setup_steps(manifest)
-    assert steps[0] == "Create the bot-admin login"
-    assert "Tool credentials for email: POSTMARK_TOKEN" in steps
-    assert steps[-2:] == ["Bot step: hours", "Run the self-test"]
-    assert "Bot step: bot_admin" not in steps
+    assert steps[0] == "Create your admin sign-in"
+    assert "Set up email, optional" in steps
+    assert "POSTMARK_TOKEN" not in " ".join(steps)
+    assert steps[-2:] == ["Bot settings: hours", "Check that everything works"]
+    assert len(steps) == 5
 
 
 @pytest.mark.parametrize(
@@ -185,3 +189,12 @@ def test_setup_cannot_rerun_after_configured(tmp_path: Path) -> None:
     assert resp.headers["location"] == "/"
     assert _user_count(client) == before
     assert client.app.state.store.user_by_name("intruder") is None
+
+
+def test_setup_step_count_matches_list(fresh: TestClient) -> None:
+    import re
+
+    resp = fresh.get("/setup")
+    total = int(re.search(r"Step 1 of (\d+)", resp.text).group(1))
+    assert resp.text.count("<li") - resp.text.split("<ol class=steps>")[0].count("<li") == total
+    assert resp.text.count("aria-current=step") == 1
