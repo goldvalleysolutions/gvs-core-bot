@@ -32,3 +32,6 @@ keys/*
 .DS_Store
 # Throwaway from `make scaffold-smoke` / CI (never commit)
 gvs-scaffold-smoke-bot/
+
+# Playwright e2e failure screenshots and traces
+tests/e2e/artifacts/

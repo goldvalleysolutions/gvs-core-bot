@@ -29,6 +29,7 @@ dev = [
   "httpx2==2.13.1",
   "pip-audit==2.10.1",
   "certifi==2026.10.19",
+  "playwright==1.64.1",
 ]
 
 [tool.setuptools.dynamic]
@@ -54,7 +55,9 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "RUF"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers -m 'not live'"
 markers = [
     "shipped_root_key: verify against the image-shipped keys/gvs_root.pub (not the CI test key)",
+    "e2e: Playwright browser test (tests/e2e), added automatically",
+    "live: opt-in, real provider network call; needs GVS_E2E_LIVE=1",
 ]

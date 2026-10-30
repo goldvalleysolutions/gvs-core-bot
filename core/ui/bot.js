@@ -351,12 +351,113 @@
     return box;
   }
 
+  /* Claude-style scroll: follow the newest message (and the growing thinking steps)
+     while the reader is at the bottom; once they scroll up, stop and offer
+     "Jump to latest". */
+  var STICK_PX = 48;
+  function nearBottom(el) {
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_PX;
+  }
+  function bindAutoscroll() {
+    var box = document.getElementById("chat-scroll");
+    var log = document.getElementById("chat-log");
+    var jump = document.getElementById("jump-latest");
+    if (!box || !log) return null;
+    var state = { stick: true };
+    function toBottom() { box.scrollTop = box.scrollHeight; }
+    function sync() { if (jump) jump.hidden = state.stick; }
+    box.addEventListener("scroll", function () {
+      state.stick = nearBottom(box);
+      sync();
+    }, { passive: true });
+    function grew() {
+      if (state.stick) toBottom();
+      else if (jump) jump.hidden = false;
+    }
+    if (window.MutationObserver) {
+      new MutationObserver(grew).observe(log, { childList: true, subtree: true, characterData: true });
+    }
+    if (window.ResizeObserver) new ResizeObserver(grew).observe(log);
+    if (jump) jump.addEventListener("click", function () {
+      state.stick = true; toBottom(); sync();
+    });
+    toBottom();
+    state.follow = function () { state.stick = true; toBottom(); sync(); };
+    window.GVSChat = { nearBottom: nearBottom, state: state };
+    return state;
+  }
+
+  /* The visible viewport height, for browsers without dvh (mobile keyboard). */
+  function bindViewport() {
+    if (!document.body.classList.contains("chat-page") || !window.visualViewport) return;
+    if (window.CSS && CSS.supports && CSS.supports("height", "100dvh")) return;
+    var set = function () {
+      document.body.style.setProperty("--vvh", window.visualViewport.height + "px");
+    };
+    window.visualViewport.addEventListener("resize", set);
+    set();
+  }
+
+  function bindSidebar() {
+    var toggle = document.querySelector(".side-toggle");
+    var side = document.getElementById("chat-side");
+    if (!toggle || !side) return;
+    function setOpen(open) {
+      document.body.classList.toggle("side-open", open);
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) { var first = side.querySelector("a"); if (first) first.focus(); }
+    }
+    toggle.addEventListener("click", function () {
+      setOpen(!document.body.classList.contains("side-open"));
+    });
+    document.addEventListener("click", function (e) {
+      if (!document.body.classList.contains("side-open")) return;
+      if (side.contains(e.target) || toggle.contains(e.target)) return;
+      if (e.target.closest && e.target.closest("dialog")) return;
+      setOpen(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && document.body.classList.contains("side-open")) {
+        setOpen(false); toggle.focus();
+      }
+    });
+  }
+
+  /* A new conversation got its id from the server: keep it, fix the URL, list it. */
+  function adoptConversation(cid, title) {
+    var field = document.getElementById("conversation");
+    if (!cid || !field || field.value === cid) return;
+    field.value = cid;
+    if (window.history && history.replaceState) history.replaceState(null, "", "/?c=" + cid);
+    var list = document.getElementById("conv-list");
+    if (!list) return;
+    var none = document.querySelector(".conv-none");
+    if (none) none.remove();
+    [].forEach.call(list.querySelectorAll("a[aria-current]"), function (a) { a.removeAttribute("aria-current"); });
+    var li = document.createElement("li");
+    li.className = "conv";
+    li.setAttribute("data-id", cid);
+    var a = document.createElement("a");
+    a.href = "/?c=" + cid;
+    a.setAttribute("aria-current", "page");
+    var t = document.createElement("span");
+    t.className = "conv-title";
+    var one = title.replace(/\s+/g, " ").trim();
+    t.textContent = one.length > 60 ? one.slice(0, 59) + "…" : one;
+    var d = document.createElement("small");
+    d.className = "conv-date";
+    d.textContent = new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    a.appendChild(t); a.appendChild(d); li.appendChild(a);
+    list.insertBefore(li, list.firstChild);
+  }
+
   function bindChat() {
     var form = document.getElementById("chat-form");
     var input = document.getElementById("text");
     var log = document.getElementById("chat-log");
     var send = document.getElementById("chat-send");
     if (!form || !input || !log || !window.fetch) return;
+    var scroller = bindAutoscroll();
     input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
@@ -369,10 +470,10 @@
       if (!text) return;
       var empty = document.querySelector(".chat-empty");
       if (empty) empty.remove();
+      if (scroller) scroller.follow();  // sending always jumps to the newest message
       log.appendChild(row("tpl-you", text));
       var thinking = row("tpl-thinking", null);
       log.appendChild(thinking);
-      thinking.scrollIntoView({ block: "end" });
       input.value = "";
       send.disabled = true;
       var finish = function (data) {
@@ -386,7 +487,8 @@
         finish({ text: "The message didn't send. Check your connection and try again.", error: "network" });
       };
       var url = form.getAttribute("action") || window.location.pathname;
-      var body = new URLSearchParams({ text: text }).toString();
+      var conv = document.getElementById("conversation");
+      var body = new URLSearchParams({ text: text, conversation: conv ? conv.value : "" }).toString();
       var canStream = !!(window.ReadableStream && window.TextDecoder);
       fetch(url, {
         method: "POST",
@@ -399,9 +501,13 @@
       })
         .then(function (resp) {
           if (!resp.ok) throw new Error("HTTP " + resp.status);
+          adoptConversation(resp.headers.get("X-Conversation-Id") || "", text);
           var type = resp.headers.get("content-type") || "";
           if (!canStream || type.indexOf("text/event-stream") < 0 || !resp.body) {
-            return resp.json().then(finish);
+            return resp.json().then(function (data) {
+              adoptConversation(data.conversation || "", text);
+              finish(data);
+            });
           }
           return readEvents(resp.body, function (name, data) {
             if (name === "step") showStep(thinking, data);
@@ -412,7 +518,6 @@
         .then(function () {
           send.disabled = false;
           input.focus();
-          log.lastElementChild.scrollIntoView({ block: "end" });
         });
     });
   }
@@ -517,6 +622,8 @@
     bindNav();
     bindModelPicker();
     bindModelGate();
+    bindViewport();
+    bindSidebar();
     bindChat();
     bindAdvanced();
     bindDialogs();

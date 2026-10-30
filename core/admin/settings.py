@@ -9,9 +9,9 @@ from core.sdk.admin_panel import render_panels
 from core.setup.catalog import model_buttons, model_fields, smtp_fields
 from core.ui.html import esc, labeled, logs_window
 
-ADMIN_TABS = ("model", "email", "bot", "approvals", "logs", "mcp")
+ADMIN_TABS = ("model", "email", "bot", "approvals", "logs", "mcp", "data")
 # Shown only when the admin ticks "Advanced settings" (persisted as ``ui_advanced``).
-ADVANCED_TABS = frozenset({"logs", "mcp"})
+ADVANCED_TABS = frozenset({"logs", "mcp", "data"})
 # The Look (theme YAML) tab is parked: code kept, hidden from the strip for now.
 SHOW_LOOK = False
 
@@ -42,7 +42,7 @@ def advanced_toggle(form_open: str, on: bool) -> str:
     return (
         f"{form_open}"
         "<label class=adv-toggle><input type=checkbox id=advanced name=advanced value=1"
-        f"{checked}> Advanced settings <small class=muted>(Logs, MCP)</small></label>"
+        f"{checked}> Advanced settings <small class=muted>(Logs, MCP, Data)</small></label>"
         "<noscript><button class=secondary>Apply</button></noscript></form>"
     )
 

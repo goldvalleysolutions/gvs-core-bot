@@ -180,7 +180,8 @@ def page(
     klass = f" class='{' '.join(classes)}'" if classes else ""
     doc = (
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
-        "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<meta name=viewport content='width=device-width,initial-scale=1,"
+        "interactive-widget=resizes-content'>"
         f"<title>{esc(title)}</title>"
         f"<link rel=icon href={MARK} type=image/png>"
         "<link rel=stylesheet href=/static/theme.css></head>"

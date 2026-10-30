@@ -105,6 +105,8 @@ root. A **Powered by Gold Valley Solutions** footer always shows.
 | Port | `8080` | Runs as a non-root user |
 | External interface | `/mcp` only | No general REST API or OpenAPI docs; per-integration webhooks under `/r/<slug>/` must verify signatures |
 | MCP | `/mcp` | Off by default; bot-admin token; [docs/mcp.md](docs/mcp.md) |
+| Chat history | `/` sidebar | Per visitor (`gvs_uid` cookie) or per admin user; only the owner can open or delete a chat |
+| Retention | Admin → Advanced → Data | Visitor chats deleted after 90 days idle, admin chats kept, log kept 365 days (0 = forever). Cleanup runs daily in-process and is logged. Shows `bot.db` size and row counts |
 | Spend cap | bot admin | Default $25/month; override in admin; fallback to stub at the cap |
 | Version | `VERSION` | Drives image tags `X.Y.Z`, `X.Y`, `sha-<7>`. Never `latest` |
 
@@ -147,6 +149,26 @@ make mcp-e2e        # official MCP client against core-bot:local + sample-bot
 make new-bot SLUG=demo   # write a whole bot repo (or: python scripts/new_bot.py demo)
 make scaffold-smoke # throwaway repo: lint, tests, /setup green
 ```
+
+### Browser (e2e) tests
+
+`tests/e2e/` is a Playwright suite (Python `playwright` pinned in `requirements-dev.txt`).
+Each test starts a real uvicorn server on a temp `/data` with the stub model, and runs in
+two projects: `[desktop]` (1280x800) and `[mobile]` (iPhone 13 profile). Provider HTTP
+(OpenRouter, OpenAI, Anthropic, xAI) is faked in-process, so no keys and no cost.
+
+```bash
+make browsers       # once: python -m playwright install chromium
+make e2e            # e2e only; fails (not skips) if Chromium is missing
+make test           # unit + e2e (e2e runs last; skips clearly if no browser)
+make e2e-live       # opt-in: ONE cheap OpenRouter chat; needs OPENROUTER_API_KEY
+```
+
+`pytest -q` (and so gvs-factory `verify-local.sh`) runs the suite; it must pass. On a
+failure, a screenshot and a trace are saved to `tests/e2e/artifacts/` (gitignored); open
+a trace with `python -m playwright show-trace <file>.zip`. The live test is marked
+`@pytest.mark.live`, deselected by default and skipped unless `GVS_E2E_LIVE=1`.
+New tests: use the `server` / `ready` / `page` fixtures and `tests/e2e/helpers.py`.
 
 Building a new bot: `make new-bot SLUG=<slug>`, then
 [docs/extending.md](docs/extending.md). MCP: [docs/mcp.md](docs/mcp.md).

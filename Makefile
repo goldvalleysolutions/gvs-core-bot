@@ -8,7 +8,7 @@ MINOR := $(basename $(VERSION))
 PLATFORM_FLAG := $(if $(PLATFORM),--platform $(PLATFORM),)
 
 .DEFAULT_GOAL := help
-.PHONY: help install lock test lint format lint-bot audit secrets build smoke check mcp-e2e new-bot scaffold-smoke
+.PHONY: help install lock e2e e2e-live browsers test lint format lint-bot audit secrets build smoke check mcp-e2e new-bot scaffold-smoke
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -22,6 +22,15 @@ lock: ## Regenerate requirements*.txt from pyproject.toml (needs uv)
 
 test: ## Run pytest
 	$(PYTHON) -m pytest
+
+browsers: ## Install Chromium for the Playwright e2e suite
+	$(PYTHON) -m playwright install chromium
+
+e2e: ## Playwright e2e suite only (desktop + mobile projects); browsers must be installed
+	GVS_E2E_REQUIRED=1 $(PYTHON) -m pytest tests/e2e -q
+
+e2e-live: ## Opt-in live smoke: ONE cheap OpenRouter chat (needs OPENROUTER_API_KEY)
+	GVS_E2E_LIVE=1 $(PYTHON) -m pytest tests/e2e -m live -q
 
 lint: ## Ruff lint + format check
 	$(PYTHON) -m ruff check .

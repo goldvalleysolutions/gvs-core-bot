@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -11,11 +13,12 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from core.admin import GVS_PATHS
 from core.admin import router as admin_router
+from core.auth import csrf
 from core.auth.users import UID_COOKIE, current_actor, require
 from core.config import ManifestError, Settings, load_manifest, load_settings
 from core.llm import stub
@@ -27,8 +30,9 @@ from core.services import ask
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
 from core.store import BotStore
+from core.store.conversations import ADMIN_PREFIX
 from core.tools.builtins import email_enabled, tools_for_bot
-from core.ui.chat import chat_window
+from core.ui.chat import chat_sidebar, chat_window
 from core.ui.html import (
     CORE_NAME,
     chrome_nav,
@@ -51,6 +55,8 @@ _BRAND_TYPES = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
 }
+RETENTION_EVERY_S = 86400.0
+log = logging.getLogger("gvs.retention")
 _BRAND_FILES = frozenset(p.name for p in _BRAND_DIR.iterdir() if p.suffix in _BRAND_TYPES)
 
 
@@ -126,14 +132,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         names = json.loads(raw) if raw.startswith("[") else [n for n in raw.split(",") if n]
     store.set_setting("tools_allowed", json.dumps(tools_for_bot(names, loaded.get("manifest"))))
 
+    async def retention_loop() -> None:
+        # In-process daily cleanup: once at startup, then every 24 h. Each run is logged.
+        while True:
+            try:
+                store.run_retention()
+            except Exception:  # never take the app down over housekeeping
+                log.exception("retention cleanup failed")
+            await asyncio.sleep(RETENTION_EVERY_S)
+
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> Any:
-        manager = getattr(application.state, "mcp_session_manager", None)
-        if manager is not None:
-            async with manager.run():
+        task = asyncio.create_task(retention_loop())
+        try:
+            manager = getattr(application.state, "mcp_session_manager", None)
+            if manager is not None:
+                async with manager.run():
+                    yield
+            else:
                 yield
-        else:
-            yield
+        finally:
+            task.cancel()
 
     app = FastAPI(
         title="gvs-core-bot",
@@ -232,31 +251,64 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # visitor_key() → "visitor" (AC-4 / test_memory_layers).
         return uuid4().hex, True
 
+    def _owner(request: Request, uid: str) -> str:
+        """Who owns the chats: the signed-in admin user, else this browser's gvs_uid."""
+        actor = current_actor(request)
+        if actor and actor.is_admin:
+            return f"{ADMIN_PREFIX}{actor.name}"
+        return uid
+
     def _chat_page(
         request: Request,
         uid: str,
         *,
         new_uid: bool,
-        extra: str = "",
+        conversation: str = "",
         failed: tuple[str, str] | None = None,
     ) -> Response:
         actor = current_actor(request)
+        owner = _owner(request, uid)
         name = (loaded.get("manifest") or {}).get("name") or CORE_NAME
+        messages = store.conversation_messages(conversation) if conversation else []
+        side = chat_sidebar(store.list_conversations(owner), conversation, csrf.field(request))
         html = page(
             name,
-            f"<div class='panel chat-panel'><h1>{esc(name)}</h1>"
-            f"{extra}{chat_window(store.recent_messages(uid), failed, name)}</div>",
+            f"<div class=chat-shell>{side}<div class='panel chat-panel'>"
+            "<div class=chat-head><button type=button class='secondary side-toggle' "
+            "aria-controls=chat-side aria-expanded=false>History</button>"
+            f"<h1>{esc(name)}</h1></div>"
+            f"{chat_window(messages, failed, name, conversation)}</div></div>",
+            csrf=csrf.token(request),
             bot=name,
             nav=chrome_nav(gvs=bool(actor and actor.is_gvs), current="/"),
+            layout="chat-page",
         )
         if new_uid:
             html.set_cookie(UID_COOKIE, uid, httponly=True, samesite="lax")
         return html
 
     @app.get("/")
-    def chat_get(request: Request) -> Response:
+    def chat_get(request: Request, c: str = "", new: str = "") -> Response:
         uid, new_uid = _chat_uid(request)
-        return _chat_page(request, uid, new_uid=new_uid)
+        owner = _owner(request, uid)
+        if c:
+            if not store.get_conversation(owner, c):
+                raise StarletteHTTPException(status_code=404)
+            return _chat_page(request, uid, new_uid=new_uid, conversation=c)
+        latest = None if new else store.latest_conversation(owner)
+        cid = latest["id"] if latest else ""
+        return _chat_page(request, uid, new_uid=new_uid, conversation=cid)
+
+    @app.post("/chat/delete")
+    async def chat_delete(request: Request) -> Response:
+        raw = (await request.body()).decode()
+        form = {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+        if not csrf.valid(request, form):
+            raise StarletteHTTPException(status_code=403)
+        uid, _ = _chat_uid(request)
+        if not store.delete_conversation(_owner(request, uid), form.get("conversation") or ""):
+            raise StarletteHTTPException(status_code=404)
+        return RedirectResponse("/?new=1", status_code=303)
 
     @app.post("/")
     async def chat_post(request: Request) -> Response:
@@ -265,16 +317,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         text = form.get("text") or ""
         uid, new_uid = _chat_uid(request)
         actor = current_actor(request)
+        owner = _owner(request, uid)
+        cid = form.get("conversation") or ""
+        if cid and not store.get_conversation(owner, cid):
+            raise StarletteHTTPException(status_code=404)
+        if not cid and text.strip():
+            cid = store.create_conversation(owner, text)
         allowed = json.loads(store.get_setting("tools_allowed") or "[]")
         turn = {
-            "user_key": uid,
+            "user_key": owner,
             "actor": actor.name if actor else "visitor",
             "allowed": allowed,
             "is_admin": bool(actor and actor.is_admin),
+            "conversation_id": cid or None,
         }
         if "text/event-stream" in request.headers.get("accept", ""):
             # bot.js streaming: live activity steps, then the reply (core/loop/stream.py).
             sse = sse_response(lambda emit: ask(store, text, on_event=emit, **turn))
+            sse.headers["X-Conversation-Id"] = cid
             if new_uid:
                 sse.set_cookie(UID_COOKIE, uid, httponly=True, samesite="lax")
             return sse
@@ -287,6 +347,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "error": result.get("error") or "",
                     "blocked": bool(result.get("blocked")),
                     "cap_reached": bool(result.get("cap_reached")),
+                    "conversation": cid,
                 }
             )
             if new_uid:
@@ -294,7 +355,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return data
         # No-JS: an adapter error is not saved as a model reply; show it once, in the thread.
         failed = (text, result["text"]) if result.get("error") else None
-        return _chat_page(request, uid, new_uid=new_uid, failed=failed)
+        return _chat_page(request, uid, new_uid=new_uid, conversation=cid, failed=failed)
 
     app.state.gvs_paths = GVS_PATHS
     return app

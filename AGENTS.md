@@ -42,6 +42,10 @@ hold the line.
 **One** SQLite DB (`/data/bot.db`) holds everything the core saves: settings,
 encrypted secrets, role and skill edits, memory, chat history and logs. Image `role.md`
 and `skills/*/SKILL.md` are seeded into that DB on first boot. Do not add a second store.
+Chats live in `conversations` (owner = `gvs_uid` or `admin:<username>`) and
+`messages.conversation_id`; every read/delete takes the owner (others get 404). The
+model's transcript context is the open conversation; facts, summaries and lessons stay
+per user (owner). Retention (`retention_*_days` settings) runs in-process daily.
 
 ## Code rules
 1. **Small modules.** Core code lives in
@@ -107,4 +111,13 @@ Account minutes are scarce. This repo follows gvs-factory's CI minutes standard 
 `make install` · `make lint` · `make test` · `make lint-bot BOT=tests/fixtures/sample-bot` · `make audit` ·
 `make secrets` · `make build` · `make smoke` · `make lock` ·
 `make new-bot SLUG=<slug>` (`python scripts/new_bot.py <slug>`) · `make scaffold-smoke` ·
-`make mcp-e2e`
+`make mcp-e2e` · `make browsers` · `make e2e` · `make e2e-live`
+
+## Browser e2e (required)
+UI changes need a Playwright test in `tests/e2e/` that runs in both the `[desktop]` and
+`[mobile]` projects. Use the stub model and the in-process provider fake
+(`tests/e2e/fake_providers.py`); never a real key. `pytest -q`/`verify-local.sh` must pass
+with the suite actually running (a skip because Chromium is missing is a gap to report).
+Only `@pytest.mark.live` tests may call a real provider, opt-in via `GVS_E2E_LIVE=1`,
+one cheap request, and they never log a key. Put the per-project pass counts in the
+PR's Local verification block. Failure screenshots/traces: `tests/e2e/artifacts/`.

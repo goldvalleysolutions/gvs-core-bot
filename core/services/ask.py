@@ -18,6 +18,7 @@ def ask(
     read_only: bool = False,
     is_admin: bool = False,
     on_event: Any = None,
+    conversation_id: str | None = None,
 ) -> dict[str, Any]:
     names = allowed if allowed is not None else list(store.get_setting("tools_allowed") or "")
     if isinstance(names, str):
@@ -34,4 +35,5 @@ def ask(
         read_only=read_only,
         is_admin=is_admin,
         on_event=on_event,
+        conversation_id=conversation_id,
     )
