@@ -6,7 +6,7 @@ import time
 from typing import Any
 
 from core.sdk.admin_panel import render_panels
-from core.setup.catalog import model_fields, smtp_fields
+from core.setup.catalog import model_buttons, model_fields, smtp_fields
 from core.ui.html import esc, labeled, logs_window
 
 ADMIN_TABS = (
@@ -19,6 +19,9 @@ ADMIN_TABS = (
     "approvals",
     "mcp",
 )
+
+
+ADMIN_TEST_URL = "/admin/test-model"
 
 
 def tab_button(name: str, label: str, *, active: str) -> str:
@@ -85,6 +88,7 @@ def settings_form(
     preset = store.get_setting("llm_preset") or "openrouter"
     model = store.get_setting("llm_model") or "stub"
     cap = store.get_setting("spend_cap") or "25"
+    key_saved = bool(store.get_secret("LLM_API_KEY"))
     allow = ", ".join(store.allowlist())
     smtp = {
         name: store.get_secret(name) or ""
@@ -125,8 +129,9 @@ def settings_form(
         f"{tabs}{form_open}"
         f"<section role=tabpanel id=panel-model aria-labelledby=tab-model"
         f"{panel_hidden('model', active)}>"
-        f"{model_fields(provider, preset, model, cap)}"
-        "<p><button>Save</button></p></section>"
+        f"{model_fields(provider, preset, model, cap, key_saved=key_saved)}"
+        f"{model_buttons('Save', enabled=True, test_url=ADMIN_TEST_URL, saved_ok=True)}"
+        "</section>"
         f"{email_panel}"
         f"<section role=tabpanel id=panel-look aria-labelledby=tab-look"
         f"{panel_hidden('look', active)}>"

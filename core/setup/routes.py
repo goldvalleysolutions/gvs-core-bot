@@ -12,7 +12,7 @@ from core.auth import csrf
 from core.llm.check import resolve, test_model
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME, smtp_fields
-from core.setup.llm_step import model_form
+from core.setup.llm_step import model_form, setup_model_post
 from core.setup.llm_step import router as llm_router
 from core.setup.middleware import SETUP_PATH
 from core.tools.builtins import EMAIL_CONNECTOR, EMAIL_SECRETS, email_enabled
@@ -23,7 +23,7 @@ router.include_router(llm_router)
 
 BASE_STEPS: tuple[str, ...] = (
     "Create your admin sign-in",
-    "Choose the AI model (the built-in one needs no account or key)",
+    "Choose the AI model (the test model needs no account or key)",
 )
 SELF_TEST_STEP = "Check that everything works"
 STEPS = ("bot_admin", "model", "connectors", "wizard", "self_test")
@@ -243,24 +243,11 @@ async def setup_post(request: Request) -> Response:
             )
         store.create_admin(DEFAULT_ADMIN_USERNAME, form.get("password") or "", form["email"])
         _advance(store, "model")
-    elif current == "model" and form.get("action") == "test":
-        problem = test_model(resolve(form, store))
-        note = (
-            toast(problem)
-            if problem
-            else toast("The model answered. Save and continue when ready.", kind="ok")
-        )
-        values = {**form, "model": (form.get("model") or "").strip()}
-        return _shell(
-            request, title, steps, model_form(csrf.field(request), values, note), current=current
-        )
     elif current == "model":
-        store.set_setting("llm_provider", form.get("provider") or "stub")
-        store.set_setting("llm_preset", form.get("preset") or "openrouter")
-        store.set_setting("llm_model", (form.get("model") or "").strip() or "stub")
-        store.set_setting("spend_cap", form.get("spend_cap") or "25")
-        if form.get("api_key"):
-            store.put_secret("LLM_API_KEY", form["api_key"])
+        again = setup_model_post(store, form, csrf.field(request))
+        if again is not None:
+            status = 200 if form.get("action") == "test" else 400
+            return _shell(request, title, steps, again, status=status, current=current)
         if setup_connectors(manifest):
             _advance(store, "connectors")
         else:

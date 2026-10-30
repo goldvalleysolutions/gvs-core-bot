@@ -27,16 +27,14 @@ from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
 from core.store import BotStore
 from core.tools.builtins import email_enabled, tools_for_bot
+from core.ui.chat import chat_window
 from core.ui.html import (
-    chat_thread,
     chrome_nav,
     esc,
-    labeled,
     not_found,
     page,
     reference_panel,
     server_error,
-    transient_turn,
 )
 from core.ui.theme import theme_css
 
@@ -232,17 +230,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return uuid4().hex, True
 
     def _chat_page(
-        request: Request, uid: str, *, new_uid: bool, extra: str = "", failed: str = ""
+        request: Request,
+        uid: str,
+        *,
+        new_uid: bool,
+        extra: str = "",
+        failed: tuple[str, str] | None = None,
     ) -> Response:
         actor = current_actor(request)
         name = (loaded.get("manifest") or {}).get("name") or "Bot"
         html = page(
             name,
-            f"<div class=panel><h1>{esc(name)}</h1>"
-            f"{extra}{chat_thread(store.recent_messages(uid))}{failed}"
-            "<form method=post>"
-            f"{labeled('text', 'Message', extra='autofocus')}"
-            "<p><button>Send</button></p></form></div>",
+            f"<div class='panel chat-panel'><h1>{esc(name)}</h1>"
+            f"{extra}{chat_window(store.recent_messages(uid), failed, name)}</div>",
             bot=name,
             nav=chrome_nav(gvs=bool(actor and actor.is_gvs)),
         )
@@ -271,8 +271,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allowed=allowed,
             is_admin=bool(actor and actor.is_admin),
         )
-        # An adapter error is not saved as a model reply; show it once, in the thread.
-        failed = transient_turn(text, result["text"]) if result.get("error") else ""
+        if "application/json" in request.headers.get("accept", ""):
+            # bot.js fetch: no page reload. An error reply is flagged, never saved.
+            data = JSONResponse({"text": result["text"], "error": result.get("error") or ""})
+            if new_uid:
+                data.set_cookie(UID_COOKIE, uid, httponly=True, samesite="lax")
+            return data
+        # No-JS: an adapter error is not saved as a model reply; show it once, in the thread.
+        failed = (text, result["text"]) if result.get("error") else None
         return _chat_page(request, uid, new_uid=new_uid, failed=failed)
 
     orig = app.openapi

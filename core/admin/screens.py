@@ -24,7 +24,11 @@ from core.auth.users import (
     require,
     set_session_cookie,
 )
+from core.llm.check import save_allowed
+from core.llm.providers import label as provider_label
+from core.llm.providers import saved_peer
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME
+from core.setup.llm_step import GATE_MESSAGE, save_model, test_json
 from core.tools.builtins import email_enabled
 from core.ui.html import (
     bot_name,
@@ -170,8 +174,9 @@ def admin_home(request: Request) -> HTMLResponse:
         f"{mcp_panel(request)}</section>"
     )
     body = (
-        f"<div class=panel><h1>Bot settings</h1>"
-        f"<p class=muted>Provider: {esc(store.get_setting('llm_provider'))} · "
+        "<div class=panel><h1>Bot settings</h1>"
+        + (toast(GATE_MESSAGE) if request.query_params.get("untested") else "")
+        + f"<p class=muted>Provider: {esc(provider_label(saved_peer(store)))} · "
         f"model: {esc(store.get_setting('llm_model'))} · "
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
         f"<p>API key: {esc(mask_secret(key)) or 'not set'}</p>"
@@ -199,6 +204,13 @@ def admin_home(request: Request) -> HTMLResponse:
     )
 
 
+@router.post("/admin/test-model")
+async def admin_test_model(request: Request) -> Response:
+    if not require(current_actor(request), "bot_admin"):
+        return not_found(request)
+    return await test_json(request)
+
+
 @router.post("/admin/settings")
 async def admin_save(request: Request) -> Response:
     actor = current_actor(request)
@@ -208,16 +220,15 @@ async def admin_save(request: Request) -> Response:
     if not csrf.valid(request, form):
         return rejected(request)
     store = request.app.state.store
-    if form.get("provider"):
-        store.set_setting("llm_provider", form["provider"])
-    if form.get("preset"):
-        store.set_setting("llm_preset", form["preset"])
-    if form.get("model"):
-        store.set_setting("llm_model", form["model"])
+    untested = False
+    if form.get("provider") or form.get("model") or form.get("api_key"):
+        # Model changes need a passing Test model; everything else on the form still saves.
+        if save_allowed(store, form, keep_saved=True):
+            save_model(store, form)
+        else:
+            untested = True
     if form.get("spend_cap"):
         store.set_setting("spend_cap", form["spend_cap"])
-    if form.get("api_key"):
-        store.put_secret("LLM_API_KEY", form["api_key"])
     if form.get("theme"):
         store.set_theme(form["theme"])
     if _has_email(request):
@@ -230,6 +241,8 @@ async def admin_save(request: Request) -> Response:
     for key, value in form.items():
         if key.startswith("panel_") or key.startswith("wiz_"):
             store.set_setting(key, value)
+    if untested:
+        return RedirectResponse("/admin?tab=model&untested=1", status_code=303)
     return RedirectResponse("/admin", status_code=303)
 
 

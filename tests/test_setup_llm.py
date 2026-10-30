@@ -15,6 +15,8 @@ from fastapi.testclient import TestClient
 
 from core.app import create_app
 from core.llm import check
+from core.llm.check import make_token
+from core.llm.providers import normalize
 from tests.conftest import SAMPLE_BOT, html_post, make_settings
 
 SECRET = "sk-test-SECRET-do-not-echo-123"  # fake; never sent anywhere (urlopen is mocked)
@@ -105,10 +107,15 @@ def test_model(c: TestClient, provider: str, preset: str, model: str, key: str =
 test_model.__test__ = False  # type: ignore[attr-defined]
 
 
+def outside_key_field(text: str) -> str:
+    """Page text minus the one allowed place: the no-JS key input's own value."""
+    return text.replace(f"name=api_key type=password value='{SECRET}'", "")
+
+
 def assert_friendly(resp: Any, *needles: str) -> None:
     assert resp.status_code in (200, 400), resp.status_code
     assert "toast error" in resp.text
-    assert SECRET not in resp.text
+    assert SECRET not in outside_key_field(resp.text)
     for needle in needles:
         assert needle in resp.text
 
@@ -122,7 +129,7 @@ def test_openrouter_with_key_succeeds(client: TestClient, monkeypatch: pytest.Mo
     resp = test_model(client, "openai_compat", "openrouter", "openai/gpt-4o-mini", SECRET)
     assert resp.status_code == 200
     assert "toast ok" in resp.text and "The model answered" in resp.text
-    assert SECRET not in resp.text
+    assert SECRET not in outside_key_field(resp.text)
     # Built from the SUBMITTED key and model, not saved settings.
     assert seen[0].full_url == "https://openrouter.ai/api/v1/chat/completions"
     assert seen[0].get_header("Authorization") == f"Bearer {SECRET}"
@@ -221,10 +228,19 @@ def test_each_provider_ok(
 
 
 def _save_model(c: TestClient, provider: str, preset: str, model: str, key: str = "") -> None:
+    store = c.app.state.store
+    token = make_token(store, normalize(provider, preset), model.strip(), key)
     html_post(
         c,
         "/setup",
-        {"step": "model", "provider": provider, "preset": preset, "model": model, "api_key": key},
+        {
+            "step": "model",
+            "provider": provider,
+            "preset": preset,
+            "model": model,
+            "api_key": key,
+            "model_token": token,
+        },
     )
     if c.app.state.store.get_setting("setup_step") == "connectors":
         html_post(c, "/setup", {"step": "connectors"})

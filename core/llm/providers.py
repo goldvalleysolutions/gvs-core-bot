@@ -1,0 +1,61 @@
+"""Model providers as peers: OpenRouter, OpenAI, Anthropic (Claude), xAI (Grok), test stub.
+
+Two adapters sit behind them: ``openai_compat`` (OpenRouter, OpenAI and xAI share the
+OpenAI wire format, picked by ``base_url``) and ``anthropic`` (Claude's own Messages API),
+plus ``stub``. That split is an implementation detail; the UI and the saved
+``llm_provider`` setting use the peer id. Old settings (``llm_provider=openai_compat`` +
+``llm_preset=<vendor>``) are read as the matching peer, so nothing needs migrating by hand.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from core.llm.anthropic import CURATED_MODELS as ANTHROPIC_MODELS
+from core.llm.openai_compat import BASE_URLS
+from core.llm.openai_compat import CURATED_MODELS as COMPAT_MODELS
+
+PEERS: tuple[tuple[str, str], ...] = (
+    ("openrouter", "OpenRouter"),
+    ("openai", "OpenAI"),
+    ("anthropic", "Anthropic (Claude)"),
+    ("xai", "xAI (Grok)"),
+    ("stub", "Test model (stub, for testing only, no key)"),
+)
+PEER_IDS: tuple[str, ...] = tuple(p for p, _ in PEERS)
+COMPAT_PEERS: tuple[str, ...] = tuple(BASE_URLS)  # openrouter, openai, xai
+SHORT_LABELS = {"openrouter": "OpenRouter", "openai": "OpenAI", "xai": "xAI"}
+SHORT_LABELS.update({"anthropic": "Claude (Anthropic)", "stub": "the test model"})
+
+
+def normalize(provider: str | None, preset: str | None = None) -> str:
+    """Peer id for a saved or submitted provider. ``openai_compat`` + preset → the preset."""
+    provider = (provider or "").strip()
+    if provider == "openai_compat":
+        return preset if preset in COMPAT_PEERS else "openrouter"
+    return provider if provider in PEER_IDS else "stub"
+
+
+def saved_peer(store: Any) -> str:
+    return normalize(store.get_setting("llm_provider"), store.get_setting("llm_preset"))
+
+
+def adapter_spec(peer: str, api_key: str = "") -> tuple[str, dict[str, Any]]:
+    """``(adapter name, options)`` for ``get_adapter``."""
+    if peer in COMPAT_PEERS:
+        return "openai_compat", {"base_url": peer, "api_key": api_key}
+    if peer == "anthropic":
+        return "anthropic", {"api_key": api_key}
+    return "stub", {}
+
+
+def suggestions(peer: str) -> list[str]:
+    if peer in COMPAT_PEERS:
+        return list(COMPAT_MODELS[peer])
+    if peer == "anthropic":
+        return list(ANTHROPIC_MODELS)
+    return ["stub"]
+
+
+def label(peer: str) -> str:
+    return SHORT_LABELS.get(peer, "the AI service")

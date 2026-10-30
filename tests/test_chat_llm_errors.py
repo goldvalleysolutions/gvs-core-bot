@@ -122,14 +122,14 @@ def test_openrouter_chat_errors_are_friendly(
     with caplog.at_level(logging.WARNING, logger="gvs.llm"):
         resp = chat(client, "what are your hours?")
     assert resp.status_code == 200
-    assert "class='bot error'" in resp.text and phrase in resp.text
+    assert "class='msg bot error' role=alert" in resp.text and phrase in resp.text
     assert "what are your hours?" in resp.text
     assert "Admin → Model" not in resp.text  # visitor, not admin
     assert SECRET not in resp.text and SECRET not in caplog.text
     assert f"kind={kind}" in caplog.text
     # Not persisted as a model reply.
     assert assistant_rows(client) == before
-    assert "bot error" not in client.get("/").text
+    assert "msg bot error" not in client.get("/").text
     logs = client.app.state.store.activity()
     assert any(r.get("action") == "llm_error" and SECRET not in str(r) for r in logs)
 

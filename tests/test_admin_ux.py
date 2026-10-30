@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from core.app import create_app
+from core.llm.check import make_token
 from core.setup.catalog import DEFAULT_SMTP_PORT, models_for
 from tests.conftest import SAMPLE_BOT, complete_setup, html_post, make_settings
 
@@ -55,13 +56,17 @@ def test_admin_save_round_trip_keeps_values(tmp_path: Path) -> None:
     client = _client(tmp_path)
     complete_setup(client)
     _login(client)
+    store = client.app.state.store
+    # Model changes are gated on a passing Test model (token over provider+model+key).
+    token = make_token(store, "openai", "gpt-4o-mini", "")
     html_post(
         client,
         "/admin/settings",
         {
-            "provider": "openai_compat",
+            "provider": "openai_compat",  # legacy id + preset still accepted
             "preset": "openai",
             "model": "gpt-4o-mini",
+            "model_token": token,
             "spend_cap": "40",
             "allowlist": "admin@example.com, extra@example.com",
             "SMTP_HOST": "mail.example.com",
@@ -70,13 +75,12 @@ def test_admin_save_round_trip_keeps_values(tmp_path: Path) -> None:
         },
     )
     page = client.get("/admin").text
-    store = client.app.state.store
-    assert store.get_setting("llm_provider") == "openai_compat"
+    assert store.get_setting("llm_provider") == "openai"  # saved as the peer id
     assert store.get_setting("llm_model") == "gpt-4o-mini"
     assert store.get_setting("llm_preset") == "openai"
     assert store.get_setting("spend_cap") == "40"
     assert "gpt-4o-mini" in page
-    assert "openai_compat" in page
+    assert "<option value='openai' selected>" in page
     assert "mail.example.com" in page
     assert "extra@example.com" in page
     assert "value='40'" in page
@@ -135,10 +139,10 @@ def test_model_setup_uses_plain_labels_and_aligned_lists(tmp_path: Path) -> None
         {"step": "bot_admin", "username": "admin", "password": "secret12", "email": "a@b.c"},
     )
     page = client.get("/setup").text
-    assert "openai_compat" in page
-    assert "Built-in" in page
-    assert "Chat service" in page
-    assert "Preset (openai_compat)" not in page
+    assert "Select model provider" in page
+    assert "Test model (stub" in page
+    assert "Chat service" not in page
+    assert "id=preset" not in page
     assert "id=model-catalog" in page
     assert "bot.js" in page
     assert models_for("stub")[0][0] == "stub"
