@@ -1,4 +1,5 @@
-/* Tabs, password reveal, mobile nav, provider→model dropdowns. No network. */
+/* Tabs, password reveal, mobile nav, provider→model suggestions. Network only for
+   the optional same-origin "Load models" button (/setup/models). */
 (function () {
   function catalog() {
     var node = document.getElementById("model-catalog");
@@ -18,34 +19,66 @@
     return [];
   }
 
-  function fillModels() {
+  function setOptions(list, ids) {
+    list.innerHTML = "";
+    ids.forEach(function (id) {
+      var opt = document.createElement("option");
+      opt.value = id;
+      list.appendChild(opt);
+    });
+  }
+
+  function suggested() {
     var data = catalog();
     var provider = document.getElementById("provider");
     var preset = document.getElementById("preset");
+    if (!data || !provider) return [];
+    var presetVal = preset ? preset.value : "openrouter";
+    return listFor(data, provider.value, presetVal).map(function (pair) { return pair[0]; });
+  }
+
+  function fillModels(event) {
+    var provider = document.getElementById("provider");
+    var preset = document.getElementById("preset");
     var model = document.getElementById("model");
-    if (!data || !provider || !model || model.tagName !== "SELECT") return;
+    var list = document.getElementById("model-options");
+    if (!provider || !model || !list) return;
     var wrap = document.getElementById("preset-wrap");
     var keyWrap = document.getElementById("api-key-wrap");
+    var load = document.getElementById("load-models");
     var presetVal = preset ? preset.value : "openrouter";
     if (wrap) wrap.hidden = provider.value !== "openai_compat";
     if (keyWrap) keyWrap.hidden = provider.value === "stub";
-    var current = model.value;
-    var options = listFor(data, provider.value, presetVal);
-    model.innerHTML = "";
-    options.forEach(function (pair) {
-      var opt = document.createElement("option");
-      opt.value = pair[0];
-      opt.textContent = pair[1];
-      if (pair[0] === current) opt.selected = true;
-      model.appendChild(opt);
+    if (load) load.hidden = !(provider.value === "openai_compat" && presetVal === "openrouter");
+    var ids = suggested();
+    setOptions(list, ids);
+    // A provider switch makes the old id meaningless; offer the first suggestion instead.
+    if (event && ids.length && ids.indexOf(model.value) < 0) model.value = ids[0];
+  }
+
+  function bindLoadModels() {
+    var load = document.getElementById("load-models");
+    var list = document.getElementById("model-options");
+    var hint = document.getElementById("model-hint");
+    if (!load || !list || !window.fetch) return;
+    load.addEventListener("click", function () {
+      var keep = suggested();
+      load.disabled = true;
+      if (hint) hint.textContent = "Loading OpenRouter models…";
+      fetch("/setup/models", { credentials: "same-origin" })
+        .then(function (resp) { return resp.ok ? resp.json() : { models: [] }; })
+        .then(function (body) {
+          var ids = (body && body.models) || [];
+          if (!ids.length) throw new Error("empty");
+          setOptions(list, keep.concat(ids.filter(function (id) { return keep.indexOf(id) < 0; })));
+          if (hint) hint.textContent = ids.length + " OpenRouter models loaded. Start typing to filter.";
+        })
+        .catch(function () {
+          setOptions(list, keep);
+          if (hint) hint.textContent = "Could not load the list. Type a model id or pick a suggestion.";
+        })
+        .then(function () { load.disabled = false; });
     });
-    if (current && !options.some(function (pair) { return pair[0] === current; })) {
-      var extra = document.createElement("option");
-      extra.value = current;
-      extra.textContent = current;
-      extra.selected = true;
-      model.appendChild(extra);
-    }
   }
 
   function bindTabs() {
@@ -140,6 +173,7 @@
     bindTabs();
     bindPasswordToggle();
     bindNav();
+    bindLoadModels();
     var provider = document.getElementById("provider");
     var preset = document.getElementById("preset");
     if (provider) provider.addEventListener("change", fillModels);

@@ -9,14 +9,17 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from core.auth import csrf
-from core.llm import get_adapter
+from core.llm.check import resolve, test_model
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
-from core.setup.catalog import DEFAULT_ADMIN_USERNAME, model_fields, smtp_fields
+from core.setup.catalog import DEFAULT_ADMIN_USERNAME, smtp_fields
+from core.setup.llm_step import model_form
+from core.setup.llm_step import router as llm_router
 from core.setup.middleware import SETUP_PATH
 from core.tools.builtins import EMAIL_CONNECTOR, EMAIL_SECRETS, email_enabled
-from core.ui.html import chrome_nav, esc, labeled, page, rejected
+from core.ui.html import chrome_nav, esc, labeled, page, rejected, toast
 
 router = APIRouter()
+router.include_router(llm_router)
 
 BASE_STEPS: tuple[str, ...] = (
     "Create your admin sign-in",
@@ -161,11 +164,7 @@ def setup_page(request: Request) -> Response:
             + "<p><button>Save and continue</button></p></form>"
         )
     elif step == "model":
-        form = (
-            f"<form method=post>{token}<input type=hidden name=step value=model>"
-            + model_fields()
-            + "<p><button>Save and continue</button></p></form>"
-        )
+        form = model_form(token)
     elif step == "connectors":
         fields = []
         for name, conn in setup_connectors(manifest).items():
@@ -244,10 +243,21 @@ async def setup_post(request: Request) -> Response:
             )
         store.create_admin(DEFAULT_ADMIN_USERNAME, form.get("password") or "", form["email"])
         _advance(store, "model")
+    elif current == "model" and form.get("action") == "test":
+        problem = test_model(resolve(form, store))
+        note = (
+            toast(problem)
+            if problem
+            else toast("The model answered. Save and continue when ready.", kind="ok")
+        )
+        values = {**form, "model": (form.get("model") or "").strip()}
+        return _shell(
+            request, title, steps, model_form(csrf.field(request), values, note), current=current
+        )
     elif current == "model":
         store.set_setting("llm_provider", form.get("provider") or "stub")
         store.set_setting("llm_preset", form.get("preset") or "openrouter")
-        store.set_setting("llm_model", form.get("model") or "stub")
+        store.set_setting("llm_model", (form.get("model") or "").strip() or "stub")
         store.set_setting("spend_cap", form.get("spend_cap") or "25")
         if form.get("api_key"):
             store.put_secret("LLM_API_KEY", form["api_key"])
@@ -267,6 +277,8 @@ async def setup_post(request: Request) -> Response:
             if key.startswith("wiz_"):
                 store.set_setting(key, value)
         _advance(store, "self_test")
+    elif current == "self_test" and form.get("action") == "back":
+        _advance(store, "model")
     elif current == "self_test":
         if not _has_admin(store) or not store.get_setting("llm_provider"):
             return _shell(
@@ -277,15 +289,18 @@ async def setup_post(request: Request) -> Response:
                 status=400,
                 current=current,
             )
-        adapter = get_adapter(store.get_setting("llm_provider") or "stub")
-        reply = adapter.chat([], [], store.get_setting("llm_model") or "stub")
-        green = bool(reply.text) or adapter.name == "stub"
-        if not green:
+        problem = test_model(resolve({}, store))
+        if problem:
             return _shell(
                 request,
                 title,
                 steps,
-                "<p>Self-test failed. Check the model.</p>",
+                toast(f"Self-test failed: {problem}")
+                + "<p>Go back to the model step or fix the key, then run the self-test again.</p>"
+                + f"<form method=post>{csrf.field(request)}"
+                "<input type=hidden name=step value=self_test>"
+                "<p><button>Run self-test</button> <button type=submit name=action "
+                "value=back class=secondary>Change the model</button></p></form>",
                 status=400,
                 current=current,
             )
