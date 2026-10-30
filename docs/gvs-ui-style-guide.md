@@ -372,18 +372,21 @@ Select: same; custom chevron from daisyUI `.select`.
 
 ---
 
-## Tabs (site has no tab widget — style like its CTAs)
+## Tabs (site has no tab widget — connected strip, gold underline)
 
 daisyUI tokens on the compiled sheet: `--tab-border: 1px; --tab-radius: 0.5rem`.
 The homepage does not render `.tabs`. Bot admin tabs must still *look* like
 GVS: square-ish gold, not pills.
 
+**Updated 2026-10-30 (Mike):** admin tabs are one **connected tab strip**, not a
+row of bordered buttons.
+
 | State | Style |
 |---|---|
-| Tablist | `display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem` |
-| Tab | `border: 2px solid rgba(255,255,255,0.20); border-radius: 0.5rem; padding: 0.375rem 1.25rem; color: #fff; background: transparent; font-size: 0.875rem; font-weight: 300` |
-| Tab hover | `color: #EDAA4B; border-color: #EDAA4B` |
-| Tab selected | `background: #EDAA4B; border-color: #EDAA4B; color: #fff; font-weight: 600` |
+| Tablist | `display: flex; gap: 0; border-bottom: 1px solid rgba(255,255,255,0.20); overflow-x: auto` (scrolls on mobile, never wraps into button rows) |
+| Tab | no border box; `border-bottom: 2px solid transparent; border-radius: 0.5rem 0.5rem 0 0; padding: 0.625rem 1rem; color: #CBD5E1; background: transparent; font-size: 0.875rem; font-weight: 300; white-space: nowrap` |
+| Tab hover | `color: #EDAA4B; background: rgba(255,255,255,0.05)` |
+| Tab selected | `color: #fff; font-weight: 600; background: rgba(255,255,255,0.05); border-bottom-color: #EDAA4B` (gold underline) |
 
 Behavior (required): `role="tablist"` / `role="tab"` / `role="tabpanel"`,
 `aria-selected`, `aria-controls`, `tabindex` (roving), **ArrowLeft /

@@ -16,7 +16,7 @@ from core.setup.llm_step import model_form, setup_model_post
 from core.setup.llm_step import router as llm_router
 from core.setup.middleware import SETUP_PATH
 from core.tools.builtins import EMAIL_CONNECTOR, EMAIL_SECRETS, email_enabled
-from core.ui.html import chrome_nav, esc, labeled, page, rejected, toast
+from core.ui.html import CORE_NAME, chrome_nav, esc, labeled, page, rejected, toast
 
 router = APIRouter()
 router.include_router(llm_router)
@@ -75,7 +75,7 @@ def _advance(store: Any, nxt: str) -> None:
 
 
 def _title(manifest: dict[str, Any] | None) -> str:
-    return manifest["name"] if manifest else "gvs-bot-core"
+    return (manifest or {}).get("name") or CORE_NAME
 
 
 def _form_keys(manifest: dict[str, Any] | None, loaded: dict[str, Any] | None) -> list[str]:

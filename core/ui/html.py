@@ -37,9 +37,12 @@ def esc(value: Any) -> str:
     return html_lib.escape("" if value is None else str(value))
 
 
+CORE_NAME = "Core Bot"  # core's own name; a bot's ``name`` in bot.yaml overrides it
+
+
 def bot_name(request: Any) -> str:
     manifest = request.app.state.manifest() if hasattr(request.app.state, "manifest") else None
-    return (manifest or {}).get("name") or "Bot"
+    return (manifest or {}).get("name") or CORE_NAME
 
 
 def labeled(
