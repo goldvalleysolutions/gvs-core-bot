@@ -8,7 +8,7 @@ import pytest
 
 from tests.e2e.helpers import admin_login, mcp_tools, table_rows, visible_tabs
 
-BASIC = ["Model", "Sample Bot", "Approvals"]
+BASIC = ["Model", "Sample Bot"]
 ADVANCED = ["Logs", "MCP", "Data"]
 
 
@@ -16,6 +16,7 @@ def test_tabs_and_advanced_toggle(page, ready, project) -> None:
     admin_login(page, ready.url)
     tabs = visible_tabs(page)
     assert all(t in tabs for t in BASIC) and not any(t in tabs for t in ADVANCED)
+    assert "Approvals" not in tabs, "approvals are decided inline, not in a tab"
     page.click("#tab-bot")
     assert page.is_visible("#panel-bot")
     page.check("#advanced")

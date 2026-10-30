@@ -59,11 +59,22 @@ def scroll_state(page: Any) -> dict[str, float]:
     )
 
 
+def mcp_call(url: str, token: str, name: str, args: dict[str, Any] | None = None) -> Any:
+    """Real MCP ``initialize`` + ``tools/call``; returns the tool's JSON result."""
+    import json
+
+    return json.loads(_mcp(url, token, ("call", name, args or {})))
+
+
 def mcp_tools(url: str, token: str) -> list[str]:
     """Real MCP ``initialize`` + ``tools/list`` with a bearer token (raises if refused).
 
     Runs in its own thread: Playwright's sync API already owns this thread's event loop.
     """
+    return _mcp(url, token, ("list",))
+
+
+def _mcp(url: str, token: str, op: tuple[Any, ...]) -> Any:
     import asyncio
     import threading
 
@@ -73,14 +84,17 @@ def mcp_tools(url: str, token: str) -> list[str]:
 
     out: dict[str, Any] = {}
 
-    async def go() -> list[str]:
+    async def go() -> Any:
         headers = {"Authorization": f"Bearer {token}"}
         async with (
             httpx2.AsyncClient(headers=headers, timeout=15) as http,
             Client(streamable_http_client(url, http_client=http)) as client,
         ):
-            tools = await client.list_tools()
-            return [t.name for t in tools.tools]
+            if op[0] == "list":
+                tools = await client.list_tools()
+                return [t.name for t in tools.tools]
+            result = await client.call_tool(op[1], op[2])
+            return result.content[0].text
 
     def run() -> None:
         try:

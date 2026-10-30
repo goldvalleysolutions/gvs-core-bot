@@ -268,7 +268,7 @@ def _tab(text: str, name: str) -> str:
 def test_advanced_off_by_default_hides_logs_and_mcp(admin: TestClient) -> None:
     text = admin.get("/admin").text
     assert "id=advanced name=advanced value=1>" in text  # unchecked
-    for name in ("model", "bot", "approvals"):
+    for name in ("model", "bot"):
         assert " hidden" not in _tab(text, name)
     for name in ("logs", "mcp"):
         assert "data-advanced hidden" in _tab(text, name)

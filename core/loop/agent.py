@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -9,7 +10,8 @@ from typing import Any
 from core.llm.base import Message, get_adapter
 from core.llm.check import chat_message, classify
 from core.llm.providers import adapter_spec, label, saved_peer
-from core.memory.layers import load_messages, save_turn, system_prompt
+from core.memory.layers import WAITING_REPLY, load_messages, save_turn, system_prompt
+from core.services.actions import queue
 from core.store import BotStore
 from core.tools.registry import Blocked, call, describe, schemas_for
 
@@ -112,6 +114,8 @@ def _turn(
     ]
     messages.append(Message("user", text))
     schemas = schemas_for(tools)
+    needs_approval = set(json.loads(store.get_setting("approval_required") or "[]"))
+    approvals: list[str] = []
     blocked = False
     reply_text = ""
     for step in range(DEFAULT_STEP_LIMIT):
@@ -123,9 +127,29 @@ def _turn(
         if not reply.tool_calls:
             reply_text = reply.text
             break
+        queued_only = True
         for item in reply.tool_calls:
             name, args = item.get("name", ""), item.get("args") or {}
             info = describe(name, args)
+            if name in needs_approval and name in tools:
+                # Not run: queued for a bot admin. The card shows in this conversation.
+                queued = queue(
+                    store,
+                    name,
+                    args,
+                    actor,
+                    source=source,
+                    owner=user_key,
+                    conversation_id=conversation_id,
+                )
+                approvals.append(queued["approval_id"])
+                emit({"type": "approval", "status": "pending", "id": queued["approval_id"], **info})
+                messages.append(Message("assistant", f"tool {name}"))
+                messages.append(
+                    Message("tool", "Approval requested. A bot admin must approve it first.")
+                )
+                continue
+            queued_only = False
             emit({"type": "tool", "status": "running", **info})
             status = "done"
             try:
@@ -140,8 +164,87 @@ def _turn(
             messages.append(Message("assistant", f"tool {name}"))
             messages.append(Message("tool", result))
         reply_text = reply.text
+        if queued_only:
+            # Everything asked for waits on a bot admin: end the turn here (no extra model
+            # call). The model replies again once the card is decided (``follow_up``).
+            reply_text = reply.text or WAITING_REPLY
+            break
     else:
         reply_text = reply_text or "(step limit)"
     save_turn(store, user_key, text, reply_text, conversation_id)
+    for aid in approvals:  # the card, after the reply, so it survives reload/reopen
+        store.add_message(user_key, "approval", aid, conversation_id)
     store.log(actor, "reply", reply_text[:200], source=source)
-    return {"text": reply_text, "blocked": blocked, "cap_reached": cap_reached}
+    return {
+        "text": reply_text,
+        "blocked": blocked,
+        "cap_reached": cap_reached,
+        "approvals": approvals,
+    }
+
+
+FOLLOW_UP_LIMIT = 2000
+
+
+def follow_up(store: BotStore, aid: str) -> str:
+    """After a decision, the chat continues: the model gets the outcome and replies once.
+
+    Only for approvals that came from a chat conversation. No tools are offered (one
+    short message, never another action). The reply is saved in that conversation after
+    the card and on the approval row. Any model error is logged and gives no reply; the
+    decision itself already happened. Respects the spend cap like a normal turn.
+    """
+    row = store.get_approval(aid)
+    if not row or row["status"] not in ("approved", "denied") or row.get("followup"):
+        return ""
+    conv, owner = row.get("conversation_id"), row.get("owner") or ""
+    if not conv or not owner:
+        return ""
+    who = row.get("decided_by") or "the bot admin"
+    what = row.get("summary") or row["tool"]
+    if row["status"] == "approved":
+        outcome = (
+            f"The bot admin ({who}) approved '{what}' and it ran. "
+            f"Result: {str(row.get('result') or '')[:FOLLOW_UP_LIMIT]}"
+        )
+    else:
+        reason = f" Reason: {row['reason']}" if row.get("reason") else ""
+        outcome = f"The bot admin ({who}) denied '{what}'; it did not run.{reason}"
+    provider = saved_peer(store)
+    model = store.get_setting("llm_model") or "stub"
+    if store.cap_reached() and provider != "stub":
+        provider, model = "stub", "stub"
+    name, options = adapter_spec(provider, store.get_secret("LLM_API_KEY") or "")
+    messages = [
+        Message(
+            "system",
+            system_prompt(
+                store,
+                owner,
+                "An action you requested was just decided. Tell the user the outcome in "
+                "one or two short sentences. Do not ask to run it again.",
+            ),
+        ),
+        *load_messages(store, owner, conv),
+        Message("assistant", f"tool {row['tool']}"),
+        Message("tool", outcome),
+    ]
+    try:
+        adapter = get_adapter(name, **options)
+        reply = adapter.chat(messages, [], model)
+        cost = adapter.cost(reply.usage)
+        if cost:
+            store.add_spend(cost)
+    except Exception as err:
+        kind, code = classify(err)
+        detail = f"kind={kind} type={type(err).__name__}" + (f" http={code}" if code else "")
+        log.warning("approval follow-up failed provider=%s %s", provider, detail)
+        store.log("bot", "llm_error", f"follow-up provider={provider} {detail}", source="chat")
+        return ""
+    text = (reply.text or "").strip()
+    if not text:
+        return ""
+    store.add_message(owner, "assistant", text, conv)
+    store.set_followup(aid, text)
+    store.log("bot", "approval.followup", f"id={aid} {text[:200]}", source="chat")
+    return text

@@ -51,6 +51,7 @@ Names: core repo `gvs-core-bot`; core image `core-bot`; bot image `<ns>/<slug>-b
 |---|---|---|---|
 | Role, skills, theme, demo | `/bot/role.md`, `skills/*/SKILL.md`, `theme.yaml`, `demo/` | `bot.yaml` validated against `schema/bot.schema.json` | schema + `make lint-bot` |
 | Tools | `/bot/tools/*.py` (0-3) or a package in the `gvs_core_bot.tools` entry-point group | `@tool("name")` from `core.sdk`; offered only if listed in `tools_allowed`, others refused + logged `blocked` | decorator + registry |
+| Approvals | `approval_required: [tool, …]` in `bot.yaml` | listed tools are queued as an inline approval card in chat instead of running; only the bot admin / GVS operator decides (see docs/mcp.md#approvals) | manifest key |
 | Services (routes, jobs) | `/bot/services/*.py`, `services: services/` | module exposes `router` (FastAPI, mounted under `/r/<slug>/`, **bot-admin session required unless a route is marked `@public`**) and/or `jobs` | contract only |
 | Connectors | `/bot/connectors/*.py`, listed under `connectors` | subclass `core.sdk.connector.Connector` (stub + live); secret **names** in `bot.yaml` | contract only |
 | Setup steps | `/bot/wizard/*.yaml`, listed under `wizard` | extra steps appended to the core first-boot `/setup` flow | contract only |

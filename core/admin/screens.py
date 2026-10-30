@@ -34,6 +34,7 @@ from core.llm.providers import saved_peer
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME
 from core.setup.llm_step import GATE_MESSAGE, models_json, save_model, test_json
 from core.tools.builtins import email_enabled
+from core.ui.approvals import approval_card
 from core.ui.html import (
     bot_name,
     chrome_nav,
@@ -125,20 +126,20 @@ async def admin_login(request: Request) -> Response:
     return resp
 
 
-def _approvals_list(request: Request) -> str:
+def _pending_block(request: Request) -> str:
+    """Requests waiting for a decision (from visitors' chats or MCP), above the tabs."""
     rows = request.app.state.store.list_approvals("pending")
-    items = []
-    for row in rows:
-        aid = esc(row["id"])
-        items.append(
-            "<li>"
-            f"{esc(row['tool'])} {esc(row['args'])} "
-            f"{_open(request, f'/admin/approvals/{aid}/approve')}"
-            "<button>Approve</button></form> "
-            f"{_open(request, f'/admin/approvals/{aid}/reject')}"
-            "<button>Reject</button></form></li>"
-        )
-    return "".join(items) or "<li>None pending</li>"
+    if not rows:
+        return ""
+    field = csrf.field(request)
+    cards = "".join(
+        approval_card(row, can_decide=True, csrf_field=field, back="logs") for row in rows
+    )
+    return (
+        "<section class=pending-approvals aria-labelledby=pending-h>"
+        f"<h2 id=pending-h>Waiting for your approval ({len(rows)})</h2>"
+        f"<ol class='chat-log approvals-list'>{cards}</ol></section>"
+    )
 
 
 def _has_email(request: Request) -> bool:
@@ -159,15 +160,10 @@ def admin_page(
     advanced = advanced_on(store)
     current = active_tab(tab, email=has_email, advanced=advanced)
     name = bot_name(request)
-    extra_tabs = (
-        tab_button("approvals", "Approvals", active=current)
-        + tab_button("mcp", "MCP", active=current, advanced=advanced)
-        + tab_button("data", "Data", active=current, advanced=advanced)
+    extra_tabs = tab_button("mcp", "MCP", active=current, advanced=advanced) + tab_button(
+        "data", "Data", active=current, advanced=advanced
     )
     extra_panels = (
-        f"<section role=tabpanel id=panel-approvals aria-labelledby=tab-approvals"
-        f"{panel_hidden('approvals', current)}>"
-        f"<ul>{_approvals_list(request)}</ul></section>"
         f"<section role=tabpanel id=panel-mcp aria-labelledby=tab-mcp"
         f"{panel_hidden('mcp', current)}>"
         f"{mcp_panel(request, issued)}</section>"
@@ -179,6 +175,7 @@ def admin_page(
         + advanced_toggle(_open(request, "/admin/advanced"), advanced)
         + "</div>"
         + (toast(GATE_MESSAGE) if request.query_params.get("untested") else "")
+        + _pending_block(request)
         + f"<p class=muted>Provider: {esc(provider_label(saved_peer(store)))} · "
         f"model: {esc(store.get_setting('llm_model'))} · "
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
@@ -285,51 +282,6 @@ async def admin_save(request: Request) -> Response:
     if untested:
         return RedirectResponse("/admin?tab=model&untested=1", status_code=303)
     return RedirectResponse("/admin", status_code=303)
-
-
-@router.get("/admin/approvals")
-def approvals_page(request: Request) -> HTMLResponse:
-    actor = current_actor(request)
-    if not require(actor, "bot_admin"):
-        return RedirectResponse("/admin/login", status_code=303)  # type: ignore[return-value]
-    pending = _approvals_list(request)
-    body = f"<div class=panel><h1>Approvals</h1><ul>{pending}</ul></div>"
-    return page(
-        "Approvals",
-        body,
-        csrf=csrf.token(request),
-        bot=bot_name(request),
-        nav=_nav(actor.is_gvs),
-    )
-
-
-@router.post("/admin/approvals/{aid}/approve")
-async def approvals_approve(aid: str, request: Request) -> Response:
-    from core.services import approve as do_approve
-
-    actor = current_actor(request)
-    if not require(actor, "bot_admin"):
-        return not_found(request)
-    form = await _form(request)
-    if not csrf.valid(request, form):
-        return rejected(request)
-    allowed = json.loads(request.app.state.store.get_setting("tools_allowed") or "[]")
-    do_approve(request.app.state.store, aid, actor.name, allowed)
-    return RedirectResponse("/admin?tab=approvals", status_code=303)
-
-
-@router.post("/admin/approvals/{aid}/reject")
-async def approvals_reject(aid: str, request: Request) -> Response:
-    from core.services import reject as do_reject
-
-    actor = current_actor(request)
-    if not require(actor, "bot_admin"):
-        return not_found(request)
-    form = await _form(request)
-    if not csrf.valid(request, form):
-        return rejected(request)
-    do_reject(request.app.state.store, aid, actor.name)
-    return RedirectResponse("/admin?tab=approvals", status_code=303)
 
 
 @router.get("/gvs/login")

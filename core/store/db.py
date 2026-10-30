@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from core.config import DEFAULT_DB_NAME, DEFAULT_KEY_NAME, DEFAULT_MONTHLY_CAP_USD
+from core.store.approvals import ApprovalsMixin
 from core.store.conversations import ConversationsMixin
 from core.store.crypto import MasterKey
 from core.store.schema import SCHEMA
@@ -30,7 +31,7 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(hash_password(password, bytes.fromhex(salt_hex)), stored)
 
 
-class BotStore(ConversationsMixin):
+class BotStore(ConversationsMixin, ApprovalsMixin):
     """Everything the core saves. Only ``bot.db`` and ``bot.key`` are written."""
 
     def __init__(self, data_dir: Path) -> None:
@@ -46,6 +47,7 @@ class BotStore(ConversationsMixin):
         self.cx.executescript(SCHEMA)
         self._migrate_mcp_tokens()
         self._migrate_conversations()
+        self._migrate_approvals()
         if self.get_setting("bot_id") is None:
             self.set_setting("bot_id", str(uuid.uuid4()))
             self.set_setting("configured", "0")
@@ -289,32 +291,6 @@ class BotStore(ConversationsMixin):
 
     def cap_reached(self) -> bool:
         return self.spent_usd() >= self.spend_cap()
-
-    def add_approval(self, tool: str, args: dict[str, Any], actor: str) -> str:
-        aid = uuid.uuid4().hex
-        self.cx.execute(
-            "INSERT INTO approvals(id, tool, args, status, actor, ts) VALUES(?,?,?,?,?,?)",
-            (aid, tool, json.dumps(args), "pending", actor, time.time()),
-        )
-        self.cx.commit()
-        return aid
-
-    def get_approval(self, aid: str) -> dict[str, Any] | None:
-        row = self.cx.execute("SELECT * FROM approvals WHERE id=?", (aid,)).fetchone()
-        return dict(row) if row else None
-
-    def list_approvals(self, status: str | None = None) -> list[dict[str, Any]]:
-        if status:
-            rows = self.cx.execute(
-                "SELECT * FROM approvals WHERE status=? ORDER BY ts DESC", (status,)
-            ).fetchall()
-        else:
-            rows = self.cx.execute("SELECT * FROM approvals ORDER BY ts DESC").fetchall()
-        return [dict(r) for r in rows]
-
-    def set_approval(self, aid: str, status: str, result: str = "") -> None:
-        self.cx.execute("UPDATE approvals SET status=?, result=? WHERE id=?", (status, result, aid))
-        self.cx.commit()
 
     def theme_yaml(self) -> str:
         row = self.cx.execute("SELECT yaml FROM theme_doc WHERE id=1").fetchone()

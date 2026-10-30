@@ -60,6 +60,15 @@
       },
       "description": "The only tools the bot may call; anything else is refused and logged as blocked."
     },
+    "approval_required": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+      },
+      "description": "Action tools that need a bot admin's approval when the model calls them in chat. The chat shows an Approve/Deny card; nothing runs until a bot admin approves."
+    },
     "tools": {
       "type": "string",
       "minLength": 1,
@@ -150,7 +159,7 @@
     "mcp": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Optional MCP surface (architecture §16). Default expose is ask, search, list_items.",
+      "description": "Optional MCP surface (architecture \u00a716). Default expose is ask, search, list_items.",
       "properties": {
         "expose": {
           "type": "array",

@@ -123,7 +123,11 @@ def test_expired_or_forged_token_rejected(
     store = fresh.app.state.store
     token = make_token(store, "openrouter", "m", SECRET)
     assert check.token_ok(store, token, "openrouter", "m", SECRET)
-    assert not check.token_ok(store, token[:-1] + "0", "openrouter", "m", SECRET)
+    # Forge by changing the last hex digit. (Always to a DIFFERENT digit: replacing it with a
+    # fixed "0" left the token unchanged 1 time in 16, which was the old flaky failure.)
+    forged = token[:-1] + ("1" if token[-1] == "0" else "0")
+    assert forged != token
+    assert not check.token_ok(store, forged, "openrouter", "m", SECRET)
     monkeypatch.setattr(time, "time", lambda: int(token.split(".")[0]) + check.TOKEN_TTL_S + 1)
     assert not check.token_ok(store, token, "openrouter", "m", SECRET)
 

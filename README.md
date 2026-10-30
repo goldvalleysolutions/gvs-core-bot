@@ -87,7 +87,7 @@ Live planning range $0.01–0.03/turn; the bot falls back to stub at **$25**.
 |---|---|---|
 | LLM provider, model, API key | ✅ | ✅ |
 | Tool / connector credentials | ✅ | ✅ |
-| Theme, spend cap, health, approvals, MCP | ✅ | ✅ |
+| Theme, spend cap, health, MCP (approvals are decided inline in chat) | ✅ | ✅ |
 | Role, skills, allowed tools | ❌ 404 | ✅ |
 | Memory, activity logs, chats, users | ❌ 404 | ✅ |
 
