@@ -3,7 +3,7 @@ requires = ["setuptools==80.9.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gvs-bot-core"
+name = "gvs-core-bot"
 description = "Gold Valley Bots core: the stable base image every [Job] Bot product builds on."
 readme = "README.md"
 license = "Apache-2.0"
@@ -34,7 +34,7 @@ dev = [
 [tool.setuptools.dynamic]
 version = { file = "VERSION" }
 
-[project.entry-points."gvs_bot_core.tools"]
+[project.entry-points."gvs_core_bot.tools"]
 
 [tool.setuptools.packages.find]
 include = ["core*"]

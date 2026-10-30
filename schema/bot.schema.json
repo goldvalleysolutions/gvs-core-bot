@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/goldvalleysolutions/gvs-bot-core/schema/bot.schema.json",
+  "$id": "https://github.com/goldvalleysolutions/gvs-core-bot/schema/bot.schema.json",
   "title": "GVS bot manifest (bot.yaml)",
   "description": "Gold Valley Bots manifest. Every required key below must be present.",
   "type": "object",
@@ -39,7 +39,7 @@
     "core": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
-      "description": "Pinned core (bot-core) version X.Y; must match ARG CORE in the bot Dockerfile."
+      "description": "Pinned core (core-bot) version X.Y; must match ARG CORE in the bot Dockerfile."
     },
     "role": {
       "type": "string",

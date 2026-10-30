@@ -9,7 +9,7 @@ Evidence = CI run link, test name, command output or screenshot. Not "works on m
 
 | AC | Criterion | Evidence | Result |
 |---|---|---|---|
-| AC-1 | `bot-core` builds and `/health` = 200 in ≤ 60 s | CI `docker` job | ⬜ |
+| AC-1 | `core-bot` builds and `/health` = 200 in ≤ 60 s | CI `docker` job | ⬜ |
 | AC-2 | Fresh volume redirects to `/setup`; defaults end green in ≤ 2 min | `test_setup.py`, `test_wizard_defaults_green`; screenshot | ⬜ |
 | AC-3 | Only `tools_allowed` tools run; others refused + logged `blocked` | `test_lane_blocks_unlisted_tool` | ⬜ |
 | AC-4 | Memory persists across a container restart | CI job log | ⬜ |

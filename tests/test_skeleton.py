@@ -97,7 +97,7 @@ def test_core_dockerfile_never_latest_and_sets_bot_dir() -> None:
     assert "Never latest" in text or "never `latest`" in lowered or "never latest" in lowered
     assert not re.search(r"latest", text.split("ARG PYTHON_IMAGE", 1)[-1].split("FROM")[0])
     bake = (REPO / "docker-bake.hcl").read_text()
-    assert '"${NS}/bot-core:${VERSION}"' in bake
+    assert '"${NS}/core-bot:${VERSION}"' in bake
     assert ":latest" not in bake
     core_minor = ".".join((REPO / "VERSION").read_text().strip().split(".")[:2])
     manifest = yaml.safe_load((REPO / "tests" / "fixtures" / "sample-bot" / "bot.yaml").read_text())
@@ -167,5 +167,5 @@ def test_ci_minutes_standard() -> None:
     assert "GHCR_PUBLISH_ENABLED" in cond
     assert publish["concurrency"]["cancel-in-progress"] is False
     assert "packages/container" not in ci_text
-    assert "ghcr.io/goldvalleysolutions/bot-core" in ci_text
+    assert "ghcr.io/goldvalleysolutions/core-bot" in ci_text
     assert "sha-" in ci_text

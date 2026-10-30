@@ -2,7 +2,7 @@
 PYTHON ?= python3
 SLUG ?= {{SLUG}}
 CORE ?= {{CORE}}
-CORE_IMAGE ?= ghcr.io/goldvalleysolutions/bot-core:$(CORE)
+CORE_IMAGE ?= ghcr.io/goldvalleysolutions/core-bot:$(CORE)
 PLATFORM ?=
 PLATFORM_FLAG := $(if $(PLATFORM),--platform $(PLATFORM),)
 

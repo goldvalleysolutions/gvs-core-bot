@@ -114,7 +114,7 @@ def test_generated_layout_is_schema_valid_and_copy_only(tmp_path: Path) -> None:
     dockerfile = (dest / "Dockerfile").read_text()
     assert re.search(r"^ARG CORE=0\.2$", dockerfile, re.M)
     assert re.search(
-        r"^ARG CORE_IMAGE=ghcr\.io/goldvalleysolutions/bot-core:\$\{CORE\}$", dockerfile, re.M
+        r"^ARG CORE_IMAGE=ghcr\.io/goldvalleysolutions/core-bot:\$\{CORE\}$", dockerfile, re.M
     )
     assert re.search(r"^FROM \$\{CORE_IMAGE\}$", dockerfile, re.M)
     assert re.search(r"^COPY bot/ /bot/$", dockerfile, re.M)
@@ -248,7 +248,7 @@ def test_ci_covers_scaffold_and_keeps_credentials_off() -> None:
     assert "refs/heads/test" in cond
     assert "GHCR_PUBLISH_ENABLED" in cond
     assert publish["concurrency"]["cancel-in-progress"] is False
-    assert "ghcr.io/goldvalleysolutions/bot-core" in ci_text
+    assert "ghcr.io/goldvalleysolutions/core-bot" in ci_text
     assert "sha-${{ steps.version.outputs.sha7 }}" in ci_text
     assert "GITHUB_TOKEN" in ci_text
     assert "type=gha" in ci_text
@@ -265,7 +265,7 @@ def test_bake_core_only_never_latest() -> None:
     bake = (REPO / "docker-bake.hcl").read_text()
     assert 'targets = ["core"]' in bake
     assert 'target "core"' in bake
-    assert '"${NS}/bot-core:${VERSION}"' in bake
+    assert '"${NS}/core-bot:${VERSION}"' in bake
     assert ":latest" not in bake
     assert "hello-in-a-box" not in bake
     assert "hello-bot" not in bake

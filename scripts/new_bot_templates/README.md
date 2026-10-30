@@ -10,10 +10,10 @@ _Screenshot: add `docs/screenshot.png` of first-boot `/setup` after you run it._
 Until publishing is on, build from a local core (Docker or Colima, arm64 or amd64):
 
 ```bash
-# in gvs-bot-core
+# in gvs-core-bot
 make build
 # in this repo
-make build CORE_IMAGE=bot-core:{{CORE}}
+make build CORE_IMAGE=core-bot:{{CORE}}
 docker run -d --name {{SLUG}} -p 8080:8080 -v {{SLUG}}-bot-data:/data {{IMAGE}}
 ```
 

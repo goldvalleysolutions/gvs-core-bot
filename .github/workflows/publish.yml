@@ -37,7 +37,7 @@ jobs:
       contents: read
       packages: write
     concurrency:
-      group: bot-core-ghcr-publish
+      group: core-bot-ghcr-publish
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,7 +55,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push bot-core (sha-* and X.Y)
+      - name: Push core-bot (sha-* and X.Y)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -63,10 +63,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
           provenance: false
           tags: |
-            ghcr.io/goldvalleysolutions/bot-core:sha-${{ steps.version.outputs.sha7 }}
-            ghcr.io/goldvalleysolutions/bot-core:${{ steps.version.outputs.minor }}
+            ghcr.io/goldvalleysolutions/core-bot:sha-${{ steps.version.outputs.sha7 }}
+            ghcr.io/goldvalleysolutions/core-bot:${{ steps.version.outputs.minor }}
           build-args: |
             CORE_VERSION=${{ steps.version.outputs.version }}
-            IMAGE_TAG=ghcr.io/goldvalleysolutions/bot-core:${{ steps.version.outputs.minor }}
+            IMAGE_TAG=ghcr.io/goldvalleysolutions/core-bot:${{ steps.version.outputs.minor }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

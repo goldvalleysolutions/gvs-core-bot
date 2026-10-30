@@ -11,7 +11,7 @@ Dockerfile with ``ARG CORE_IMAGE``, schema-valid ``bot/bot.yaml``, ``role.md``,
 one skill, empty ``tools/``, ``demo/scenario.yaml``, Makefile, and a manual-only
 (workflow_dispatch) CI. A freshly
 generated repo is meant to pass ``make lint-bot``, pytest (lane + admin),
-``make build CORE_IMAGE=bot-core:<X.Y>``, and ``docker run`` → ``/setup``.
+``make build CORE_IMAGE=core-bot:<X.Y>``, and ``docker run`` → ``/setup``.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def validate_slug(slug: str) -> None:
 
 def validate_root(root: Path) -> None:
     if not (root / "VERSION").is_file() or not (root / "schema" / "bot.schema.json").is_file():
-        raise NewBotError(f"{root} is not a gvs-bot-core checkout (missing VERSION or schema)")
+        raise NewBotError(f"{root} is not a gvs-core-bot checkout (missing VERSION or schema)")
 
 
 def create_bot(slug: str, *, root: Path, dest: Path | None = None, force: bool = False) -> Path:
@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         "--root",
         type=Path,
         default=Path(__file__).resolve().parents[1],
-        help="gvs-bot-core checkout (default: this repo)",
+        help="gvs-core-bot checkout (default: this repo)",
     )
     parser.add_argument(
         "--dest",
@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"OK wrote {dest}  ({title_from_slug(args.slug)})")
     pin = core_pin(args.root.resolve())
-    print(f"Next: make lint-bot BOT={dest}/bot && make build CORE_IMAGE=bot-core:{pin}")
+    print(f"Next: make lint-bot BOT={dest}/bot && make build CORE_IMAGE=core-bot:{pin}")
     return 0
 
 

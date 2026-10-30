@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
-# bot-core: the stable Gold Valley Bots core image.
-# Published as ghcr.io/goldvalleysolutions/bot-core:X.Y.Z (+ X.Y, sha-<7>). Never latest.
+# core-bot: the stable Gold Valley Bots core image.
+# Published as ghcr.io/goldvalleysolutions/core-bot:X.Y.Z (+ X.Y, sha-<7>). Never latest.
 # Bot images build FROM a pinned X.Y and extend it only through docs/extending.md:
 #   /bot            bot.yaml, role.md, skills/, tools/, theme.yaml, demo/, services/
-#   tools registry  @tool in /bot/tools/*.py or the gvs_bot_core.tools entry-point group
+#   tools registry  @tool in /bot/tools/*.py or the gvs_core_bot.tools entry-point group
 #   services hook   optional /bot/services/*.py with start()/stop()
-# Local build: make build   (tags bot-core:<VERSION>, bot-core:<X.Y>, bot-core:local)
+# Local build: make build   (tags core-bot:<VERSION>, core-bot:<X.Y>, core-bot:local)
 ARG PYTHON_IMAGE=python:3.12-slim
 
 # ---- builder: install pinned, hash-checked dependencies into a venv ----
@@ -18,8 +18,8 @@ RUN python -m venv /opt/venv \
 # ---- runtime: small image, non-root, port 8080, /data volume ----
 FROM ${PYTHON_IMAGE} AS runtime
 ARG CORE_VERSION=0.0.0
-ARG IMAGE_TAG=bot-core:dev
-LABEL org.opencontainers.image.title="gvs-bot-core" \
+ARG IMAGE_TAG=core-bot:dev
+LABEL org.opencontainers.image.title="gvs-core-bot" \
       org.opencontainers.image.description="Gold Valley Bots core" \
       org.opencontainers.image.vendor="Gold Valley Solutions LLC" \
       org.opencontainers.image.licenses="Apache-2.0" \

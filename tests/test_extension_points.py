@@ -28,7 +28,7 @@ def test_tool_decorator_registers_once() -> None:
 
 
 def test_tool_entry_point_group() -> None:
-    assert ENTRY_POINT_GROUP == "gvs_bot_core.tools"
+    assert ENTRY_POINT_GROUP == "gvs_core_bot.tools"
 
 
 def test_services_are_optional_and_mounted_per_slug() -> None:
