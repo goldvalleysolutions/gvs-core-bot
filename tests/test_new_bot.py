@@ -125,6 +125,8 @@ def test_generated_layout_is_schema_valid_and_copy_only(tmp_path: Path) -> None:
     assert lint_main([str(bot)]) == 0
     gen_ci = (dest / ".github" / "workflows" / "ci.yml").read_text()
     assert "continue-on-error" not in gen_ci
+    # CI minutes standard v2: scaffolded bots get no PR- or push-triggered CI.
+    assert set(yaml.safe_load(gen_ci)[True]) == {"workflow_dispatch"}
     makefile = (dest / "Makefile").read_text()
     assert "::warning::no scripts/demo-steps.sh yet; skipping e2e steps" in makefile
     assert "exit 1" not in makefile
@@ -230,18 +232,17 @@ def test_sample_fixture_is_not_the_scaffold() -> None:
 
 
 def test_ci_covers_scaffold_and_keeps_credentials_off() -> None:
-    ci_text = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+    # CI minutes standard v2: scaffold lint runs locally (verify-local.sh); CI only publishes.
+    ci_text = (REPO / ".github" / "workflows" / "publish.yml").read_text()
     release_text = (REPO / ".github" / "workflows" / "release.yml").read_text()
     ci = yaml.safe_load(ci_text)
-    assert "scaffold-smoke" in ci_text
-    assert "new_bot.py" in ci_text or "new-bot" in ci_text
-    assert "lint-bot BOT=" in ci_text
+    assert not (REPO / ".github" / "workflows" / "ci.yml").exists()
     assert not (REPO / ".github" / "workflows" / "ghcr.yml").exists()
     top_packages = (ci.get("permissions") or {}).get("packages")
     assert top_packages != "write"
     publish = ci["jobs"]["publish"]
     assert publish["permissions"]["packages"] == "write"
-    assert set(publish["needs"]) == {"test", "docker", "gitleaks", "pip-audit"}
+    assert "needs" not in publish
     cond = str(publish["if"])
     assert "github.event_name == 'push'" in cond
     assert "refs/heads/test" in cond

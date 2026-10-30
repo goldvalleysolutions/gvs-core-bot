@@ -7,9 +7,9 @@ Solutions theme. Product bots live in their own repos and copy files into `/bot`
 > **Status: core 0.2.0 on `test`.** `/setup`, chat, bot admin, the GVS signed-token
 > login (`cli/gvs-root`), REST + OpenAPI, MCP at `/mcp` (off by default), and
 > `/health` are in this build. `make new-bot SLUG=<slug>` writes a whole bot repo
-> (Dockerfile `FROM bot-core`, `bot/`, Makefile, CI). **There is no public Docker
+> (Dockerfile `FROM bot-core`, `bot/`, Makefile, manual-only CI). **There is no public Docker
 > Hub image yet.** GHCR (`ghcr.io/goldvalleysolutions/bot-core`) publishes from
-> the `ci.yml` `publish` job on push to `test` only when Mike sets
+> the `publish.yml` workflow on push to `test` only when Mike sets
 > `GHCR_PUBLISH_ENABLED`. Docker Hub stays gated off (`PUBLISH_ENABLED`). Until
 > then, build it locally.
 
@@ -143,4 +143,5 @@ make scaffold-smoke # throwaway repo: lint, tests, /setup green
 Building a new bot: `make new-bot SLUG=<slug>`, then
 [docs/extending.md](docs/extending.md). MCP: [docs/mcp.md](docs/mcp.md).
 Rules: [AGENTS.md](AGENTS.md). PRs go to `test`; only Mike merges `main`.
-Draft PRs skip GitHub Actions; run `make lint && make test && make audit` locally.
+Run `make lint && make test && make audit` locally.
+Checks run locally before merge: gvs-factory `scripts/verify-local.sh` on the PR head commit (CI minutes standard v2). Paste its Local verification block into the PR description; PR-triggered CI is removed.
