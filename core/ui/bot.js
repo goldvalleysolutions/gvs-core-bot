@@ -462,6 +462,15 @@
     box.innerHTML = html;
     return box.firstElementChild;
   }
+  function placeFollowUp(card, data) {
+    // The model's reply to the decision, under the card, once (a reload renders it too).
+    if (!card || !data || !data.followup_html) return;
+    var next = card.nextElementSibling;
+    if (next && next.getAttribute("data-followup") === card.getAttribute("data-approval")) return;
+    var reply = cardFrom(data.followup_html);
+    reply.setAttribute("data-followup", card.getAttribute("data-approval"));
+    card.after(reply);
+  }
   function loadCard(id, existing) {
     return fetch("/chat/approvals/" + encodeURIComponent(id), {
       credentials: "same-origin", headers: { Accept: "application/json" }
@@ -470,8 +479,10 @@
       .then(function (data) {
         if (!data || !data.html) return null;
         var li = cardFrom(data.html);
+        var was = existing && existing.getAttribute("data-status");
         if (existing) existing.replaceWith(li);
         else { var log = document.getElementById("chat-log"); if (log) log.appendChild(li); }
+        if (was === "pending" && data.status !== "pending") placeFollowUp(li, data);
         return li;
       })
       .catch(function () { return null; });
@@ -493,7 +504,12 @@
         body: body.toString()
       })
         .then(function (resp) { if (!resp.ok) throw new Error("HTTP " + resp.status); return resp.json(); })
-        .then(function (data) { if (li && data.html) li.replaceWith(cardFrom(data.html)); })
+        .then(function (data) {
+          if (!li || !data.html) return;
+          var card = cardFrom(data.html);
+          li.replaceWith(card);
+          placeFollowUp(card, data);
+        })
         .catch(function () {
           [].forEach.call(form.querySelectorAll("button"), function (b) { b.disabled = false; });
         });

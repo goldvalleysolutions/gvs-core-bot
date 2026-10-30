@@ -33,8 +33,12 @@ def test_admin_approves_in_chat_and_card_survives(page, ready, project) -> None:
     done = _card(page, "approved")
     assert "Ran after approval by admin" in done.inner_text()
     assert "order coffee" in " ".join(ready.store.list_notes())
+    reply = page.locator("li.approval[data-status=approved] + li.msg.bot")
+    reply.wait_for()
+    assert "approved" in reply.inner_text()
     page.reload()
     assert "Ran after approval by admin" in _card(page, "approved").inner_text()
+    assert "approved" in page.locator("li.approval + li.msg.bot").inner_text()
     cid = page.url.split("c=")[1]
     page.goto(ready.url + "/?new=1")
     page.goto(f"{ready.url}/?c={cid}")  # reopen from history
@@ -49,8 +53,11 @@ def test_admin_denies_in_chat(page, ready, project) -> None:
     card.locator("button.deny").click()
     denied = _card(page, "denied")
     assert "Denied by admin" in denied.inner_text()
+    page.locator("li.approval[data-status=denied] + li.msg.bot").wait_for()
+    assert "did not run" in page.locator("li.approval + li.msg.bot").inner_text()
     page.reload()
     _card(page, "denied")
+    assert page.locator("li.approval + li.msg.bot").count() == 1
     assert "delete everything" not in " ".join(ready.store.list_notes())
 
 
@@ -70,6 +77,7 @@ def test_visitor_waits_and_sees_the_admins_decision(page, context, browser, read
     admin_ctx.close()
     # the visitor's open page updates by itself (poll), and after a reload
     page.locator("li.approval[data-status=approved]").wait_for(timeout=12_000)
+    assert "approved" in page.locator("li.approval + li.msg.bot").inner_text()
     page.reload()
     assert "Ran after approval" in _card(page, "approved").inner_text()
 

@@ -91,6 +91,9 @@ header; copied files keep theirs. The repo is private until launch.
   Mike sets `GHCR_PUBLISH_ENABLED=true`. `packages: write` is on that job only.
   The package is private (one-time GitHub UI: Visibility=Private + Manage Actions
   access for the four bot repos; see [docs/extending.md](docs/extending.md)).
+- Tools named in a bot's `approval_required` list (`bot.yaml`) never run straight from
+  chat: they queue an inline approval card that only the bot admin / GVS operator decides
+  (MCP: `approval_required` + `approvals.*`, see [docs/mcp.md](docs/mcp.md#approvals)).
 - Bump `VERSION` to release; keep `ARG CORE` and `core:` in bot manifests in step (tests check).
 - Fill in the build-report table in the PR template with real evidence (verify-local block, command
   output). The reviewer or CI provides the evidence, not the builder's say-so.

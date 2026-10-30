@@ -381,10 +381,15 @@ def _decide_mcp(
         }
     if name == "approvals.list":
         return {"status": "ok", "pending": pending(store)}
+    from core.loop.agent import follow_up  # lazy: the agent loop imports services
+
     aid = str(args.get("id") or "")
     if name == "approvals.approve":
-        return approve(store, aid, actor, allowed, source="mcp")
-    return deny(store, aid, actor, str(args.get("reason") or ""), source="mcp")
+        out = approve(store, aid, actor, allowed, source="mcp")
+    else:
+        out = deny(store, aid, actor, str(args.get("reason") or ""), source="mcp")
+    follow_up(store, aid)  # a chat-born request: its conversation gets the model's reply
+    return out
 
 
 def _blocked(store: BotStore, actor: str, name: str) -> dict[str, Any]:

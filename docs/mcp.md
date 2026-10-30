@@ -70,7 +70,9 @@ An action that needs approval does not run. It returns a structured result:
   (`pending` / `approved` / `denied`). There is no REST endpoint for this.
 - **In chat**: tools listed in the manifest key `approval_required` queue an approval
   instead of running. The card survives reloads and reopening the conversation; once
-  decided it shows the result as an activity step (no follow-up model call).
+  decided it shows the result as an activity step, and the chat continues: the model
+  gets the tool result (or the refusal) and writes one short follow-up message in that
+  conversation (no tools offered; a model error just means no follow-up).
 - **Log**: every decision (who, when, what, result) is under **Logs → Approval
   decisions**, plus `approval.requested` / `approval.decided` activity entries.
 

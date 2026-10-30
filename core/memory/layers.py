@@ -16,12 +16,22 @@ def extract_facts(store: BotStore, user_key: str, text: str) -> None:
         store.set_fact(user_key, "name", match.group(1))
 
 
+WAITING_REPLY = "I've asked the bot admin to approve this. I'll continue once it's decided."
+
+
 def load_messages(
     store: BotStore, user_key: str, conversation_id: str | None = None
 ) -> list[Message]:
     """Transcript context: the open conversation only (memory below stays per user)."""
     rows = store.recent_messages(user_key, conversation_id=conversation_id)
-    return [Message(m["role"], m["content"]) for m in rows if m["role"] in ("user", "assistant")]
+    # Approval cards and the canned "waiting for approval" reply stay out of the context:
+    # a live model that sees that line in its history copies it instead of calling the
+    # tool again (found in the live pass). The follow-up reply carries the outcome.
+    return [
+        Message(m["role"], m["content"])
+        for m in rows
+        if m["role"] in ("user", "assistant") and m["content"] != WAITING_REPLY
+    ]
 
 
 def system_prompt(store: BotStore, user_key: str, extra: str = "") -> str:

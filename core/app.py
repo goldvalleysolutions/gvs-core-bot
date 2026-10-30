@@ -22,6 +22,7 @@ from core.auth import csrf
 from core.auth.users import UID_COOKIE, current_actor, require
 from core.config import ManifestError, Settings, load_manifest, load_settings
 from core.llm import stub
+from core.loop.agent import follow_up
 from core.loop.stream import sse_response
 from core.mcp import mount_mcp
 from core.plugins import load_bot
@@ -34,7 +35,7 @@ from core.store import BotStore
 from core.store.conversations import ADMIN_PREFIX
 from core.tools.builtins import email_enabled, tools_for_bot
 from core.ui.approvals import approval_card
-from core.ui.chat import chat_sidebar, chat_window
+from core.ui.chat import chat_sidebar, chat_window, message_row
 from core.ui.html import (
     CORE_NAME,
     chrome_nav,
@@ -317,7 +318,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         html = approval_card(
             row, can_decide=bool(actor and actor.is_admin), csrf_field=csrf.field(request)
         )
-        return JSONResponse({"status": row["status"], "html": html})
+        follow = row.get("followup") or ""
+        return JSONResponse(
+            {
+                "status": row["status"],
+                "html": html,
+                "followup_html": message_row("bot", follow) if follow else "",
+            }
+        )
 
     @app.get("/chat/approvals/{aid}")
     def approval_get(aid: str, request: Request) -> Response:
@@ -351,6 +359,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 deny(store, aid, who, form.get("reason") or "")
             else:
                 raise StarletteHTTPException(status_code=400)
+            await asyncio.to_thread(
+                follow_up, store, aid
+            )  # the chat continues: the model replies to the outcome
         row = store.get_approval(aid) or row
         if "application/json" in request.headers.get("accept", ""):
             return _card_json(request, row)

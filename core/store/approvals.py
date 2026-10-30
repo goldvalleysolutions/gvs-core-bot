@@ -21,6 +21,7 @@ _COLUMNS = {
     "decided_by": "TEXT",
     "decided_ts": "REAL",
     "reason": "TEXT NOT NULL DEFAULT ''",
+    "followup": "TEXT NOT NULL DEFAULT ''",
 }
 _ADD_COLUMN = {
     name: f"ALTER TABLE approvals ADD COLUMN {name} {decl}"  # fixed strings, no user input
@@ -116,6 +117,11 @@ class ApprovalsMixin:
         )
         self.cx.commit()
         return cur.rowcount == 1
+
+    def set_followup(self, aid: str, text: str) -> None:
+        """The model's reply after the decision (shown under the card, also a chat row)."""
+        self.cx.execute("UPDATE approvals SET followup=? WHERE id=?", (text, aid))
+        self.cx.commit()
 
     def set_approval(self, aid: str, status: str, result: str = "") -> None:
         self.cx.execute("UPDATE approvals SET status=?, result=? WHERE id=?", (status, result, aid))

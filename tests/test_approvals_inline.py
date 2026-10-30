@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from core.loop.agent import WAITING_REPLY
 from core.memory.layers import load_messages
 from core.services import mcp as mcp_service
 from core.services.actions import queue
@@ -57,9 +58,16 @@ def test_admin_approves_inline_and_action_runs(tmp_path: Path, sample_copy: Path
     assert decided["decided_ts"]
     page = client.get(f"/?c={out['conversation']}").text  # survives reload
     assert "data-status=approved" in page and "Ran after approval by admin" in page
+    # the chat continues: the model got the result and replied once, after the card
+    msgs = store.conversation_messages(out["conversation"])
+    assert [m["role"] for m in msgs] == ["user", "assistant", "approval", "assistant"]
+    assert msgs[1]["content"] == WAITING_REPLY  # the turn ends at the request, no 2nd call
+    assert msgs[-1]["content"].startswith("(stub) The bot admin (admin) approved")
+    assert page.index("data-status=approved") < page.index("The bot admin (admin) approved")
     # deciding again never runs it twice
     html_post(client, f"/chat/approvals/{row['id']}", {"decision": "approve"})
     assert " ".join(store.list_notes()).count("buy milk") == 1
+    assert len(store.conversation_messages(out["conversation"])) == 4  # no second follow-up
 
 
 def test_visitor_waits_cannot_decide_and_sees_denial(tmp_path: Path, sample_copy: Path) -> None:
@@ -85,8 +93,10 @@ def test_visitor_waits_cannot_decide_and_sees_denial(tmp_path: Path, sample_copy
         headers=JSON,
     )
     assert resp.json()["status"] == "denied" and "Denied by admin" in resp.json()["html"]
+    assert "did not run. Reason: not today" in resp.json()["followup_html"]
     card = client.get(f"/chat/approvals/{row['id']}", headers=JSON).json()
     assert card["status"] == "denied" and "not today" in card["html"]
+    assert "did not run" in card["followup_html"]  # the visitor's poll gets the reply too
     assert "buy milk" not in " ".join(client.app.state.store.list_notes())
 
 
@@ -110,7 +120,30 @@ def test_approval_rows_stay_out_of_model_context(tmp_path: Path, sample_copy: Pa
     roles = [m["role"] for m in store.conversation_messages(out["conversation"])]
     assert roles == ["user", "assistant", "approval"]
     ctx = load_messages(store, "x", out["conversation"])
-    assert [m.role for m in ctx] == ["user", "assistant"]
+    # the canned waiting reply is dropped too: a live model copied it instead of calling
+    # the tool on the next request (live pass, gpt-4o-mini)
+    assert [m.role for m in ctx] == ["user"]
+
+
+def test_second_request_in_same_chat_queues_again(tmp_path: Path, sample_copy: Path) -> None:
+    from core.llm.stub import StubAdapter
+
+    seen: list[list[str]] = []
+    real = StubAdapter.chat
+
+    def spy(self, messages, tools, model=""):
+        seen.append([m.content for m in messages])
+        return real(self, messages, tools, model)
+
+    client = _client(tmp_path, sample_copy)
+    StubAdapter.chat = spy
+    try:
+        out = _chat(client)
+        _chat(client, 'CALL notes {"text": "second"}', out["conversation"])
+    finally:
+        StubAdapter.chat = real
+    assert len(client.app.state.store.list_approvals("pending")) == 2
+    assert all(WAITING_REPLY not in turn for turn in seen)
 
 
 def test_stream_emits_approval_step_with_id(tmp_path: Path, sample_copy: Path) -> None:
@@ -159,3 +192,29 @@ def test_mcp_approvals_tools_respect_token_scope(tmp_path: Path, sample_copy: Pa
     )
     assert denied == {"status": "refused", "id": second["id"], "reason": "no"}
     assert store.get_approval(second["id"])["decided_by"] == "mcp:boss"
+
+
+def test_follow_up_failure_keeps_the_decision(
+    tmp_path: Path, sample_copy: Path, monkeypatch
+) -> None:
+    from core.llm.stub import StubAdapter
+
+    client = _client(tmp_path, sample_copy)
+    admin_login(client)
+    out = _chat(client)
+    row = _pending(client)
+
+    def boom(*_a, **_k):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(StubAdapter, "chat", boom)
+    resp = client.post(
+        f"/chat/approvals/{row['id']}",
+        data={"decision": "approve", "csrf": client.cookies.get("gvs_csrf")},
+        headers=JSON,
+    )
+    assert resp.json()["status"] == "approved" and resp.json()["followup_html"] == ""
+    store = client.app.state.store
+    assert "buy milk" in " ".join(store.list_notes())
+    assert len(store.conversation_messages(out["conversation"])) == 3
+    assert any(r["action"] == "llm_error" for r in store.activity())
