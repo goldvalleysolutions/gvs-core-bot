@@ -165,7 +165,11 @@
           say("Could not load the list. Pick a suggestion or type any model id.");
         });
     }
-    provider.addEventListener("change", function () { load(false); });
+    provider.addEventListener("change", function () {
+      // A key belongs to one provider: never send it to the next one's list endpoint.
+      if (key && key.value) key.value = "";
+      load(false);
+    });
     pick.addEventListener("change", function () {
       model.value = pick.value;
       model.dispatchEvent(new Event("input"));

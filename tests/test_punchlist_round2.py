@@ -232,7 +232,9 @@ def test_setup_models_endpoint_and_no_load_button(
 def test_bot_js_loads_lists_on_switch_without_load_button(admin: TestClient) -> None:
     js = admin.get("/static/bot.js").text
     assert "bindModelPicker" in js and "data-models-url" in js
-    assert 'provider.addEventListener("change", function () { load(false); })' in js
+    assert 'provider.addEventListener("change", function () {' in js and "load(false)" in js
+    # A typed key is cleared on switch, so it is never sent to another provider.
+    assert 'if (key && key.value) key.value = "";' in js
     assert "load-models" not in js and "Load models" not in js
 
 

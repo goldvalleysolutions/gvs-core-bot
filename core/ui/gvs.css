@@ -592,3 +592,5 @@ dialog.glass-dialog h3 { font-size: 1rem; margin: 1.25rem 0 0.5rem; }
 }
 pre.snippet { margin: 0.5rem 0; font-size: 0.8125rem; white-space: pre; word-break: normal; }
 button.copy { height: 2.25rem; min-height: 2.25rem; padding: 0 0.875rem; flex: 0 0 auto; }
+/* Keep the bot bubble on the avatar's line on narrow screens (row wraps only for steps). */
+.msg.bot .bubble { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
