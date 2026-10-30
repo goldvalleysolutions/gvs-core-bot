@@ -36,7 +36,10 @@ def message_row(role: str, text: str, *, error: bool = False) -> str:
 
 
 def chat_window(
-    messages: list[dict[str, Any]], failed: tuple[str, str] | None = None, name: str = "Bot"
+    messages: list[dict[str, Any]],
+    failed: tuple[str, str] | None = None,
+    name: str = "Bot",
+    conversation: str = "",
 ) -> str:
     """Transcript, the composer form and the templates ``bot.js`` clones."""
     rows = [message_row(m.get("role") or "", m.get("content") or "") for m in messages]
@@ -52,10 +55,13 @@ def chat_window(
         "<ol class=activity aria-label='What the bot is doing'></ol></div></li>"
     )
     return (
-        f"<div class=chat>{empty}"
+        f"<div class=chat><div class=chat-scroll id=chat-scroll>{empty}"
         f"<ol class=chat-log id=chat-log aria-live=polite aria-label='Conversation'>"
-        f"{''.join(rows)}</ol>"
+        f"{''.join(rows)}</ol></div>"
+        "<button type=button class='jump-latest' id=jump-latest hidden>"
+        "Jump to latest ↓</button>"
         "<form method=post class=composer id=chat-form>"
+        f"<input type=hidden name=conversation id=conversation value='{esc(conversation)}'>"
         "<label for=text class=sr-only>Message</label>"
         "<textarea id=text name=text rows=1 required autofocus "
         "placeholder='Type a message. Enter sends, Shift+Enter adds a line.'></textarea>"
@@ -64,4 +70,51 @@ def chat_window(
         f"<template id=tpl-bot>{message_row('bot', '')}</template>"
         f"<template id=tpl-thinking>{thinking}</template>"
         "</div>"
+    )
+
+
+def _date(ts: float) -> str:
+    import time
+
+    return time.strftime("%b %d", time.localtime(ts)).replace(" 0", " ")
+
+
+def chat_sidebar(convs: list[dict[str, Any]], current: str, csrf_field: str) -> str:
+    """History sidebar: New chat, past conversations, delete with a glass confirm."""
+    items: list[str] = []
+    dialogs: list[str] = []
+    for conv in convs:
+        cid = esc(conv["id"])
+        title = esc(conv["title"])
+        here = " aria-current=page" if conv["id"] == current else ""
+        items.append(
+            f"<li class=conv data-id={cid}><a href='/?c={cid}'{here}>"
+            f"<span class=conv-title>{title}</span>"
+            f"<small class=conv-date>{esc(_date(conv['updated']))}</small></a>"
+            f"<button type=button class=conv-del data-dialog-open=del-{cid} "
+            f"aria-label='Delete {title}' title=Delete>"
+            "<svg viewBox='0 0 24 24' width=16 height=16 fill=none stroke=currentColor "
+            "stroke-width=2 stroke-linecap=round aria-hidden=true><path d='M4 7h16M9 7V4h6v3"
+            "M6 7l1 13h10l1-13'/></svg></button></li>"
+        )
+        dialogs.append(
+            f"<dialog id=del-{cid} class=glass-dialog aria-labelledby=del-{cid}-t>"
+            f"<h2 id=del-{cid}-t>Delete this chat?</h2>"
+            f"<p class=muted>“{title}” and its messages will be removed. This can't be undone.</p>"
+            f"<form method=post action=/chat/delete>{csrf_field}"
+            f"<input type=hidden name=conversation value={cid}>"
+            "<div class=btn-row><button class=danger>Delete</button>"
+            "<button type=button class=secondary data-dialog-close>Cancel</button></div>"
+            "</form></dialog>"
+        )
+    listing = (
+        f"<ul class=conv-list id=conv-list>{''.join(items)}</ul>"
+        if items
+        else "<ul class=conv-list id=conv-list></ul>"
+        "<p class='muted conv-none'>No past chats yet.</p>"
+    )
+    return (
+        "<aside class=chat-side id=chat-side aria-label='Chat history'>"
+        "<a class='btn new-chat' href='/?new=1'>+ New chat</a>"
+        f"<h2 class=side-h>History</h2>{listing}</aside>{''.join(dialogs)}"
     )

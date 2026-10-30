@@ -27,6 +27,7 @@ def run_turn(
     read_only: bool = False,
     is_admin: bool = False,
     on_event: Callable[[dict[str, Any]], None] | None = None,
+    conversation_id: str | None = None,
 ) -> dict[str, Any]:
     """Run one user turn. Returns ``{text, blocked, cap_reached}``.
 
@@ -58,6 +59,7 @@ def run_turn(
             options,
             cap_reached,
             _safe_emit(on_event),
+            conversation_id,
         )
     except Exception as err:
         kind, code = classify(err)
@@ -101,9 +103,13 @@ def _turn(
     options: dict[str, Any],
     cap_reached: bool,
     emit: Callable[[dict[str, Any]], None],
+    conversation_id: str | None = None,
 ) -> dict[str, Any]:
     adapter = get_adapter(provider, **options)
-    messages = [Message("system", system_prompt(store, user_key)), *load_messages(store, user_key)]
+    messages = [
+        Message("system", system_prompt(store, user_key)),
+        *load_messages(store, user_key, conversation_id),
+    ]
     messages.append(Message("user", text))
     schemas = schemas_for(tools)
     blocked = False
@@ -136,6 +142,6 @@ def _turn(
         reply_text = reply.text
     else:
         reply_text = reply_text or "(step limit)"
-    save_turn(store, user_key, text, reply_text)
+    save_turn(store, user_key, text, reply_text, conversation_id)
     store.log(actor, "reply", reply_text[:200], source=source)
     return {"text": reply_text, "blocked": blocked, "cap_reached": cap_reached}

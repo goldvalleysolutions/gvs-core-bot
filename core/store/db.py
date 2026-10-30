@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from core.config import DEFAULT_DB_NAME, DEFAULT_KEY_NAME, DEFAULT_MONTHLY_CAP_USD
+from core.store.conversations import ConversationsMixin
 from core.store.crypto import MasterKey
 from core.store.schema import SCHEMA
 
@@ -29,7 +30,7 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(hash_password(password, bytes.fromhex(salt_hex)), stored)
 
 
-class BotStore:
+class BotStore(ConversationsMixin):
     """Everything the core saves. Only ``bot.db`` and ``bot.key`` are written."""
 
     def __init__(self, data_dir: Path) -> None:
@@ -44,6 +45,7 @@ class BotStore:
         self.cx.execute("PRAGMA foreign_keys=ON")
         self.cx.executescript(SCHEMA)
         self._migrate_mcp_tokens()
+        self._migrate_conversations()
         if self.get_setting("bot_id") is None:
             self.set_setting("bot_id", str(uuid.uuid4()))
             self.set_setting("configured", "0")
@@ -170,14 +172,25 @@ class BotStore:
         self.cx.execute("UPDATE skills SET text=?, edited=1 WHERE name=?", (text, name))
         self.cx.commit()
 
-    def add_message(self, user_key: str, role: str, content: str) -> None:
+    def add_message(
+        self, user_key: str, role: str, content: str, conversation_id: str | None = None
+    ) -> None:
         self.cx.execute(
-            "INSERT INTO messages(user_key, role, content, ts) VALUES(?,?,?,?)",
-            (user_key, role, content, time.time()),
+            "INSERT INTO messages(user_key, role, content, ts, conversation_id) VALUES(?,?,?,?,?)",
+            (user_key, role, content, time.time(), conversation_id),
         )
+        if conversation_id:
+            self.cx.execute(
+                "UPDATE conversations SET updated=? WHERE id=?", (time.time(), conversation_id)
+            )
         self.cx.commit()
 
-    def recent_messages(self, user_key: str, n: int = 20) -> list[dict[str, Any]]:
+    def recent_messages(
+        self, user_key: str, n: int = 20, conversation_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """The model's context: one conversation when given, else the user's thread."""
+        if conversation_id:
+            return self.conversation_messages(conversation_id, n)
         rows = self.cx.execute(
             "SELECT role, content FROM messages WHERE user_key=? ORDER BY id DESC LIMIT ?",
             (user_key, n),

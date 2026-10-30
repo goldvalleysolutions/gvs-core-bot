@@ -16,8 +16,12 @@ def extract_facts(store: BotStore, user_key: str, text: str) -> None:
         store.set_fact(user_key, "name", match.group(1))
 
 
-def load_messages(store: BotStore, user_key: str) -> list[Message]:
-    return [Message(m["role"], m["content"]) for m in store.recent_messages(user_key)]
+def load_messages(
+    store: BotStore, user_key: str, conversation_id: str | None = None
+) -> list[Message]:
+    """Transcript context: the open conversation only (memory below stays per user)."""
+    rows = store.recent_messages(user_key, conversation_id=conversation_id)
+    return [Message(m["role"], m["content"]) for m in rows]
 
 
 def system_prompt(store: BotStore, user_key: str, extra: str = "") -> str:
@@ -40,9 +44,15 @@ def system_prompt(store: BotStore, user_key: str, extra: str = "") -> str:
     return "\n\n".join(parts)
 
 
-def save_turn(store: BotStore, user_key: str, user_text: str, reply: str) -> None:
-    store.add_message(user_key, "user", user_text)
-    store.add_message(user_key, "assistant", reply)
+def save_turn(
+    store: BotStore,
+    user_key: str,
+    user_text: str,
+    reply: str,
+    conversation_id: str | None = None,
+) -> None:
+    store.add_message(user_key, "user", user_text, conversation_id)
+    store.add_message(user_key, "assistant", reply, conversation_id)
     extract_facts(store, user_key, user_text)
     store.add_summary(user_key, f"User: {user_text[:240]} | Bot: {reply[:240]}")
     if "remember" in user_text.lower():

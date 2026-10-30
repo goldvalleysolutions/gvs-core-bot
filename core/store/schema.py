@@ -41,6 +41,14 @@ CREATE TABLE IF NOT EXISTS messages (
   content TEXT NOT NULL,
   ts REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  title TEXT NOT NULL,
+  created REAL NOT NULL,
+  updated REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS conversations_owner ON conversations(owner, updated);
 CREATE TABLE IF NOT EXISTS summaries (
   id INTEGER PRIMARY KEY,
   user_key TEXT NOT NULL,

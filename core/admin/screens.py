@@ -9,6 +9,7 @@ from urllib.parse import parse_qs
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
+from core.admin.data import data_panel
 from core.admin.mcp import mcp_panel
 from core.admin.settings import (
     active_tab,
@@ -158,8 +159,10 @@ def admin_page(
     advanced = advanced_on(store)
     current = active_tab(tab, email=has_email, advanced=advanced)
     name = bot_name(request)
-    extra_tabs = tab_button("approvals", "Approvals", active=current) + tab_button(
-        "mcp", "MCP", active=current, advanced=advanced
+    extra_tabs = (
+        tab_button("approvals", "Approvals", active=current)
+        + tab_button("mcp", "MCP", active=current, advanced=advanced)
+        + tab_button("data", "Data", active=current, advanced=advanced)
     )
     extra_panels = (
         f"<section role=tabpanel id=panel-approvals aria-labelledby=tab-approvals"
@@ -168,6 +171,8 @@ def admin_page(
         f"<section role=tabpanel id=panel-mcp aria-labelledby=tab-mcp"
         f"{panel_hidden('mcp', current)}>"
         f"{mcp_panel(request, issued)}</section>"
+        f"<section role=tabpanel id=panel-data aria-labelledby=tab-data"
+        f"{panel_hidden('data', current)}>{data_panel(request)}</section>"
     )
     body = (
         f"<div class=panel><div class=settings-head><h1>{esc(name)} settings</h1>"
