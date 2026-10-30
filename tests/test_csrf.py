@@ -47,7 +47,7 @@ def test_setup_first_post_uses_hidden_field(tmp_path: Path) -> None:
         data={
             "step": "bot_admin",
             "username": "admin",
-            "password": "secret12",
+            "password": "secret12-long",
             "email": "admin@example.com",
             "csrf": field,
         },
@@ -70,7 +70,7 @@ def test_admin_login_first_post_uses_hidden_field(tmp_path: Path) -> None:
     assert page.cookies.get("gvs_csrf") == field
     resp = client.post(
         "/admin/login",
-        data={"username": "admin", "password": "secret12", "csrf": field},
+        data={"username": "admin", "password": "secret12-long", "csrf": field},
     )
     assert resp.status_code == 303
     assert resp.headers["location"] == "/admin"

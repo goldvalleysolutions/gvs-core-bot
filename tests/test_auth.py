@@ -114,7 +114,7 @@ def test_bot_admin_scope(tmp_path: Path) -> None:
     data = tmp_path / "data"
     client = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     complete_setup(client)
-    login = html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    login = html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     assert login.status_code == 303
     for path in GVS_PATHS:
         if path == "/gvs/login":
@@ -189,7 +189,7 @@ def test_root_pubkey_not_configurable_from_setup_or_admin(
         assert needle not in setup.text.lower()
 
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     admin = client.get("/admin")
     assert admin.status_code == 200
     for needle in ("gvs_root", "public_key_path", "gvs public key", "root pubkey"):

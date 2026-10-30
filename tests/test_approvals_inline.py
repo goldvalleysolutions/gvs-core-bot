@@ -96,10 +96,14 @@ def test_visitor_waits_cannot_decide_and_sees_denial(tmp_path: Path, sample_copy
         headers=JSON,
     )
     assert resp.json()["status"] == "denied" and "Denied by admin" in resp.json()["html"]
+    # the admin page drops the sidebar item and badge from these numbers, no reload
+    assert resp.json()["conversation"] == out["conversation"]
+    assert resp.json()["conv_pending"] == 0 and resp.json()["pending"] == 0
     assert "declined" in resp.json()["followup_html"]
     assert "Reason: not today" in resp.json()["followup_html"]
     card = client.get(f"/chat/approvals/{row['id']}", headers=JSON).json()
     assert card["status"] == "denied" and "not today" in card["html"]
+    assert "conv_pending" not in card and "pending" not in card  # admin-only numbers
     assert "declined" in card["followup_html"]  # the visitor's poll gets the reply too
     assert "buy milk" not in " ".join(client.app.state.store.list_notes())
 

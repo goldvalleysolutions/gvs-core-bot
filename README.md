@@ -109,12 +109,15 @@ admin's sidebar. Opening one shows that conversation (or the MCP requests) **rea
 the admin can Approve or Deny, never chat into someone else's thread. After a decision
 the model writes a short follow-up; after a Deny it says the admin declined it.
 
-**Security.** Passwords: PBKDF2-SHA256, 600,000 rounds (older hashes are upgraded
-transparently at the next sign-in). Login lockout: 5 failures for one account from one
-IP lock it for 15 minutes (admin and user logins; logged as `login.failed` /
-`login.locked`; in memory, cleared on restart). Visitor/user chat rate limit: setting
+**Security.** Passwords: at least 12 characters for the admin (setup) and for users (add
+and reset), with an inline error otherwise; existing hashes keep working. PBKDF2-SHA256,
+600,000 rounds (older hashes are upgraded transparently at the next sign-in). Login
+lockout: 5 failures for one account from one IP lock it for 15 minutes (admin and user
+logins; logged as `login.failed` / `login.locked`). Visitor/user chat rate limit: setting
 `chat_rate_per_min` (default 20 per `gvs_uid` or user, 3x that per IP; 0 = off; admins are
-not limited). Every response sends CSP (`'self'`, no inline script), `X-Frame-Options:
+not limited). **Both limits are kept in memory per process:** a restart clears every
+lockout and counter, and several workers or replicas each count on their own (run one
+process per bot, as the image does). Details: [docs/security.md](docs/security.md). Every response sends CSP (`'self'`, no inline script), `X-Frame-Options:
 DENY` / `frame-ancestors 'none'`, `Referrer-Policy: strict-origin-when-cross-origin` and
 `X-Content-Type-Options: nosniff`. Over HTTPS cookies get `Secure` and responses get HSTS.
 HTTPS is the request scheme (uvicorn `--proxy-headers`) or `X-Forwarded-Proto: https`

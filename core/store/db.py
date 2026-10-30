@@ -59,6 +59,14 @@ def needs_rehash(stored: str) -> bool:
 
 
 USER_ROLE = "user"
+MIN_PASSWORD = 12  # admin (setup) and user passwords; existing hashes keep working
+
+
+def password_problem(password: str) -> str:
+    """'' when a new password is acceptable, else a plain message for an inline error."""
+    if len(password or "") < MIN_PASSWORD:
+        return f"Use at least {MIN_PASSWORD} characters for the password."
+    return ""
 
 
 class BotStore(ConversationsMixin, ApprovalsMixin):

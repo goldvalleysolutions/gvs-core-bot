@@ -19,7 +19,7 @@ def _client(tmp_path: Path) -> TestClient:
 
 
 def _login(client: TestClient) -> None:
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
 
 
 def test_setup_values_populate_admin_after_setup(tmp_path: Path) -> None:
@@ -98,36 +98,40 @@ def test_setup_username_is_admin_and_notes_social_login(tmp_path: Path) -> None:
     html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "someone-else", "password": "secret12", "email": "a@b.c"},
+        {
+            "step": "bot_admin",
+            "username": "someone-else",
+            "password": "secret12-long",
+            "email": "a@b.c",
+        },
     )
     assert client.app.state.store.user_by_name("admin") is not None
     assert client.app.state.store.user_by_name("someone-else") is None
 
 
-def test_blank_password_allowed_at_setup_and_login(tmp_path: Path) -> None:
-    """#4: no password length rule; blank password signs in."""
+def test_setup_requires_12_character_admin_password_inline(tmp_path: Path) -> None:
+    """Blank or short admin passwords are refused with an inline error; 12+ is accepted."""
     client = _client(tmp_path)
     page = client.get("/setup").text
-    assert "minlength" not in page
-    html_post(
+    assert "minlength=12" in page and "At least 12 characters" in page
+    for bad in ("", "short-pass1"):
+        resp = html_post(
+            client,
+            "/setup",
+            {"step": "bot_admin", "username": "admin", "password": bad, "email": "a@b.c"},
+        )
+        assert resp.status_code == 400
+        assert "id=password-error role=alert" in resp.text
+        assert "Use at least 12 characters for the password." in resp.text
+        assert "aria-invalid=true" in resp.text and "value='a@b.c'" in resp.text
+        assert client.app.state.store.user_by_name("admin") is None
+    ok = html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "", "email": "admin@example.com"},
+        {"step": "bot_admin", "username": "admin", "password": "twelve-chars", "email": "a@b.c"},
     )
-    html_post(
-        client,
-        "/setup",
-        {"step": "model", "provider": "stub", "model": "stub", "spend_cap": "25"},
-    )
-    html_post(client, "/setup", {"step": "connectors"})
-    setup = client.get("/setup")
-    if "value=wizard" in setup.text:
-        html_post(client, "/setup", {"step": "wizard", "wiz_hours": "7:00-15:00"})
-    html_post(client, "/setup", {"step": "self_test"})
-    login = html_post(client, "/admin/login", {"username": "admin", "password": ""})
-    assert login.status_code == 303
-    assert login.headers["location"] == "/admin"
-    assert client.get("/admin").status_code == 200
+    assert ok.status_code == 303
+    assert client.app.state.store.user_by_name("admin") is not None
 
 
 def test_model_setup_uses_plain_labels_and_aligned_lists(tmp_path: Path) -> None:
@@ -136,7 +140,7 @@ def test_model_setup_uses_plain_labels_and_aligned_lists(tmp_path: Path) -> None
     html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "secret12", "email": "a@b.c"},
+        {"step": "bot_admin", "username": "admin", "password": "secret12-long", "email": "a@b.c"},
     )
     html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     page = client.get("/setup").text
@@ -157,7 +161,7 @@ def test_smtp_setup_uses_helpers_and_default_port(tmp_path: Path) -> None:
     html_post(
         client,
         "/setup",
-        {"step": "bot_admin", "username": "admin", "password": "secret12", "email": "a@b.c"},
+        {"step": "bot_admin", "username": "admin", "password": "secret12-long", "email": "a@b.c"},
     )
     html_post(client, "/setup", {"step": "access", "access_policy": "anyone"})
     html_post(
@@ -187,7 +191,7 @@ def test_admin_login_failure_keeps_form_and_toasts(tmp_path: Path) -> None:
     assert "name=password" in text
     assert "name=csrf" in text
     assert "<form" in text
-    retry = html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    retry = html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     assert retry.status_code == 303
     assert client.get("/admin").status_code == 200
 

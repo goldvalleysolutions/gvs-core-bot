@@ -56,7 +56,12 @@ def labeled(
     readonly: bool = False,
     hint: str = "",
     toggle_label: str = "password",
+    error: str = "",
 ) -> str:
+    """A labelled input. ``error`` shows a clear inline message under the field (and marks
+    the input invalid for assistive tech)."""
+    if error:
+        extra = f"{extra} aria-invalid=true aria-describedby={esc(name)}-error".strip()
     req = " required" if required else ""
     val = "" if value is None else f" value='{esc(value)}'"
     more = f" {extra}" if extra else ""
@@ -71,7 +76,12 @@ def labeled(
             f"aria-label='Show {esc(toggle_label)}' data-toggle-label='{esc(toggle_label)}' "
             f"aria-pressed=false>{_EYE}</button></span>"
         )
-    return f"<p><label for={esc(name)}>{esc(label)}</label>{control}{note}</p>"
+    bad = (
+        f"<small class=field-error id={esc(name)}-error role=alert>{esc(error)}</small>"
+        if error
+        else ""
+    )
+    return f"<p><label for={esc(name)}>{esc(label)}</label>{control}{bad}{note}</p>"
 
 
 def select_field(

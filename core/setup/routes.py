@@ -16,6 +16,7 @@ from core.setup.catalog import DEFAULT_ADMIN_USERNAME, smtp_fields
 from core.setup.llm_step import model_form, setup_model_post
 from core.setup.llm_step import router as llm_router
 from core.setup.middleware import SETUP_PATH
+from core.store.db import MIN_PASSWORD, password_problem
 from core.tools.builtins import EMAIL_CONNECTOR, EMAIL_SECRETS, email_enabled
 from core.ui.html import CORE_NAME, chrome_nav, esc, labeled, page, rejected, toast
 
@@ -125,6 +126,39 @@ def _has_admin(store: Any) -> bool:
     return row is not None
 
 
+def _admin_form(token: str, *, email: str = "", error: str = "") -> str:
+    """Bot admin step. The password needs MIN_PASSWORD characters (inline error if not)."""
+    return (
+        f"<form method=post>{token}<input type=hidden name=step value=bot_admin>"
+        + labeled(
+            "username",
+            "Username",
+            value=DEFAULT_ADMIN_USERNAME,
+            readonly=True,
+            extra="autocomplete=username",
+            hint=("Username is admin for now. Social login is planned later — not in this setup."),
+        )
+        + labeled(
+            "password",
+            "Password",
+            kind="password",
+            required=True,
+            extra=f"autocomplete=new-password minlength={MIN_PASSWORD}",
+            hint=f"At least {MIN_PASSWORD} characters. You need it to open the admin panel.",
+            error=error,
+        )
+        + labeled(
+            "email",
+            "Email",
+            kind="email",
+            required=True,
+            value=email or None,
+            extra="autocomplete=email",
+        )
+        + "<p><button>Save and continue</button></p></form>"
+    )
+
+
 @router.get(SETUP_PATH, response_class=HTMLResponse)
 def setup_page(request: Request) -> Response:
     state = request.app.state
@@ -143,28 +177,7 @@ def setup_page(request: Request) -> Response:
         _advance(store, "self_test")
         return RedirectResponse(SETUP_PATH, status_code=303)
     if step == "bot_admin":
-        form = (
-            f"<form method=post>{token}<input type=hidden name=step value=bot_admin>"
-            + labeled(
-                "username",
-                "Username",
-                value=DEFAULT_ADMIN_USERNAME,
-                readonly=True,
-                extra="autocomplete=username",
-                hint=(
-                    "Username is admin for now. Social login is planned later — not in this setup."
-                ),
-            )
-            + labeled(
-                "password",
-                "Password",
-                kind="password",
-                extra="autocomplete=new-password",
-                hint="Leave blank if you want no password. There is no length rule.",
-            )
-            + labeled("email", "Email", kind="email", required=True, extra="autocomplete=email")
-            + "<p><button>Save and continue</button></p></form>"
-        )
+        form = _admin_form(token)
     elif step == "access":
         form = (
             f"<form method=post>{token}<input type=hidden name=step value=access>"
@@ -247,7 +260,11 @@ async def setup_post(request: Request) -> Response:
             request, title, steps, "<p>That step is not next.</p>", status=400, current=current
         )
     if current == "bot_admin":
-        # Username stays admin until social login ships. Blank password is allowed.
+        # Username stays admin until social login ships. Password: MIN_PASSWORD characters.
+        problem = password_problem(form.get("password") or "")
+        if problem:
+            page = _admin_form(csrf.field(request), email=form.get("email") or "", error=problem)
+            return _shell(request, title, steps, page, status=400, current=current)
         if not form.get("email"):
             return _shell(
                 request,

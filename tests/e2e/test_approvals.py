@@ -80,8 +80,17 @@ def test_visitor_waits_and_sees_the_admins_decision(page, context, browser, read
     group.first.locator("a").click()
     admin.wait_for_url("**/?review=*")
     assert admin.locator("#chat-form").count() == 0 and admin.is_visible("#review-note")
+    assert admin.locator("#needs-approval li.review").count() == 1
+    assert admin.get_attribute(".chat-badge", "data-pending") == "1"
+    admin.evaluate("window.__noReload = 1")
     admin.locator("li.approval button.approve").click()
     admin.locator("li.approval[data-status=approved]").wait_for()
+    # live, without a reload: the Needs approval item and group go, the badge drops to 0
+    admin.wait_for_function("!document.querySelector('#needs-approval li.review')")
+    assert admin.locator("#needs-approval, #needs-approval-h").count() == 0
+    assert admin.get_attribute(".chat-badge", "data-pending") == "0"
+    assert admin.evaluate("[...document.querySelectorAll('.chat-badge')].every(b => b.hidden)")
+    assert admin.evaluate("window.__noReload") == 1
     admin_ctx.close()
     # the visitor's open page updates by itself (poll), and after a reload
     page.locator("li.approval[data-status=approved]").wait_for(timeout=12_000)

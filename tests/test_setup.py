@@ -160,7 +160,7 @@ def test_setup_post_without_csrf_rejected(fresh: TestClient) -> None:
         data={
             "step": "bot_admin",
             "username": "admin",
-            "password": "secret12",
+            "password": "secret12-long",
             "email": "admin@example.com",
         },
     )
@@ -181,7 +181,7 @@ def test_setup_cannot_rerun_after_configured(tmp_path: Path) -> None:
         data={
             "step": "bot_admin",
             "username": "intruder",
-            "password": "secret12",
+            "password": "secret12-long",
             "email": "other@example.com",
         },
     )

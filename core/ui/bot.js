@@ -472,6 +472,31 @@
       b.hidden = data.pending === 0;
     });
   }
+  function syncSidebar(data) {
+    // Keep the sidebar in step with a decision: the conversation's pending marker and its
+    // Needs approval item go away (or count down) without a reload.
+    if (!data || typeof data.conv_pending !== "number" || !data.conversation) return;
+    var n = data.conv_pending;
+    var word = n === 1 ? "approval" : "approvals";
+    document.querySelectorAll("#needs-approval li.review, #conv-list li.conv").forEach(function (li) {
+      if (li.getAttribute("data-id") !== data.conversation) return;
+      var mark = li.querySelector(".pending-mark");
+      if (li.classList.contains("review") && n === 0) { li.remove(); return; }
+      if (!mark) return;
+      if (n === 0) { mark.remove(); return; }
+      mark.title = n + " pending " + word;
+      var shown = mark.querySelector("[aria-hidden]");
+      if (shown) shown.textContent = String(n);
+      var sr = mark.querySelector(".sr-only");
+      if (sr) sr.textContent = ", " + n + " pending " + word;
+    });
+    var group = document.getElementById("needs-approval");
+    if (group && !group.querySelector("li")) {
+      var head = document.getElementById("needs-approval-h");
+      if (head) head.remove();
+      group.remove();
+    }
+  }
   function placeFollowUp(card, data) {
     // The model's reply to the decision, under the card, once (a reload renders it too).
     if (!card || !data || !data.followup_html) return;
@@ -489,6 +514,7 @@
       .then(function (data) {
         if (!data || !data.html) return null;
         setBadge(data);
+        if (data.status !== "pending") syncSidebar(data);
         var li = cardFrom(data.html);
         var was = existing && existing.getAttribute("data-status");
         if (existing) existing.replaceWith(li);
@@ -520,6 +546,7 @@
           var card = cardFrom(data.html);
           li.replaceWith(card);
           setBadge(data);
+          syncSidebar(data);
           placeFollowUp(card, data);
         })
         .catch(function () {

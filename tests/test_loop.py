@@ -87,7 +87,7 @@ def test_skill_edit_is_logged(tmp_path: Path) -> None:
 def test_theme_edit_changes_css(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     before = client.get("/static/theme.css").text
     html_post(client, "/admin/settings", {"theme": "colors: {accent: '#ff00aa'}\n"})
     after = client.get("/static/theme.css").text
@@ -98,7 +98,7 @@ def test_theme_edit_changes_css(tmp_path: Path) -> None:
 def test_footer_cannot_be_hidden(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     html_post(client, "/admin/settings", {"theme": "hide_footer: true\nbrand_name: Hidden\n"})
     for path in ("/", "/admin"):
         text = client.get(path).text
@@ -110,7 +110,7 @@ def test_footer_cannot_be_hidden(tmp_path: Path) -> None:
 def test_key_masked_in_admin(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     html_post(client, "/admin/settings", {"api_key": "key-abcdef1234"})
     text = client.get("/admin").text
     assert "1234" not in text and "API key:" not in text

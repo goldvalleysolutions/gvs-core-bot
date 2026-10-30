@@ -712,3 +712,18 @@ fieldset.policy legend { font-weight: 600; margin-bottom: .5rem; }
 .choice:has(input:checked) { border-color: var(--accent, #e9a23b); }
 .inline-form { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin: 0; }
 .inline-form input { max-width: 12rem; }
+/* Admin → Users: one row per user; stacks as a card on narrow screens (no sideways scroll). */
+.user-list { list-style: none; margin: .75rem 0; padding: 0; display: grid; gap: .5rem; }
+.user-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
+  padding: .6rem .75rem; border: 1px solid rgba(255,255,255,.12); border-radius: 10px;
+  background: rgba(255,255,255,.04); min-width: 0; }
+.user-row .user-name { font-weight: 600; min-width: 6rem; overflow-wrap: anywhere; }
+.user-row .user-reset { flex: 1 1 16rem; min-width: 0; }
+.user-row .user-reset input { flex: 1 1 8rem; min-width: 0; max-width: none; }
+.field-error { display: block; flex-basis: 100%; color: #fca5a5; font-size: .85rem; margin-top: .25rem; }
+input[aria-invalid=true] { border-color: #f87171; }
+@media (max-width: 640px) {
+  .user-row { flex-direction: column; align-items: stretch; }
+  .user-row .user-reset { flex: 1 1 auto; }
+  .user-row .user-reset button, .user-row > button { width: 100%; }
+}

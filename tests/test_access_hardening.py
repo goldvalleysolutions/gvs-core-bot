@@ -69,11 +69,11 @@ def _signed_in_only(client: TestClient) -> None:
     client.app.state.store.set_setting("access_policy", "signed_in")
 
 
-def _add_user(client: TestClient, name: str = "dana", pw: str = "dana-pass-1") -> None:
+def _add_user(client: TestClient, name: str = "dana", pw: str = "dana-pass-123") -> None:
     client.app.state.store.create_user(name, pw)
 
 
-def _user_login(client: TestClient, name: str = "dana", pw: str = "dana-pass-1") -> object:
+def _user_login(client: TestClient, name: str = "dana", pw: str = "dana-pass-123") -> object:
     client.get("/login")
     return html_post(client, "/login", {"username": name, "password": pw})
 
@@ -97,11 +97,11 @@ def test_legacy_hash_verifies_and_is_rehashed_on_login(tmp_path: Path, sample_co
     import hashlib
 
     salt = b"0123456789abcdef"
-    dk = hashlib.pbkdf2_hmac("sha256", b"secret12", salt, LEGACY_ROUNDS)
+    dk = hashlib.pbkdf2_hmac("sha256", b"secret12-long", salt, LEGACY_ROUNDS)
     legacy = salt.hex() + "$" + dk.hex()
     store.cx.execute("UPDATE users SET password_hash=? WHERE username='admin'", (legacy,))
     store.cx.commit()
-    assert needs_rehash(legacy) and verify_password("secret12", legacy)
+    assert needs_rehash(legacy) and verify_password("secret12-long", legacy)
     admin_login(client)
     assert client.get("/admin").status_code == 200
     upgraded = store.user_by_name("admin")["password_hash"]
@@ -127,7 +127,9 @@ def test_setup_has_access_step_and_saves_choice(tmp_path: Path) -> None:
 
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     client.get("/setup")
-    html_post(client, "/setup", {"step": "bot_admin", "password": "secret12", "email": "a@b.c"})
+    html_post(
+        client, "/setup", {"step": "bot_admin", "password": "secret12-long", "email": "a@b.c"}
+    )
     page = client.get("/setup").text
     assert "Who can use this bot?" in page and "value=signed_in" in page
     assert "Step 2 of" in page
@@ -203,7 +205,7 @@ def test_open_redirect_blocked_on_login(tmp_path, sample_copy) -> None:
     user = _fresh(client)
     user.get("/login")
     resp = html_post(
-        user, "/login", {"username": "dana", "password": "dana-pass-1", "next": "//evil.example"}
+        user, "/login", {"username": "dana", "password": "dana-pass-123", "next": "//evil.example"}
     )
     assert resp.headers["location"] == "/"
 
@@ -220,10 +222,10 @@ def test_admin_panel_always_needs_admin_login(tmp_path, sample_copy) -> None:
     assert html_post(user, "/admin/users", {"action": "add"}).status_code == 404
     assert user.get("/admin/api-key").status_code == 404
     # an admin username can't sign in on the user page, and vice versa
-    assert _user_login(_fresh(client), "admin", "secret12").status_code == 401
+    assert _user_login(_fresh(client), "admin", "secret12-long").status_code == 401
     other = _fresh(client)
     other.get("/admin/login")
-    resp = html_post(other, "/admin/login", {"username": "dana", "password": "dana-pass-1"})
+    resp = html_post(other, "/admin/login", {"username": "dana", "password": "dana-pass-123"})
     assert resp.status_code == 401
 
 
@@ -252,29 +254,29 @@ def test_users_tab_add_reset_remove_and_policy(tmp_path, sample_copy) -> None:
             {"action": "add", "new_username": "erin", "new_password": "short"},
         )
         .headers["location"]
-        .endswith("users=short")
+        .endswith("users=short&for=add")
     )
     html_post(
         client,
         "/admin/users",
-        {"action": "add", "new_username": "erin", "new_password": "erin-pass-1"},
+        {"action": "add", "new_username": "erin", "new_password": "erin-pass-111"},
     )
     assert [u["username"] for u in store.list_users()] == ["erin"]
     assert "data-user=erin" in client.get("/admin?tab=users").text
     erin = _fresh(client)
-    _user_login(erin, "erin", "erin-pass-1")
+    _user_login(erin, "erin", "erin-pass-111")
     assert erin.get("/").status_code == 200 and "Log out erin" in erin.get("/").text
     html_post(
-        client, "/admin/users", {"action": "reset", "username": "erin", "password": "erin-pass-2"}
+        client, "/admin/users", {"action": "reset", "username": "erin", "password": "erin-pass-234"}
     )
     assert "Log out erin" not in erin.get("/").text  # reset signs old sessions out
-    assert _user_login(_fresh(client), "erin", "erin-pass-1").status_code == 401
-    assert _user_login(_fresh(client), "erin", "erin-pass-2").status_code == 303
+    assert _user_login(_fresh(client), "erin", "erin-pass-111").status_code == 401
+    assert _user_login(_fresh(client), "erin", "erin-pass-234").status_code == 303
     html_post(client, "/admin/users", {"action": "policy", "access_policy": "signed_in"})
     assert store.access_policy() == "signed_in"
     html_post(client, "/admin/users", {"action": "remove", "username": "erin"})
     assert store.list_users() == []
-    assert _user_login(_fresh(client), "erin", "erin-pass-2").status_code == 401
+    assert _user_login(_fresh(client), "erin", "erin-pass-234").status_code == 401
     assert (
         html_post(client, "/admin/users", {"action": "remove", "username": "admin"})
         .headers["location"]
@@ -308,7 +310,7 @@ def test_admin_login_lockout(tmp_path, sample_copy) -> None:
     for _ in range(5):
         resp = html_post(other, "/admin/login", {"username": "admin", "password": "nope"})
     assert resp.status_code == 429
-    resp = html_post(other, "/admin/login", {"username": "admin", "password": "secret12"})
+    resp = html_post(other, "/admin/login", {"username": "admin", "password": "secret12-long"})
     assert resp.status_code == 429
 
 
@@ -371,7 +373,7 @@ def test_https_adds_hsts_and_secure_cookies(tmp_path, sample_copy) -> None:
     secure.cookies.set("gvs_csrf", resp.cookies.get("gvs_csrf") or "", domain="bot.example")
     token = secure.cookies.get("gvs_csrf")
     login = secure.post(
-        "/admin/login", data={"username": "admin", "password": "secret12", "csrf": token}
+        "/admin/login", data={"username": "admin", "password": "secret12-long", "csrf": token}
     )
     cookie = login.headers["set-cookie"]
     assert "gvs_sid=" in cookie and "Secure" in cookie and "Max-Age=86400" in cookie
@@ -387,7 +389,7 @@ def test_forwarded_proto_only_from_trusted_proxy(tmp_path, sample_copy, monkeypa
 
 def test_session_cookie_max_age(tmp_path, sample_copy) -> None:
     client = _client(tmp_path, sample_copy)
-    resp = html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    resp = html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     assert "Max-Age=86400" in resp.headers["set-cookie"]
 
 
@@ -474,3 +476,45 @@ def test_no_inline_script_in_pages(tmp_path, sample_copy, path) -> None:
     for tag in re.findall(r"<script[^>]*>", text):
         assert "src=" in tag or "application/json" in tag, tag
     assert " on" + "click=" not in text and "javascript:" not in text
+
+
+def test_user_passwords_need_12_characters_inline_errors(tmp_path: Path, sample_copy: Path) -> None:
+    """Add and reset refuse <12 characters with an inline error by the field."""
+    client = _client(tmp_path, sample_copy)
+    admin_login(client)
+    resp = html_post(
+        client, "/admin/users", {"action": "add", "new_username": "fay", "new_password": "x" * 11}
+    )
+    assert resp.headers["location"] == "/admin?tab=users&users=short&for=add"
+    page = client.get(resp.headers["location"]).text
+    assert "id=new_password-error role=alert" in page
+    assert "Use at least 12 characters for the password." in page
+    assert client.app.state.store.user_by_name("fay") is None
+    html_post(
+        client, "/admin/users", {"action": "add", "new_username": "fay", "new_password": "x" * 12}
+    )
+    assert client.app.state.store.user_by_name("fay") is not None
+    resp = html_post(
+        client, "/admin/users", {"action": "reset", "username": "fay", "password": "y" * 11}
+    )
+    assert resp.headers["location"] == "/admin?tab=users&users=short&for=fay"
+    page = client.get(resp.headers["location"]).text
+    uid = client.app.state.store.user_by_name("fay")["id"]
+    assert f"id=reset-{uid}-error role=alert" in page
+    assert _user_login(_fresh(client), "fay", "x" * 12).status_code == 303
+
+
+def test_existing_short_password_hashes_still_sign_in(tmp_path: Path, sample_copy: Path) -> None:
+    """The 12-character rule is for new passwords only; old (short) hashes keep working."""
+    client = _client(tmp_path, sample_copy)
+    admin_login(client)
+    store = client.app.state.store
+    store.create_user("old", "short1")  # store-level: bypasses the form rule, like old data
+    assert _user_login(_fresh(client), "old", "short1").status_code == 303
+
+
+def test_password_problem_rule() -> None:
+    from core.store.db import password_problem
+
+    assert password_problem("") and password_problem("a" * 11)
+    assert password_problem("a" * 12) == ""

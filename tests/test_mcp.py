@@ -201,7 +201,7 @@ def test_mcp_logged(tmp_path: Path) -> None:
 def test_mcp_mode_default_read_only(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     store = client.app.state.store
     assert (store.mcp_enabled(), store.mcp_mode()) == (False, "read_only")
     page = client.get("/admin?tab=mcp")
@@ -451,7 +451,7 @@ def test_mcp_dns_rebinding_protection_enabled() -> None:
 def test_verify_token_compares_hashes_in_constant_time(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     store = client.app.state.store
     set_mcp(store, enabled=True)
     issued = {"token": issue_mcp_token(client, "one")}
@@ -472,7 +472,7 @@ def test_verify_token_compares_hashes_in_constant_time(tmp_path: Path) -> None:
 def test_mcp_enable_disable_and_mode_logged(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     store = client.app.state.store
     assert set_mcp_access(client, "read_only").status_code == 303
     logs = store.activity()
@@ -493,7 +493,7 @@ def test_mcp_enable_disable_and_mode_logged(tmp_path: Path) -> None:
 def test_call_mcp_unexpected_error_is_generic(tmp_path: Path, monkeypatch: object) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     store = client.app.state.store
     set_mcp(store, enabled=True, mode="write_without_approval")
 

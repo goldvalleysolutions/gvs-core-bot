@@ -216,7 +216,7 @@ def test_generated_bot_setup_lane_and_admin(tmp_path: Path) -> None:
         for r in client.app.state.store.activity()
     )
 
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     for path in GVS_PATHS:
         if path == "/gvs/login":
             continue

@@ -143,7 +143,7 @@ def test_missing_key_is_config_error(client: TestClient) -> None:
 
 def test_admin_sees_where_to_fix(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     configure(client, "openai_compat", "openrouter", "openai/gpt-4o-mini")
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     mock_net(monkeypatch, "401")
     resp = chat(client)
     assert "An admin can fix the key in Admin → Model." in resp.text
@@ -169,7 +169,7 @@ def test_other_providers_bad_key(
     who: str,
 ) -> None:
     configure(client, provider, preset, model)
-    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12-long"})
     seen: list[Any] = []
     mock_net(monkeypatch, "401", seen)
     resp = chat(client)

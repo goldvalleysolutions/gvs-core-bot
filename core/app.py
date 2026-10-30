@@ -409,6 +409,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
         if actor and actor.is_admin:
             body["pending"] = store.pending_total()  # the Chat tab badge
+            # The sidebar marker / Needs approval item for this card's conversation.
+            cid = row.get("conversation_id") or ""
+            body["conversation"] = cid or "mcp"
+            body["conv_pending"] = (
+                store.pending_counts().get(cid, 0) if cid else len(store.loose_pending())
+            )
         return JSONResponse(body)
 
     @app.get("/chat/approvals/{aid}")

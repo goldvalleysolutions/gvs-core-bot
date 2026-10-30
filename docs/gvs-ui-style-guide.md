@@ -461,3 +461,10 @@ Before landing a chrome change, confirm against this file:
 - [ ] Panels are `1rem` radius, 20% white, `blur(12px)`, on the photo
 - [ ] No API in the top nav; API is an Admin tab; no summary cards
 - [ ] Screenshots in `docs/img/` updated when chrome changes
+
+### Lists of accounts on narrow screens
+
+Admin lists such as Users render as stacked rows (`ul.user-list > li.user-row`), never a
+wide table: on phones each row becomes a card with full-width controls, and nothing scrolls
+sideways. Form errors show inline under the field (`small.field-error`, `role=alert`,
+`aria-invalid` on the input), not only as a toast.
