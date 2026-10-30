@@ -161,7 +161,7 @@ def _serve(bot_dir: Path, data_dir: Path) -> Iterator[Server]:
     from core.config import Settings
 
     app = create_app(
-        Settings(version="0.2.0", image_tag="e2e:1", bot_dir=bot_dir, data_dir=data_dir)
+        Settings(version="0.3.0", image_tag="e2e:1", bot_dir=bot_dir, data_dir=data_dir)
     )
     port = _free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")

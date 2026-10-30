@@ -93,10 +93,10 @@ def test_generated_layout_is_schema_valid_and_copy_only(tmp_path: Path) -> None:
     for path in expected:
         assert path.is_file(), path
 
-    manifest = load_manifest(bot, core_version="0.2.0")
+    manifest = load_manifest(bot, core_version="0.3.0")
     assert manifest["slug"] == "demo"
     assert manifest["name"] == "Demo Bot"
-    assert manifest["core"] == "0.2"
+    assert manifest["core"] == "0.3"
     assert manifest["role"] == "role.md"
     assert manifest["skills"] == "skills/"
     assert manifest["tools"] == "tools/"
@@ -112,7 +112,7 @@ def test_generated_layout_is_schema_valid_and_copy_only(tmp_path: Path) -> None:
     assert not (bot / "admin").exists()
 
     dockerfile = (dest / "Dockerfile").read_text()
-    assert re.search(r"^ARG CORE=0\.2$", dockerfile, re.M)
+    assert re.search(r"^ARG CORE=0\.3$", dockerfile, re.M)
     assert re.search(
         r"^ARG CORE_IMAGE=ghcr\.io/goldvalleysolutions/core-bot:\$\{CORE\}$", dockerfile, re.M
     )

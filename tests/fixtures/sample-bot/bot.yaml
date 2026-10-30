@@ -3,7 +3,7 @@
 name: Sample Bot
 slug: sample
 version: 0.2.0
-core: "0.2"
+core: "0.3"
 role: role.md
 skills: skills/
 tools_allowed:

@@ -4,14 +4,16 @@ The stable core image every **[Job] Bot** builds on (`gvs-core-bot`). One image,
 first-boot `/setup`, memory, an allowlisted tool set, and the Gold Valley
 Solutions theme. Product bots live in their own repos and copy files into `/bot`.
 
-> **Status: core 0.2.0 on `test`.** `/setup`, chat, bot admin, the GVS signed-token
-> login (`cli/gvs-root`), REST + OpenAPI, MCP at `/mcp` (off by default), and
-> `/health` are in this build. `make new-bot SLUG=<slug>` writes a whole bot repo
-> (Dockerfile `FROM core-bot`, `bot/`, Makefile, manual-only CI). **There is no public Docker
-> Hub image yet.** GHCR (`ghcr.io/goldvalleysolutions/core-bot`) publishes from
-> the `publish.yml` workflow on push to `test` only when Mike sets
-> `GHCR_PUBLISH_ENABLED`. Docker Hub stays gated off (`PUBLISH_ENABLED`). Until
-> then, build it locally.
+> **Status: core 0.3.0 on `test`.** `/setup`, chat (with history), bot admin, approvals
+> in chat, access policy and user logins, the GVS signed-token login (`cli/gvs-root`),
+> REST + OpenAPI, MCP at `/mcp` (off by default), and `/health` are in this build.
+> `make new-bot SLUG=<slug>` writes a whole bot repo (Dockerfile `FROM core-bot`, `bot/`,
+> Makefile, manual-only CI). **Docker Hub:** the first public release is
+> `goldvalleysolutions/core-bot:0.3.0` (also `goldvalleysolutions/core-bot:0.3`; never
+> `latest`), published by the `release.yml` workflow once Mike enables it
+> (`PUBLISH_ENABLED`). GHCR (`ghcr.io/goldvalleysolutions/core-bot`) publishes from
+> `publish.yml` on push to `test` when `GHCR_PUBLISH_ENABLED` is set. Changes:
+> [CHANGELOG.md](CHANGELOG.md).
 
 _Screenshot: first-boot `/setup` and chat after the self-test._
 
@@ -22,7 +24,7 @@ Until publishing is on, build the core yourself (Docker or Colima, arm64 or amd6
 ```bash
 git clone git@github.com:goldvalleysolutions/gvs-core-bot.git
 cd gvs-core-bot
-make build          # core-bot:0.2.0 (+ :0.2, :local)
+make build          # core-bot:0.3.0 (+ :0.3, :local)
 docker run -d -p 8080:8080 -v hello-bot-data:/data \
   -v "$PWD/tests/fixtures/sample-bot:/bot:ro" core-bot:local
 ```
@@ -53,7 +55,7 @@ integration needs one, and it must verify the sender's signature (for example
 goes through MCP, or needs a new, reviewed security model.
 
 A real product bot (Hello, Inbox Assistant, Front Desk, Manuals Expert) is its own
-repo: `COPY bot/ /bot/` on top of `FROM ghcr.io/goldvalleysolutions/core-bot:0.2`.
+repo: `COPY bot/ /bot/` on top of `FROM ghcr.io/goldvalleysolutions/core-bot:0.3`.
 
 ## What it can do
 

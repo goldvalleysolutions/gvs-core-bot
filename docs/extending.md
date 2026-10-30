@@ -16,7 +16,7 @@ make new-bot SLUG=demo          # or: python scripts/new_bot.py demo
 # writes ./gvs-demo-bot/ (Dockerfile, bot/, Makefile, manual-only CI)
 make lint-bot BOT=gvs-demo-bot/bot
 make test
-cd gvs-demo-bot && make build CORE_IMAGE=core-bot:0.2
+cd gvs-demo-bot && make build CORE_IMAGE=core-bot:0.3
 docker run -d -p 8080:8080 -v demo-bot-data:/data demo-bot
 # open http://localhost:8080 → /setup, stub model, self-test green
 ```
@@ -27,17 +27,17 @@ proves that path. Product bots live in their own GitHub repos
 `gvs-manuals-expert-bot`).
 
 ```dockerfile
-ARG CORE=0.2                    # pin X.Y (picks up patches); never latest
+ARG CORE=0.3                    # pin X.Y (picks up patches); never latest
 ARG CORE_IMAGE=ghcr.io/goldvalleysolutions/core-bot:${CORE}
 FROM ${CORE_IMAGE}
 COPY bot/ /bot/
 ```
 
 Local `make build` in this core repo tags `core-bot:<X.Y>` so a bot checkout can
-`make build CORE_IMAGE=core-bot:0.2` without a registry. Do not use
+`make build CORE_IMAGE=core-bot:0.3` without a registry. Do not use
 `FROM ${CORE_IMAGE}:${CORE} AS base` / `FROM base`.
 
-`bot.yaml` pins the same version: `core: "0.2"`. The core refuses to start (and
+`bot.yaml` pins the same version: `core: "0.3"`. The core refuses to start (and
 `/health` returns 503) if it doesn't satisfy the pin: 0.x needs the same minor, from
 1.0 on, the same major and a minor at or above the pin.
 
