@@ -11,7 +11,7 @@ from contextvars import ContextVar
 from typing import Any
 from urllib.parse import urlparse
 
-from core.services.actions import get_request, request_action
+from core.services.actions import approve, deny, get_request, pending, request_action
 from core.services.ask import ask
 from core.services.lookup import list_items, search
 from core.store import BotStore
@@ -60,7 +60,31 @@ _CORE_SCHEMAS: dict[str, dict[str, Any]] = {
             "required": ["id"],
         },
     },
+    "approvals.list": {
+        "description": "Pending approval requests (id, tool, safe summary, requested_by).",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    "approvals.approve": {
+        "description": "Approve a pending request by id: the action runs; returns its result.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"id": {"type": "string"}},
+            "required": ["id"],
+        },
+    },
+    "approvals.deny": {
+        "description": "Deny a pending request by id (optional reason): it never runs.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"id": {"type": "string"}, "reason": {"type": "string"}},
+            "required": ["id"],
+        },
+    },
 }
+# Deciding needs a token whose effective mode is "write without approval": such a token
+# can already run actions directly, so deciding grants it nothing new.
+APPROVAL_TOOLS = ("approvals.list", "approvals.approve", "approvals.deny")
+DECIDE_MODE = "write_without_approval"
 
 
 def hash_mcp_token(raw: str) -> str:
@@ -249,6 +273,9 @@ def list_mcp_tools(
     if mode != "read_only":
         info = _CORE_SCHEMAS["get_request"]
         out.append({"name": "get_request", "kind": "read", **info})
+        if mode == DECIDE_MODE:
+            for name in APPROVAL_TOOLS:
+                out.append({"name": name, "kind": "action", **_CORE_SCHEMAS[name]})
         for name in allowed:
             spec = get_spec(name)
             if spec is None or spec.kind != "action" or "mcp" not in spec.expose:
@@ -296,6 +323,8 @@ def call_mcp(
         if mode == "read_only":
             return {"status": "error", "error": "action status is hidden in read only mode"}
         return get_request(store, str(args.get("id") or ""))
+    if name in APPROVAL_TOOLS:
+        return _decide_mcp(store, name, args, actor, allowed, mode)
     if name == "ask":
         if "ask" not in expose:
             return _blocked(store, actor, name)
@@ -339,6 +368,23 @@ def call_mcp(
         return {"status": "error", "error": str(exc)}
     except Exception:
         return {"status": "error", "error": "request failed"}
+
+
+def _decide_mcp(
+    store: BotStore, name: str, args: dict[str, Any], actor: str, allowed: list[str], mode: str
+) -> dict[str, Any]:
+    if mode != DECIDE_MODE:
+        store.log(actor, "approval.refused", f"tool={name} reason=token_scope", source="mcp")
+        return {
+            "status": "error",
+            "error": "this token can't decide approvals (needs Read + write, no approval)",
+        }
+    if name == "approvals.list":
+        return {"status": "ok", "pending": pending(store)}
+    aid = str(args.get("id") or "")
+    if name == "approvals.approve":
+        return approve(store, aid, actor, allowed, source="mcp")
+    return deny(store, aid, actor, str(args.get("reason") or ""), source="mcp")
 
 
 def _blocked(store: BotStore, actor: str, name: str) -> dict[str, Any]:

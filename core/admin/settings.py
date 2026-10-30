@@ -7,9 +7,10 @@ from typing import Any
 
 from core.sdk.admin_panel import render_panels
 from core.setup.catalog import model_buttons, model_fields, smtp_fields
+from core.ui.approvals import decisions_table
 from core.ui.html import esc, labeled, logs_window
 
-ADMIN_TABS = ("model", "email", "bot", "approvals", "logs", "mcp", "data")
+ADMIN_TABS = ("model", "email", "bot", "logs", "mcp", "data")
 # Shown only when the admin ticks "Advanced settings" (persisted as ``ui_advanced``).
 ADVANCED_TABS = frozenset({"logs", "mcp", "data"})
 # The Look (theme YAML) tab is parked: code kept, hidden from the strip for now.
@@ -177,6 +178,6 @@ def settings_form(
         "</form>"
         f"<section role=tabpanel id=panel-logs aria-labelledby=tab-logs"
         f"{panel_hidden('logs', active)}>"
-        f"{logs_window(rows)}</section>"
+        f"{decisions_table(store.decisions())}{logs_window(rows)}</section>"
         f"{extra_panels}"
     )

@@ -97,7 +97,9 @@ def issue_token_http(client: httpx2.Client, name: str = "ci", scope: str = "") -
 
 
 def approve_http(client: httpx2.Client, aid: str, verdict: str = "approve") -> None:
-    _form_http(client, f"/admin/approvals/{aid}/{verdict}", {})
+    """Decide like the inline chat card does (bot admin session + CSRF)."""
+    decision = "deny" if verdict in ("deny", "reject") else "approve"
+    _form_http(client, f"/chat/approvals/{aid}", {"decision": decision})
 
 
 def enable_mcp(client: TestClient, mode: str = "read_only", name: str = "ci") -> str:

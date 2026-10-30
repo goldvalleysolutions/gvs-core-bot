@@ -87,10 +87,10 @@ def test_approvals_queue(tmp_path: Path) -> None:
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     pending = _request(client, "buy milk")
-    assert pending["status"] == "pending_approval"
-    page = client.get("/admin/approvals")
-    assert "notes" in page.text
-    html_post(client, f"/admin/approvals/{pending['id']}/approve")
+    assert pending["status"] == "approval_required"
+    page = client.get("/admin")
+    assert "Saving a note" in page.text or "notes" in page.text
+    html_post(client, f"/chat/approvals/{pending['id']}", {"decision": "approve"})
     assert client.app.state.store.get_approval(pending["id"])["status"] == "approved"
     assert "buy milk" in " ".join(client.app.state.store.list_notes())
 
@@ -100,12 +100,12 @@ def test_write_with_approval_rejected(tmp_path: Path) -> None:
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     pending = _request(client, "do not write this")
-    assert pending["status"] == "pending_approval"
-    html_post(client, f"/admin/approvals/{pending['id']}/reject")
-    assert client.app.state.store.get_approval(pending["id"])["status"] == "rejected"
+    assert pending["status"] == "approval_required"
+    html_post(client, f"/chat/approvals/{pending['id']}", {"decision": "deny"})
+    assert client.app.state.store.get_approval(pending["id"])["status"] == "denied"
     assert "do not write this" not in " ".join(client.app.state.store.list_notes())
     logs = client.app.state.store.activity()
-    assert any(r["action"] == "approval" and "rejected" in r["detail"] for r in logs)
+    assert any(r["action"] == "approval.decided" and "denied" in r["detail"] for r in logs)
 
 
 def test_model_picker(tmp_path: Path) -> None:
@@ -125,7 +125,7 @@ def test_no_root_mention_client_pages(tmp_path: Path) -> None:
         assert "root" not in resp.text.lower(), path
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
-    paths = ("/", "/admin", "/admin?tab=mcp", "/admin/approvals", "/health")
+    paths = ("/", "/admin", "/admin?tab=mcp", "/admin?tab=logs", "/health")
     for path in paths:
         resp = client.get(path)
         assert "root" not in resp.text.lower(), (path, resp.text[:200])

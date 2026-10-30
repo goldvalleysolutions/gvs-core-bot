@@ -50,7 +50,8 @@ def stream_turn(run: Callable[[Callable[[dict[str, Any]], None]], dict[str, Any]
                 "reply", {"text": reply.get("text") or "", "error": reply.get("error") or ""}
             )
             continue
-        safe = {k: str(item.get(k) or "") for k in ("type", "label", "detail", "kind", "status")}
+        keys = ("type", "label", "detail", "kind", "status", "id")
+        safe = {k: str(item.get(k) or "") for k in keys}
         yield _sse("step", safe)
 
 

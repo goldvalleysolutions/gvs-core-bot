@@ -27,11 +27,13 @@ from core.mcp import mount_mcp
 from core.plugins import load_bot
 from core.sdk.service import is_public
 from core.services import ask
+from core.services.actions import approve, deny
 from core.setup import SetupRedirectMiddleware
 from core.setup import router as setup_router
 from core.store import BotStore
 from core.store.conversations import ADMIN_PREFIX
 from core.tools.builtins import email_enabled, tools_for_bot
+from core.ui.approvals import approval_card
 from core.ui.chat import chat_sidebar, chat_window
 from core.ui.html import (
     CORE_NAME,
@@ -131,6 +133,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         raw = store.get_setting("tools_allowed") or "[]"
         names = json.loads(raw) if raw.startswith("[") else [n for n in raw.split(",") if n]
     store.set_setting("tools_allowed", json.dumps(tools_for_bot(names, loaded.get("manifest"))))
+    # Chat actions that wait for a bot admin's Approve (core/services/actions.py).
+    gated = (loaded.get("manifest") or {}).get("approval_required") or []
+    store.set_setting("approval_required", json.dumps(list(gated)))
 
     async def retention_loop() -> None:
         # In-process daily cleanup: once at startup, then every 24 h. Each run is logged.
@@ -271,13 +276,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         name = (loaded.get("manifest") or {}).get("name") or CORE_NAME
         messages = store.conversation_messages(conversation) if conversation else []
         side = chat_sidebar(store.list_conversations(owner), conversation, csrf.field(request))
+        can_decide = bool(actor and actor.is_admin)
+
+        def card(aid: str) -> str:
+            row = store.get_approval(aid)
+            if not row:
+                return ""
+            return approval_card(row, can_decide=can_decide, csrf_field=csrf.field(request))
+
         html = page(
             name,
             f"<div class=chat-shell>{side}<div class='panel chat-panel'>"
             "<div class=chat-head><button type=button class='secondary side-toggle' "
             "aria-controls=chat-side aria-expanded=false>History</button>"
             f"<h1>{esc(name)}</h1></div>"
-            f"{chat_window(messages, failed, name, conversation)}</div></div>",
+            f"{chat_window(messages, failed, name, conversation, card)}</div></div>",
             csrf=csrf.token(request),
             bot=name,
             nav=chrome_nav(gvs=bool(actor and actor.is_gvs), current="/"),
@@ -298,6 +311,53 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         latest = None if new else store.latest_conversation(owner)
         cid = latest["id"] if latest else ""
         return _chat_page(request, uid, new_uid=new_uid, conversation=cid)
+
+    def _card_json(request: Request, row: dict[str, Any]) -> JSONResponse:
+        actor = current_actor(request)
+        html = approval_card(
+            row, can_decide=bool(actor and actor.is_admin), csrf_field=csrf.field(request)
+        )
+        return JSONResponse({"status": row["status"], "html": html})
+
+    @app.get("/chat/approvals/{aid}")
+    def approval_get(aid: str, request: Request) -> Response:
+        """One card, for its conversation's owner or a bot admin (the chat page's poll)."""
+        uid, _ = _chat_uid(request)
+        row = store.get_approval(aid)
+        actor = current_actor(request)
+        if not row or (not (actor and actor.is_admin) and row.get("owner") != _owner(request, uid)):
+            raise StarletteHTTPException(status_code=404)
+        return _card_json(request, row)
+
+    @app.post("/chat/approvals/{aid}")
+    async def approval_decide(aid: str, request: Request) -> Response:
+        """Approve (the action runs) or deny (refused). Bot admin only; CSRF required."""
+        actor = current_actor(request)
+        if not require(actor, "bot_admin"):
+            raise StarletteHTTPException(status_code=404)
+        raw = (await request.body()).decode()
+        form = {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+        if not csrf.valid(request, form):
+            raise StarletteHTTPException(status_code=403)
+        row = store.get_approval(aid)
+        if not row:
+            raise StarletteHTTPException(status_code=404)
+        who = actor.name if actor else "admin"
+        allowed = json.loads(store.get_setting("tools_allowed") or "[]")
+        if row["status"] == "pending":
+            if form.get("decision") == "approve":
+                approve(store, aid, who, allowed, source="chat" if row.get("owner") else "admin")
+            elif form.get("decision") == "deny":
+                deny(store, aid, who, form.get("reason") or "")
+            else:
+                raise StarletteHTTPException(status_code=400)
+        row = store.get_approval(aid) or row
+        if "application/json" in request.headers.get("accept", ""):
+            return _card_json(request, row)
+        if form.get("back") == "logs":
+            return RedirectResponse("/admin", status_code=303)
+        conv = row.get("conversation_id")
+        return RedirectResponse(f"/?c={conv}" if conv else "/", status_code=303)
 
     @app.post("/chat/delete")
     async def chat_delete(request: Request) -> Response:

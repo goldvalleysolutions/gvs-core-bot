@@ -40,9 +40,18 @@ def chat_window(
     failed: tuple[str, str] | None = None,
     name: str = "Bot",
     conversation: str = "",
+    card: Any = None,
 ) -> str:
-    """Transcript, the composer form and the templates ``bot.js`` clones."""
-    rows = [message_row(m.get("role") or "", m.get("content") or "") for m in messages]
+    """Transcript, the composer form and the templates ``bot.js`` clones.
+
+    ``card(approval_id)`` renders an approval row (``role == "approval"``) as its card.
+    """
+    rows = [
+        (card(m.get("content") or "") if card else "")
+        if m.get("role") == "approval"
+        else message_row(m.get("role") or "", m.get("content") or "")
+        for m in messages
+    ]
     if failed:  # an adapter error: shown once, never saved as a model reply
         rows.append(message_row("user", failed[0]))
         rows.append(message_row("bot", failed[1], error=True))

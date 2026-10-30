@@ -21,7 +21,7 @@ def load_messages(
 ) -> list[Message]:
     """Transcript context: the open conversation only (memory below stays per user)."""
     rows = store.recent_messages(user_key, conversation_id=conversation_id)
-    return [Message(m["role"], m["content"]) for m in rows]
+    return [Message(m["role"], m["content"]) for m in rows if m["role"] in ("user", "assistant")]
 
 
 def system_prompt(store: BotStore, user_key: str, extra: str = "") -> str:

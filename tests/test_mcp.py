@@ -293,7 +293,7 @@ def test_write_with_approval_pending_until_approved(tmp_path: Path) -> None:
                 "email.send",
                 {"to": "admin@example.com", "subject": "approve-me", "body": "hi"},
             )
-            assert "pending_approval" in text
+            assert "approval_required" in text
             assert not smtp.messages
             aid = json.loads(text)["id"]
             approve_http(http, aid)
@@ -309,10 +309,10 @@ def test_write_with_approval_rejected(tmp_path: Path) -> None:
         http = complete_setup_http(base)
         token = enable_mcp_http(http, mode="write_with_approval")
         text = call_tool(f"{base}/mcp", token, "notes", {"text": "do not write this"})
-        assert "pending_approval" in text
-        aid = json.loads(text)["id"]
-        approve_http(http, aid, "reject")
-        assert app.state.store.get_approval(aid)["status"] == "rejected"
+        assert "approval_required" in text
+        aid = json.loads(text)["approval_id"]
+        approve_http(http, aid, "deny")
+        assert app.state.store.get_approval(aid)["status"] == "denied"
         assert "do not write this" not in " ".join(app.state.store.list_notes())
         http.close()
 

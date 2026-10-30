@@ -393,7 +393,7 @@ Behavior (required): `role="tablist"` / `role="tab"` / `role="tabpanel"`,
 ArrowRight / Home / End**.
 
 Admin is **one page of tabs**, not a row of page-to-page header buttons.
-Tabs: Model, Email, Look, This bot, Logs, **API**, Approvals, MCP.
+Tabs: Model, Email, Look, This bot, Logs, **API**, MCP. (Approvals are inline cards in chat and above the tabs.)
 
 ---
 
@@ -425,7 +425,7 @@ change the tokens above.
    tab, no `/reference`, `/docs`, `/redoc` or `/openapi.json`, and nothing links to
    them. Top nav is **Chat** and **Admin** only, as tabs: only the current view wears
    the gold outline (`aria-current=page`). Admin shows **Model**, (Email), the bot's
-   own tab (named from `bot.yaml`, else *Core Bot*) and **Approvals**; **Logs** and
+   own tab (named from `bot.yaml`, else *Core Bot*); **Logs** and
    **MCP** appear only with **Advanced settings** ticked (saved per bot). Dialogs
    (MCP Add token, Adjust expiration, one-time token reveal) use the frosted
    `bg-white/20` panel over a black/60 backdrop.

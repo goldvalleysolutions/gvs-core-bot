@@ -12,6 +12,7 @@ tools_allowed:
   - email.send
   - hours.today
   - ping.echo
+approval_required: [notes]
 tools: tools/
 connectors:
   smtp:

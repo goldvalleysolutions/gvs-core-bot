@@ -310,6 +310,10 @@
       if (label) label.textContent = (step.label || "Thinking") + "…";
       return;
     }
+    if (step.type === "approval") {
+      step = { label: (step.label || "Action") + " (needs approval)", detail: step.detail,
+               kind: "action", status: "pending" };
+    }
     var key = (step.label || "") + "|" + (step.detail || "");
     var item = null;
     [].forEach.call(list.children, function (li) {
@@ -451,6 +455,58 @@
     list.insertBefore(li, list.firstChild);
   }
 
+  /* Approval cards: fetched from the server (so they match a reload exactly), decided
+     with fetch (CSRF form), and polled while pending for someone who can't decide. */
+  function cardFrom(html) {
+    var box = document.createElement("ol");
+    box.innerHTML = html;
+    return box.firstElementChild;
+  }
+  function loadCard(id, existing) {
+    return fetch("/chat/approvals/" + encodeURIComponent(id), {
+      credentials: "same-origin", headers: { Accept: "application/json" }
+    })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (!data || !data.html) return null;
+        var li = cardFrom(data.html);
+        if (existing) existing.replaceWith(li);
+        else { var log = document.getElementById("chat-log"); if (log) log.appendChild(li); }
+        return li;
+      })
+      .catch(function () { return null; });
+  }
+  function bindApprovals() {
+    document.addEventListener("submit", function (e) {
+      var form = e.target;
+      if (!form.classList || !form.classList.contains("approval-actions") || !window.fetch) return;
+      e.preventDefault();
+      var body = new URLSearchParams(new FormData(form));
+      var btn = e.submitter;
+      if (btn && btn.name) body.set(btn.name, btn.value);
+      [].forEach.call(form.querySelectorAll("button"), function (b) { b.disabled = true; });
+      var li = form.closest("li");
+      fetch(form.getAttribute("action"), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: body.toString()
+      })
+        .then(function (resp) { if (!resp.ok) throw new Error("HTTP " + resp.status); return resp.json(); })
+        .then(function (data) { if (li && data.html) li.replaceWith(cardFrom(data.html)); })
+        .catch(function () {
+          [].forEach.call(form.querySelectorAll("button"), function (b) { b.disabled = false; });
+        });
+    });
+    setInterval(function () {
+      if (document.hidden) return;
+      document.querySelectorAll("li.approval[data-status=pending]").forEach(function (li) {
+        if (li.querySelector("form")) return; // a bot admin decides; nothing to wait for
+        loadCard(li.getAttribute("data-approval"), li);
+      });
+    }, 5000);
+  }
+
   function bindChat() {
     var form = document.getElementById("chat-form");
     var input = document.getElementById("text");
@@ -476,12 +532,14 @@
       log.appendChild(thinking);
       input.value = "";
       send.disabled = true;
+      var asked = [];
       var finish = function (data) {
         var li = row("tpl-bot", data.text || "");
         if (data.error) { li.classList.add("error"); li.setAttribute("role", "alert"); }
         var steps = thinking.querySelectorAll(".activity li");
         if (steps.length) li.appendChild(stepsToggle(steps));
         thinking.replaceWith(li);
+        asked.forEach(function (id) { loadCard(id, null); });
       };
       var fail = function () {
         finish({ text: "The message didn't send. Check your connection and try again.", error: "network" });
@@ -511,6 +569,7 @@
           }
           return readEvents(resp.body, function (name, data) {
             if (name === "step") showStep(thinking, data);
+            if (name === "step" && data.type === "approval" && data.id) asked.push(data.id);
             if (name === "reply") finish(data);
           }).then(function (gotReply) { if (!gotReply) fail(); });
         })
@@ -625,6 +684,7 @@
     bindViewport();
     bindSidebar();
     bindChat();
+    bindApprovals();
     bindAdvanced();
     bindDialogs();
     bindCopy();

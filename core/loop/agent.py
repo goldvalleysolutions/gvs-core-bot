@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -10,6 +11,7 @@ from core.llm.base import Message, get_adapter
 from core.llm.check import chat_message, classify
 from core.llm.providers import adapter_spec, label, saved_peer
 from core.memory.layers import load_messages, save_turn, system_prompt
+from core.services.actions import queue
 from core.store import BotStore
 from core.tools.registry import Blocked, call, describe, schemas_for
 
@@ -112,6 +114,8 @@ def _turn(
     ]
     messages.append(Message("user", text))
     schemas = schemas_for(tools)
+    needs_approval = set(json.loads(store.get_setting("approval_required") or "[]"))
+    approvals: list[str] = []
     blocked = False
     reply_text = ""
     for step in range(DEFAULT_STEP_LIMIT):
@@ -126,6 +130,24 @@ def _turn(
         for item in reply.tool_calls:
             name, args = item.get("name", ""), item.get("args") or {}
             info = describe(name, args)
+            if name in needs_approval and name in tools:
+                # Not run: queued for a bot admin. The card shows in this conversation.
+                queued = queue(
+                    store,
+                    name,
+                    args,
+                    actor,
+                    source=source,
+                    owner=user_key,
+                    conversation_id=conversation_id,
+                )
+                approvals.append(queued["approval_id"])
+                emit({"type": "approval", "status": "pending", "id": queued["approval_id"], **info})
+                messages.append(Message("assistant", f"tool {name}"))
+                messages.append(
+                    Message("tool", "Approval requested. A bot admin must approve it first.")
+                )
+                continue
             emit({"type": "tool", "status": "running", **info})
             status = "done"
             try:
@@ -143,5 +165,12 @@ def _turn(
     else:
         reply_text = reply_text or "(step limit)"
     save_turn(store, user_key, text, reply_text, conversation_id)
+    for aid in approvals:  # the card, after the reply, so it survives reload/reopen
+        store.add_message(user_key, "approval", aid, conversation_id)
     store.log(actor, "reply", reply_text[:200], source=source)
-    return {"text": reply_text, "blocked": blocked, "cap_reached": cap_reached}
+    return {
+        "text": reply_text,
+        "blocked": blocked,
+        "cap_reached": cap_reached,
+        "approvals": approvals,
+    }
