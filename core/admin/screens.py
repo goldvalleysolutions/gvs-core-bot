@@ -174,7 +174,7 @@ def admin_home(request: Request) -> HTMLResponse:
         f"{mcp_panel(request)}</section>"
     )
     body = (
-        "<div class=panel><h1>Bot settings</h1>"
+        f"<div class=panel><h1>{esc(bot_name(request))} settings</h1>"
         + (toast(GATE_MESSAGE) if request.query_params.get("untested") else "")
         + f"<p class=muted>Provider: {esc(provider_label(saved_peer(store)))} · "
         f"model: {esc(store.get_setting('llm_model'))} · "
@@ -195,7 +195,7 @@ def admin_home(request: Request) -> HTMLResponse:
         + "</div>"
     )
     return page(
-        "Bot settings",
+        f"{bot_name(request)} settings",
         body,
         csrf=csrf.token(request),
         bot=bot_name(request),

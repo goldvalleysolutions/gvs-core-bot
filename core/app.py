@@ -29,6 +29,7 @@ from core.store import BotStore
 from core.tools.builtins import email_enabled, tools_for_bot
 from core.ui.chat import chat_window
 from core.ui.html import (
+    CORE_NAME,
     chrome_nav,
     esc,
     not_found,
@@ -203,7 +204,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/reference")
     def api_reference(request: Request) -> Response:
         actor = current_actor(request)
-        name = (loaded.get("manifest") or {}).get("name") or "Bot"
+        name = (loaded.get("manifest") or {}).get("name") or CORE_NAME
         return page(
             "API",
             "<div class=panel><h1>API</h1>" + reference_panel(app.openapi()) + "</div>",
@@ -238,7 +239,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         failed: tuple[str, str] | None = None,
     ) -> Response:
         actor = current_actor(request)
-        name = (loaded.get("manifest") or {}).get("name") or "Bot"
+        name = (loaded.get("manifest") or {}).get("name") or CORE_NAME
         html = page(
             name,
             f"<div class='panel chat-panel'><h1>{esc(name)}</h1>"
