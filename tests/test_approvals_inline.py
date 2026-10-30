@@ -143,7 +143,9 @@ def test_second_request_in_same_chat_queues_again(tmp_path: Path, sample_copy: P
     finally:
         StubAdapter.chat = real
     assert len(client.app.state.store.list_approvals("pending")) == 2
-    assert all(WAITING_REPLY not in turn for turn in seen)
+    # not in the transcript, and not in the system prompt's long-term summaries either
+    # (live pass 2: gpt-4o-mini copied it from there)
+    assert all(WAITING_REPLY not in part for turn in seen for part in turn)
 
 
 def test_stream_emits_approval_step_with_id(tmp_path: Path, sample_copy: Path) -> None:

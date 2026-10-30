@@ -64,6 +64,7 @@ def save_turn(
     store.add_message(user_key, "user", user_text, conversation_id)
     store.add_message(user_key, "assistant", reply, conversation_id)
     extract_facts(store, user_key, user_text)
-    store.add_summary(user_key, f"User: {user_text[:240]} | Bot: {reply[:240]}")
+    if reply != WAITING_REPLY:  # the system prompt's summaries must not teach that line
+        store.add_summary(user_key, f"User: {user_text[:240]} | Bot: {reply[:240]}")
     if "remember" in user_text.lower():
         store.add_lesson(user_key, user_text[:240])
