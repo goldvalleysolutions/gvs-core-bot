@@ -634,7 +634,7 @@ body.chat-page .chat-panel {
 .chat-head h1 { margin: 0 0 0.75rem; font-size: 1.5rem; line-height: 2rem; }
 .side-toggle { display: none; }
 body.chat-page .chat { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+.chat-scroll { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   padding-right: 0.25rem; margin-bottom: 0.75rem; }
 .chat-scroll .chat-log { margin-bottom: 0.25rem; }
 .jump-latest {
