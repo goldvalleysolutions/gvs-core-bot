@@ -9,26 +9,41 @@ from core.sdk.admin_panel import render_panels
 from core.setup.catalog import model_buttons, model_fields, smtp_fields
 from core.ui.html import esc, labeled, logs_window
 
-ADMIN_TABS = (
-    "model",
-    "email",
-    "look",
-    "bot",
-    "logs",
-    "api",
-    "approvals",
-    "mcp",
-)
+ADMIN_TABS = ("model", "email", "bot", "approvals", "logs", "mcp")
+# Shown only when the admin ticks "Advanced settings" (persisted as ``ui_advanced``).
+ADVANCED_TABS = frozenset({"logs", "mcp"})
+# The Look (theme YAML) tab is parked: code kept, hidden from the strip for now.
+SHOW_LOOK = False
 
 
 ADMIN_TEST_URL = "/admin/test-model"
+ADMIN_MODELS_URL = "/admin/models"
+ADMIN_KEY_URL = "/admin/api-key"
 
 
-def tab_button(name: str, label: str, *, active: str) -> str:
+def tab_button(name: str, label: str, *, active: str, advanced: bool = True) -> str:
     selected = "true" if name == active else "false"
+    adv = " data-advanced" if name in ADVANCED_TABS else ""
+    hide = " hidden" if name in ADVANCED_TABS and not advanced else ""
     return (
         f"<button type=button role=tab id=tab-{name} aria-selected={selected} "
-        f"aria-controls=panel-{name} data-tab={name}>{label}</button>"
+        f"aria-controls=panel-{name} data-tab={name}{adv}{hide}>{esc(label)}</button>"
+    )
+
+
+def advanced_on(store: Any) -> bool:
+    return store.get_setting("ui_advanced") == "1"
+
+
+def advanced_toggle(form_open: str, on: bool) -> str:
+    """The Advanced checkbox. bot.js shows/hides tabs at once and saves via fetch;
+    without JS the Apply button posts the same form."""
+    checked = " checked" if on else ""
+    return (
+        f"{form_open}"
+        "<label class=adv-toggle><input type=checkbox id=advanced name=advanced value=1"
+        f"{checked}> Advanced settings <small class=muted>(Logs, MCP)</small></label>"
+        "<noscript><button class=secondary>Apply</button></noscript></form>"
     )
 
 
@@ -36,8 +51,10 @@ def panel_hidden(name: str, active: str) -> str:
     return "" if name == active else " hidden"
 
 
-def active_tab(raw: str | None, *, email: bool = True) -> str:
+def active_tab(raw: str | None, *, email: bool = True, advanced: bool = True) -> str:
     if raw == "email" and not email:
+        return "model"
+    if raw in ADVANCED_TABS and not advanced:
         return "model"
     return raw if raw in ADMIN_TABS else "model"
 
@@ -82,6 +99,8 @@ def settings_form(
     extra_panels: str = "",
     active: str = "model",
     email: bool = False,
+    name: str = "This bot",
+    advanced: bool = True,
 ) -> str:
     """Admin tabs. The Email tab and panel appear only when the bot uses email."""
     provider = store.get_setting("llm_provider") or "stub"
@@ -117,27 +136,40 @@ def settings_form(
         else ""
     )
     tabs = (
-        "<div class=tabs role=tablist>"
+        "<div class=tabs role=tablist aria-label=Settings>"
         f"{tab_button('model', 'Model', active=active)}"
         f"{tab_button('email', 'Email', active=active) if email else ''}"
-        f"{tab_button('look', 'Look', active=active)}"
-        f"{tab_button('bot', 'This bot', active=active)}"
-        f"{tab_button('logs', 'Logs', active=active)}"
+        f"{tab_button('look', 'Look', active=active) if SHOW_LOOK else ''}"
+        f"{tab_button('bot', name, active=active)}"
+        f"{tab_button('logs', 'Logs', active=active, advanced=advanced)}"
         f"{extra_tabs}</div>"
     )
-    return (
-        f"{tabs}{form_open}"
-        f"<section role=tabpanel id=panel-model aria-labelledby=tab-model"
-        f"{panel_hidden('model', active)}>"
-        f"{model_fields(provider, preset, model, cap, key_saved=key_saved)}"
-        f"{model_buttons('Save', enabled=True, test_url=ADMIN_TEST_URL, saved_ok=True)}"
-        "</section>"
-        f"{email_panel}"
+    look_panel = (
         f"<section role=tabpanel id=panel-look aria-labelledby=tab-look"
         f"{panel_hidden('look', active)}>"
         f"<p><label for=theme>Colors and type (advanced)</label>"
         f"<textarea id=theme name=theme rows=6>{esc(theme)}</textarea></p>"
         "<p><button>Save</button></p></section>"
+        if SHOW_LOOK
+        else ""
+    )
+    return (
+        f"{tabs}{form_open}"
+        f"<section role=tabpanel id=panel-model aria-labelledby=tab-model"
+        f"{panel_hidden('model', active)}>"
+        + model_fields(
+            provider,
+            preset,
+            model,
+            cap,
+            key_saved=key_saved,
+            models_url=ADMIN_MODELS_URL,
+            reveal_url=ADMIN_KEY_URL,
+        )
+        + f"{model_buttons('Save', enabled=True, test_url=ADMIN_TEST_URL, saved_ok=True)}"
+        "</section>"
+        f"{email_panel}"
+        f"{look_panel}"
         f"<section role=tabpanel id=panel-bot aria-labelledby=tab-bot"
         f"{panel_hidden('bot', active)}>"
         f"{extra or '<p class=muted>Nothing extra for this bot.</p>'}"

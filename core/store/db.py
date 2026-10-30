@@ -43,6 +43,7 @@ class BotStore:
         self.cx.execute("PRAGMA journal_mode=DELETE")
         self.cx.execute("PRAGMA foreign_keys=ON")
         self.cx.executescript(SCHEMA)
+        self._migrate_mcp_tokens()
         if self.get_setting("bot_id") is None:
             self.set_setting("bot_id", str(uuid.uuid4()))
             self.set_setting("configured", "0")
@@ -335,23 +336,48 @@ class BotStore:
     def set_mcp_mode(self, mode: str) -> None:
         self.set_setting("mcp_mode", mode)
 
-    def add_mcp_token(self, tid: str, name: str, token_hash: str) -> None:
+    def _migrate_mcp_tokens(self) -> None:
+        """Add scope + expires to stores created before tokens had them."""
+        cols = {r["name"] for r in self.cx.execute("PRAGMA table_info(mcp_tokens)")}
+        if "scope" not in cols:
+            self.cx.execute("ALTER TABLE mcp_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT ''")
+        if "expires" not in cols:
+            self.cx.execute("ALTER TABLE mcp_tokens ADD COLUMN expires REAL")
+        self.cx.commit()
+
+    def add_mcp_token(
+        self,
+        tid: str,
+        name: str,
+        token_hash: str,
+        scope: str = "",
+        expires: float | None = None,
+    ) -> None:
         self.cx.execute(
-            "INSERT INTO mcp_tokens(id, name, token_hash, created, revoked) VALUES(?,?,?,?,0)",
-            (tid, name, token_hash, time.time()),
+            "INSERT INTO mcp_tokens(id, name, token_hash, created, revoked, scope, expires) "
+            "VALUES(?,?,?,?,0,?,?)",
+            (tid, name, token_hash, time.time(), scope, expires),
         )
         self.cx.commit()
 
     def list_mcp_tokens(self) -> list[dict[str, Any]]:
         rows = self.cx.execute(
-            "SELECT id, name, created, revoked FROM mcp_tokens ORDER BY created DESC"
+            "SELECT id, name, created, revoked, scope, expires FROM mcp_tokens "
+            "ORDER BY created DESC"
         ).fetchall()
         return [dict(r) for r in rows]
 
     def mcp_token_rows(self) -> list[dict[str, Any]]:
         """All token rows including hashes. Auth compares in the service layer."""
-        rows = self.cx.execute("SELECT id, name, token_hash, revoked FROM mcp_tokens").fetchall()
+        rows = self.cx.execute(
+            "SELECT id, name, token_hash, revoked, scope, expires FROM mcp_tokens"
+        ).fetchall()
         return [dict(r) for r in rows]
+
+    def set_mcp_token_expiry(self, tid: str, expires: float | None) -> bool:
+        cur = self.cx.execute("UPDATE mcp_tokens SET expires=? WHERE id=?", (expires, tid))
+        self.cx.commit()
+        return cur.rowcount > 0
 
     def get_mcp_token(self, tid: str) -> dict[str, Any] | None:
         row = self.cx.execute("SELECT * FROM mcp_tokens WHERE id=?", (tid,)).fetchone()

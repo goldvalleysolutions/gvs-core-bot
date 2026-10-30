@@ -30,7 +30,6 @@ _BURGER = (
     "viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width=2 "
     "aria-hidden=true><path d='M6 6l12 12M18 6L6 18'/></svg>"
 )
-_HTTP = frozenset({"get", "post", "put", "patch", "delete", "head", "options"})
 
 
 def esc(value: Any) -> str:
@@ -121,7 +120,8 @@ def logs_window(rows: list[dict[str, Any]]) -> str:
     return f"<div class=logs tabindex=0><ol>{items}</ol></div>"
 
 
-def chrome_nav(*, gvs: bool = False) -> str:
+def chrome_nav(*, gvs: bool = False, current: str = "") -> str:
+    """Top nav. Chat and Admin are tabs; only ``current`` (a path) is highlighted."""
     items = [("/", "Chat"), ("/admin", "Admin")]
     if gvs:
         items += [
@@ -132,7 +132,8 @@ def chrome_nav(*, gvs: bool = False) -> str:
         ]
     bits: list[str] = []
     for href, name in items:
-        klass = " class=cta" if name == "Admin" else ""
+        on = href == current
+        klass = " class='cta current' aria-current=page" if on else ""
         bits.append(f"<a href='{href}'{klass}>{name}</a>")
     return " ".join(bits)
 
@@ -192,38 +193,6 @@ def page(
     if csrf:
         resp.set_cookie("gvs_csrf", csrf, httponly=True, samesite="lax", path="/")
     return resp
-
-
-def reference_panel(spec: dict[str, Any] | None = None) -> str:
-    rows: list[str] = []
-    paths = (spec or {}).get("paths") or {}
-    for path in sorted(paths):
-        item = paths[path]
-        if not isinstance(item, dict):
-            continue
-        for method, op in item.items():
-            if method.lower() not in _HTTP or not isinstance(op, dict):
-                continue
-            summary = op.get("summary") or op.get("operationId") or ""
-            rows.append(
-                "<tr>"
-                f"<th>{esc(method.upper())}</th>"
-                f"<td><code>{esc(path)}</code></td>"
-                f"<td>{esc(summary)}</td>"
-                "</tr>"
-            )
-    table = (
-        "<table class=api-table><thead><tr><th>Method</th><th>Path</th>"
-        f"<th>Summary</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
-        if rows
-        else "<p class=muted>No operations published.</p>"
-    )
-    return (
-        "<p class=muted>REST for this bot. Operations come from this process; "
-        "nothing is loaded from a CDN.</p>"
-        f"{table}"
-        "<p class=muted>Raw spec: <a href=/openapi.json>/openapi.json</a></p>"
-    )
 
 
 def rejected(request: Any) -> HTMLResponse:

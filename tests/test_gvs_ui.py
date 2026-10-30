@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -84,34 +85,20 @@ def test_password_has_show_hide_toggle(tmp_path: Path) -> None:
     assert "aria-pressed" in login
 
 
-def test_api_is_admin_tab_not_top_nav_and_has_no_summary_cards(tmp_path: Path) -> None:
+def test_api_tab_and_reference_page_are_gone(tmp_path: Path) -> None:
+    """No public REST API: no API tab, no /reference, no /docs links anywhere."""
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     home = client.get("/").text
-    assert "href=/reference" not in home.replace("'", "").replace('"', "")
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     admin = client.get("/admin").text
-    assert "href=/reference" not in admin.replace("'", "").replace('"', "")
-    assert "data-tab=api" in admin
+    for text in (home, admin):
+        compact = text.replace("'", "").replace('"', "")
+        assert "href=/reference" not in compact and "/openapi.json" not in compact
+        assert "href=/docs" not in compact and "src=/docs" not in compact
+    assert "data-tab=api" not in admin and "id=panel-api" not in admin
     assert "role=tablist" in admin
-    compact = admin.replace("'", "").replace('"', "")
-    assert "src=/docs" not in compact
-    assert "<iframe" not in admin.lower()
-    assert "jsdelivr" not in admin.lower()
-    assert "api-card" not in admin
-    assert "api-grid" not in admin
-    assert "class=api-table" in admin
-    assert "/openapi.json" in admin
-    assert "/api/ask" in admin
-    ref = client.get("/reference")
-    assert ref.status_code == 200
-    assert "api-card" not in ref.text
-    assert "api-grid" not in ref.text
-    assert "src=/docs" not in ref.text.replace("'", "").replace('"', "")
-    assert "class=api-table" in ref.text
-    assert "/openapi.json" in ref.text
-    assert "href=/docs>API" not in home
-    assert "href=/docs>API" not in admin
+    assert client.get("/reference").status_code == 404
 
 
 def test_admin_tabs_are_real_tabs_not_page_buttons(tmp_path: Path) -> None:
@@ -120,7 +107,8 @@ def test_admin_tabs_are_real_tabs_not_page_buttons(tmp_path: Path) -> None:
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     admin = client.get("/admin").text
     assert "role=tablist" in admin
-    for name in ("model", "email", "look", "bot", "logs", "api", "approvals", "mcp"):
+    assert "data-tab=look" not in admin and "data-tab=api" not in admin
+    for name in ("model", "email", "bot", "logs", "approvals", "mcp"):
         assert f"data-tab={name}" in admin
         assert "role=tab" in admin
         assert "role=tabpanel" in admin
@@ -164,14 +152,19 @@ def test_admin_get_has_no_docs_iframe(tmp_path: Path) -> None:
     assert "<iframe" not in admin.lower()
 
 
+def _queue(client: Any, text: str) -> dict[str, Any]:
+    from core.services import request_action
+
+    store = client.app.state.store
+    allowed = json.loads(store.get_setting("tools_allowed") or "[]")
+    return request_action(store, "notes", {"text": text}, "admin", allowed, require_approval=True)
+
+
 def test_approvals_post_returns_to_admin_tab(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
-    pending = client.post(
-        "/api/actions",
-        json={"tool": "notes", "args": {"text": "buy milk"}, "require_approval": True},
-    ).json()
+    pending = _queue(client, "buy milk")
     approved = html_post(client, f"/admin/approvals/{pending['id']}/approve")
     assert approved.status_code == 303  # type: ignore[attr-defined]
     assert _location(approved) == "/admin?tab=approvals"
@@ -180,10 +173,7 @@ def test_approvals_post_returns_to_admin_tab(tmp_path: Path) -> None:
     assert "id=tab-approvals aria-selected=true" in landed.text
     assert "id=panel-approvals aria-labelledby=tab-approvals>" in landed.text
     assert "id=panel-approvals aria-labelledby=tab-approvals hidden" not in landed.text
-    leftover = client.post(
-        "/api/actions",
-        json={"tool": "notes", "args": {"text": "skip me"}, "require_approval": True},
-    ).json()
+    leftover = _queue(client, "skip me")
     rejected = html_post(client, f"/admin/approvals/{leftover['id']}/reject")
     assert rejected.status_code == 303  # type: ignore[attr-defined]
     assert _location(rejected) == "/admin?tab=approvals"
@@ -193,7 +183,8 @@ def test_mcp_post_returns_to_admin_tab(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
-    saved = html_post(client, "/admin/mcp", {"enabled": "on", "mode": "read_only"})
+    client.app.state.store.set_setting("ui_advanced", "1")  # MCP is an Advanced tab
+    saved = html_post(client, "/admin/mcp", {"access": "read_only"})
     assert saved.status_code == 303  # type: ignore[attr-defined]
     assert _location(saved) == "/admin?tab=mcp"
     landed = client.get("/admin?tab=mcp")
@@ -202,8 +193,8 @@ def test_mcp_post_returns_to_admin_tab(tmp_path: Path) -> None:
     assert "id=panel-mcp" in landed.text
     issued = html_post(client, "/admin/mcp/tokens", {"name": "roundtrip"})
     assert issued.status_code == 200  # type: ignore[attr-defined]
-    assert "href=/admin?tab=mcp" in issued.text.replace("'", "")
-    tid = client.get("/api/admin/mcp/tokens").json()["items"][0]["id"]
+    assert "id=tab-mcp aria-selected=true" in issued.text  # back on the MCP tab
+    tid = client.app.state.store.list_mcp_tokens()[0]["id"]
     revoked = html_post(client, f"/admin/mcp/tokens/{tid}/revoke")
     assert revoked.status_code == 303  # type: ignore[attr-defined]
     assert _location(revoked) == "/admin?tab=mcp"

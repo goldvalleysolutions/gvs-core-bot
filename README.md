@@ -40,9 +40,17 @@ bot's `bot.yaml` declares email: `email.send` in `tools_allowed` or an `smtp` en
 `connectors` (Hello, Inbox Assistant and Front Desk declare both). Core alone, or a bot
 that does not declare it, has no email step, tab or tool; a call to `email.send` gets a
 plain "email is not available for this bot" reply.
-`curl -f http://localhost:8080/health` works before and after setup. The core API is
-REST with OpenAPI at `/docs`. MCP is off until the bot admin enables it at `/admin/mcp`
-and issues a token; see [docs/mcp.md](docs/mcp.md) for what goes through MCP vs REST.
+`curl -f http://localhost:8080/health` works before and after setup. MCP is off until
+the bot admin turns it on in **Admin → Advanced settings → MCP** and adds a token; see
+[docs/mcp.md](docs/mcp.md) (including *Connect from Claude*).
+
+**Connectivity rule.** MCP (`/mcp`) is the only general external interface. There is
+no general REST API, no `/openapi.json`, `/docs` or `/redoc`. The web UI's own
+session-authenticated pages and `/health` are the only other routes. A bot may add a
+per-integration inbound webhook (for example Twilio) under `/r/<slug>/` only when that
+integration needs one, and it must verify the sender's signature (for example
+`X-Twilio-Signature`, or an HMAC with a replay window). Anything else new that is external
+goes through MCP, or needs a new, reviewed security model.
 
 A real product bot (Hello, Inbox Assistant, Front Desk, Manuals Expert) is its own
 repo: `COPY bot/ /bot/` on top of `FROM ghcr.io/goldvalleysolutions/core-bot:0.2`.
@@ -95,7 +103,7 @@ root. A **Powered by Gold Valley Solutions** footer always shows.
 | Images | `ghcr.io/goldvalleysolutions/core-bot`, `<slug>-bot` | Bot images build `FROM` a pinned core `X.Y` (`ARG CORE`, `core:` in `bot.yaml`); see [docs/extending.md](docs/extending.md) |
 | Data | `/data/bot.db` + `/data/bot.key` | **One** SQLite DB for settings, encrypted secrets, role/skill edits, memory, chat history and logs. Master key is 0600. Image role and skill files are seeded into it on first boot. Delete the volume to start over |
 | Port | `8080` | Runs as a non-root user |
-| API | `/reference` (chrome) · `/docs` (Swagger) | REST + OpenAPI (FastAPI) |
+| External interface | `/mcp` only | No general REST API or OpenAPI docs; per-integration webhooks under `/r/<slug>/` must verify signatures |
 | MCP | `/mcp` | Off by default; bot-admin token; [docs/mcp.md](docs/mcp.md) |
 | Spend cap | bot admin | Default $25/month; override in admin; fallback to stub at the cap |
 | Version | `VERSION` | Drives image tags `X.Y.Z`, `X.Y`, `sha-<7>`. Never `latest` |

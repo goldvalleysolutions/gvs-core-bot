@@ -16,8 +16,8 @@ BASE_URLS: dict[str, str] = {
 }
 CURATED_MODELS: dict[str, list[str]] = {
     "openrouter": ["openai/gpt-4o-mini", "openai/gpt-4o", "x-ai/grok-2"],
-    "openai": ["gpt-4o-mini", "gpt-4o"],
-    "xai": ["grok-2", "grok-2-mini"],
+    "openai": ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o"],
+    "xai": ["grok-4", "grok-3-mini", "grok-2"],
 }
 DEFAULT_TIMEOUT_S = 30
 DEFAULT_PRICE = (0.15, 0.60)  # USD / 1M in, out

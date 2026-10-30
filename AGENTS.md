@@ -25,6 +25,18 @@ self-hoster key option**. It authenticates with a GVS-signed short-lived Ed25519
 (at most 15 minutes, bot-bound, one-time nonce) verified against `keys/gvs_root.pub`
 (`core/auth/token.py`, CLI `cli/gvs-root`, default private key `~/.ssh/gvs_root`).
 
+## Connectivity: MCP is the only external interface
+MCP (`/mcp`) is the only general external interface. There is
+no general REST API, no `/openapi.json`, `/docs` or `/redoc`. The web UI's own
+session-authenticated pages and `/health` are the only other routes. A bot may add a
+per-integration inbound webhook (for example Twilio) under `/r/<slug>/` only when that
+integration needs one, and it must verify the sender's signature (for example
+`X-Twilio-Signature`, or an HMAC with a replay window). Anything else new that is external
+goes through MCP, or needs a new, reviewed security model.
+Never add a `/api/...` route, re-enable FastAPI's `openapi_url`, `docs_url` or `redoc_url`,
+or add token auth outside MCP. Tests (`tests/test_services.py::test_no_public_rest_api`)
+hold the line.
+
 ## Storage
 **One** SQLite DB (`/data/bot.db`) holds everything the core saves: settings,
 encrypted secrets, role and skill edits, memory, chat history and logs. Image `role.md`

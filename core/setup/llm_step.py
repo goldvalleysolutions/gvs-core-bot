@@ -13,14 +13,16 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from core.auth import csrf
-from core.auth.users import current_actor, require
-from core.llm.check import make_token, openrouter_models, resolve, save_allowed, test_model
+from core.llm.check import make_token, resolve, save_allowed, test_model
+from core.llm.models import list_models
+from core.llm.providers import normalize, saved_peer
 from core.setup.catalog import model_buttons, model_fields
 from core.setup.middleware import SETUP_PATH
 from core.ui.html import toast
 
 router = APIRouter()
 SETUP_TEST_URL = SETUP_PATH + "/test-model"
+SETUP_MODELS_URL = SETUP_PATH + "/models"
 
 
 def model_form(
@@ -42,6 +44,7 @@ def model_form(
         v.get("spend_cap") or "25",
         key_value=key_value,
         token=model_token,
+        models_url=SETUP_MODELS_URL,
     )
     return (
         f"<form method=post>{token}<input type=hidden name=step value=model>{note}"
@@ -113,10 +116,27 @@ async def setup_test_model(request: Request) -> Response:
     return await test_json(request)
 
 
-@router.get(SETUP_PATH + "/models")
-def setup_models(request: Request) -> Response:
-    """OpenRouter's public model ids for the datalist. Setup or bot admin only; no key used."""
-    state = request.app.state
-    if state.is_configured() and not require(current_actor(request), "bot_admin"):
-        return JSONResponse({"models": []}, status_code=403)
-    return JSONResponse({"models": openrouter_models()})
+async def models_json(request: Request, *, saved_key_ok: bool) -> Response:
+    """POST provider (+ optional typed key) → that provider's model list (free listing).
+
+    A saved key is used only for the provider it was saved for (``saved_key_ok`` is the
+    signed-in bot admin), so a key is never sent to another vendor.
+    """
+    form = await _json_form(request)
+    if not csrf.valid(request, form):
+        return JSONResponse({"models": [], "message": "Reload the page and try again."}, 403)
+    store = request.app.state.store
+    peer = normalize(form.get("provider"))
+    key = (form.get("api_key") or "").strip()
+    if not key and saved_key_ok and peer == saved_peer(store):
+        key = store.get_secret("LLM_API_KEY") or ""
+    resp = JSONResponse(list_models(peer, key))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@router.post(SETUP_MODELS_URL)
+async def setup_models(request: Request) -> Response:
+    if request.app.state.is_configured():
+        return JSONResponse({"models": [], "message": "Setup is finished."}, status_code=403)
+    return await models_json(request, saved_key_ok=False)

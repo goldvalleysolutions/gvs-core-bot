@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from core.admin.mcp import mcp_panel
 from core.admin.settings import (
     active_tab,
+    advanced_on,
+    advanced_toggle,
     panel_hidden,
     settings_form,
     tab_button,
@@ -28,17 +31,15 @@ from core.llm.check import save_allowed
 from core.llm.providers import label as provider_label
 from core.llm.providers import saved_peer
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME
-from core.setup.llm_step import GATE_MESSAGE, save_model, test_json
+from core.setup.llm_step import GATE_MESSAGE, models_json, save_model, test_json
 from core.tools.builtins import email_enabled
 from core.ui.html import (
     bot_name,
     chrome_nav,
     esc,
     labeled,
-    mask_secret,
     not_found,
     page,
-    reference_panel,
     rejected,
     toast,
 )
@@ -52,8 +53,8 @@ async def _form(request: Request) -> dict[str, str]:
     return {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
 
 
-def _nav(gvs: bool) -> str:
-    return chrome_nav(gvs=gvs)
+def _nav(gvs: bool, current: str = "/admin") -> str:
+    return chrome_nav(gvs=gvs, current=current)
 
 
 def _open(request: Request, action: str = "", extra: str = "") -> str:
@@ -146,41 +147,36 @@ def _has_email(request: Request) -> bool:
         return False
 
 
-@router.get("/admin")
-def admin_home(request: Request) -> HTMLResponse:
+def admin_page(
+    request: Request, *, tab: str | None = None, issued: dict[str, Any] | None = None
+) -> HTMLResponse:
+    """The tabbed admin page. ``issued`` (a just-created MCP token) is rendered once."""
     actor = current_actor(request)
-    if not require(actor, "bot_admin"):
-        return RedirectResponse("/admin/login", status_code=303)  # type: ignore[return-value]
     store = request.app.state.store
-    key = store.get_secret("LLM_API_KEY")
-    allow = ", ".join(store.allowlist())
     loaded = request.app.state.loaded
     has_email = _has_email(request)
-    current = active_tab(request.query_params.get("tab"), email=has_email)
-    extra_tabs = (
-        tab_button("api", "API", active=current)
-        + tab_button("approvals", "Approvals", active=current)
-        + tab_button("mcp", "MCP", active=current)
+    advanced = advanced_on(store)
+    current = active_tab(tab, email=has_email, advanced=advanced)
+    name = bot_name(request)
+    extra_tabs = tab_button("approvals", "Approvals", active=current) + tab_button(
+        "mcp", "MCP", active=current, advanced=advanced
     )
     extra_panels = (
-        f"<section role=tabpanel id=panel-api aria-labelledby=tab-api"
-        f"{panel_hidden('api', current)}>"
-        f"{reference_panel(request.app.openapi())}</section>"
         f"<section role=tabpanel id=panel-approvals aria-labelledby=tab-approvals"
         f"{panel_hidden('approvals', current)}>"
         f"<ul>{_approvals_list(request)}</ul></section>"
         f"<section role=tabpanel id=panel-mcp aria-labelledby=tab-mcp"
         f"{panel_hidden('mcp', current)}>"
-        f"{mcp_panel(request)}</section>"
+        f"{mcp_panel(request, issued)}</section>"
     )
     body = (
-        f"<div class=panel><h1>{esc(bot_name(request))} settings</h1>"
+        f"<div class=panel><div class=settings-head><h1>{esc(name)} settings</h1>"
+        + advanced_toggle(_open(request, "/admin/advanced"), advanced)
+        + "</div>"
         + (toast(GATE_MESSAGE) if request.query_params.get("untested") else "")
         + f"<p class=muted>Provider: {esc(provider_label(saved_peer(store)))} · "
         f"model: {esc(store.get_setting('llm_model'))} · "
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
-        f"<p>API key: {esc(mask_secret(key)) or 'not set'}</p>"
-        + (f"<p>Email allowlist: {esc(allow)}</p>" if has_email else "")
         + settings_form(
             store,
             panels=loaded.get("panels") or [],
@@ -191,17 +187,57 @@ def admin_home(request: Request) -> HTMLResponse:
             extra_panels=extra_panels,
             active=current,
             email=has_email,
+            name=name,
+            advanced=advanced,
         )
         + "</div>"
     )
     return page(
-        f"{bot_name(request)} settings",
+        f"{name} settings",
         body,
         csrf=csrf.token(request),
-        bot=bot_name(request),
+        bot=name,
         nav=_nav(actor.is_gvs),
         layout="wide",
     )
+
+
+@router.get("/admin")
+def admin_home(request: Request) -> HTMLResponse:
+    if not require(current_actor(request), "bot_admin"):
+        return RedirectResponse("/admin/login", status_code=303)  # type: ignore[return-value]
+    return admin_page(request, tab=request.query_params.get("tab"))
+
+
+@router.post("/admin/advanced")
+async def admin_advanced(request: Request) -> Response:
+    """Persist the Advanced settings checkbox (bot.js posts it with fetch)."""
+    if not require(current_actor(request), "bot_admin"):
+        return not_found(request)
+    form = await _form(request)
+    if not csrf.valid(request, form):
+        return rejected(request)
+    on = form.get("advanced") == "1"
+    request.app.state.store.set_setting("ui_advanced", "1" if on else "0")
+    if "application/json" in request.headers.get("accept", ""):
+        return JSONResponse({"advanced": on})
+    return RedirectResponse("/admin", status_code=303)
+
+
+@router.get("/admin/api-key")
+def admin_api_key(request: Request) -> Response:
+    """The saved model key, for the eye toggle. Bot admin only; never logged or cached."""
+    if not require(current_actor(request), "bot_admin"):
+        return JSONResponse({"key": ""}, status_code=404)
+    key = request.app.state.store.get_secret("LLM_API_KEY") or ""
+    return JSONResponse({"key": key}, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/admin/models")
+async def admin_models(request: Request) -> Response:
+    if not require(current_actor(request), "bot_admin"):
+        return JSONResponse({"models": []}, status_code=404)
+    return await models_json(request, saved_key_ok=True)
 
 
 @router.post("/admin/test-model")
@@ -326,7 +362,7 @@ def gvs_role(request: Request) -> HTMLResponse:
         "<p><button>Save</button></p></form></div>",
         csrf=csrf.token(request),
         bot=bot_name(request),
-        nav=_nav(True),
+        nav=_nav(True, "/gvs/role"),
     )
 
 
@@ -362,7 +398,7 @@ def gvs_skills(request: Request) -> HTMLResponse:
         f"<div class=panel><h1>Skills</h1>{''.join(blocks)}</div>",
         csrf=csrf.token(request),
         bot=bot_name(request),
-        nav=_nav(True),
+        nav=_nav(True, "/gvs/skills"),
     )
 
 
@@ -391,7 +427,7 @@ def gvs_memory(request: Request) -> HTMLResponse:
         f"<div class=panel><h1>Memory</h1><p>Facts: {esc(facts)}</p>"
         f"<p>Summaries: {esc(store.summaries('visitor'))}</p></div>",
         bot=bot_name(request),
-        nav=_nav(True),
+        nav=_nav(True, "/gvs/memory"),
     )
 
 
@@ -407,7 +443,7 @@ def gvs_activity(request: Request) -> HTMLResponse:
         "Activity",
         f"<div class=panel><h1>Activity</h1><ul>{rows}</ul></div>",
         bot=bot_name(request),
-        nav=_nav(True),
+        nav=_nav(True, "/gvs/activity"),
     )
 
 
@@ -420,5 +456,5 @@ def gvs_home(request: Request) -> HTMLResponse:
         "GVS",
         f"<div class=panel><h1>GVS</h1><p>{esc(FOOTER_TEXT)}</p></div>",
         bot=bot_name(request),
-        nav=_nav(True),
+        nav=_nav(True, ""),
     )

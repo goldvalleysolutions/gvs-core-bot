@@ -70,6 +70,18 @@ A bot can add steps but cannot skip or replace the core flow. The GVS operator
 login (`cli/gvs-root`, default private key `~/.ssh/gvs_root` on Mike's machines)
 is GVS-only and is not part of `/setup`.
 
+## Connectivity
+MCP (`/mcp`) is the only general external interface. There is
+no general REST API, no `/openapi.json`, `/docs` or `/redoc`. The web UI's own
+session-authenticated pages and `/health` are the only other routes. A bot may add a
+per-integration inbound webhook (for example Twilio) under `/r/<slug>/` only when that
+integration needs one, and it must verify the sender's signature (for example
+`X-Twilio-Signature`, or an HMAC with a replay window). Anything else new that is external
+goes through MCP, or needs a new, reviewed security model.
+
+A `services/*.py` `router` is for such a webhook (or a page behind the bot-admin
+session); it is not a place for a general JSON API.
+
 ## MCP
 MCP ships in the core at `/mcp`. A bot does not edit `core/`. To offer extra
 tools to an assistant, set `expose=["mcp"]` on the tool and list the name in

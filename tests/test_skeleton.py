@@ -13,7 +13,7 @@ from tests.conftest import REPO
 
 PACKAGES = [
     "sdk", "plugins", "config", "setup", "loop", "llm", "tools", "memory", "admin", "auth", "ui",
-    "store", "services", "api", "mcp",
+    "store", "services", "mcp",
 ]  # fmt: skip
 MODULES = [
     "core.loop.agent",
@@ -51,9 +51,9 @@ MODULES = [
     "core.services.lookup",
     "core.services.actions",
     "core.services.mcp",
-    "core.api.rest",
     "core.mcp.server",
     "core.admin.mcp",
+    "core.llm.models",
     "core.app",
 ]
 

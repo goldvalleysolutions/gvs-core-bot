@@ -16,7 +16,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from core.admin import GVS_PATHS
 from core.admin import router as admin_router
-from core.api import router as api_router
 from core.auth.users import UID_COOKIE, current_actor
 from core.config import ManifestError, Settings, load_manifest, load_settings
 from core.llm import stub
@@ -35,7 +34,6 @@ from core.ui.html import (
     esc,
     not_found,
     page,
-    reference_panel,
     server_error,
 )
 from core.ui.theme import theme_css
@@ -57,9 +55,7 @@ _BRAND_FILES = frozenset(p.name for p in _BRAND_DIR.iterdir() if p.suffix in _BR
 
 def _wants_html(request: Request) -> bool:
     path = request.url.path
-    if path.startswith("/api") or path.startswith("/docs") or path.startswith("/mcp"):
-        return False
-    if path == "/openapi.json":
+    if path.startswith("/mcp"):
         return False
     return "text/html" in (request.headers.get("accept") or "").lower()
 
@@ -130,7 +126,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else:
             yield
 
-    app = FastAPI(title="gvs-core-bot", version=settings.version, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(
+        title="gvs-core-bot",
+        version=settings.version,
+        # No public REST API: MCP is the only external interface (docs/extending.md).
+        openapi_url=None,
+        docs_url=None,
+        redoc_url=None,
+        lifespan=lifespan,
+    )
 
     def is_configured() -> bool:
         return store.is_configured()
@@ -152,7 +156,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(SetupRedirectMiddleware, is_configured=is_configured)
     app.include_router(setup_router)
     app.include_router(admin_router)
-    app.include_router(api_router)
     mount_mcp(app, store)
     for prefix, extra in loaded.get("routers") or []:
         app.include_router(extra, prefix=prefix.rstrip("/"))
@@ -202,18 +205,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Cache-Control": "public, max-age=31536000, immutable"},
         )
 
-    @app.get("/reference")
-    def api_reference(request: Request) -> Response:
-        actor = current_actor(request)
-        name = (loaded.get("manifest") or {}).get("name") or CORE_NAME
-        return page(
-            "API",
-            "<div class=panel><h1>API</h1>" + reference_panel(app.openapi()) + "</div>",
-            bot=name,
-            nav=chrome_nav(gvs=bool(actor and actor.is_gvs)),
-            layout="wide",
-        )
-
     @app.exception_handler(StarletteHTTPException)
     async def http_errors(request: Request, exc: StarletteHTTPException) -> Response:
         if _wants_html(request):
@@ -246,7 +237,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f"<div class='panel chat-panel'><h1>{esc(name)}</h1>"
             f"{extra}{chat_window(store.recent_messages(uid), failed, name)}</div>",
             bot=name,
-            nav=chrome_nav(gvs=bool(actor and actor.is_gvs)),
+            nav=chrome_nav(gvs=bool(actor and actor.is_gvs), current="/"),
         )
         if new_uid:
             html.set_cookie(UID_COOKIE, uid, httponly=True, samesite="lax")
@@ -280,7 +271,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         result = ask(store, text, **turn)
         if "application/json" in request.headers.get("accept", ""):
             # bot.js fetch: no page reload. An error reply is flagged, never saved.
-            data = JSONResponse({"text": result["text"], "error": result.get("error") or ""})
+            data = JSONResponse(
+                {
+                    "text": result["text"],
+                    "error": result.get("error") or "",
+                    "blocked": bool(result.get("blocked")),
+                    "cap_reached": bool(result.get("cap_reached")),
+                }
+            )
             if new_uid:
                 data.set_cookie(UID_COOKIE, uid, httponly=True, samesite="lax")
             return data
@@ -288,14 +286,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         failed = (text, result["text"]) if result.get("error") else None
         return _chat_page(request, uid, new_uid=new_uid, failed=failed)
 
-    orig = app.openapi
-
-    def openapi() -> dict[str, Any]:
-        schema = orig()
-        schema["paths"] = {p: v for p, v in schema["paths"].items() if "/gvs" not in p}
-        return schema
-
-    app.openapi = openapi  # type: ignore[method-assign]
     app.state.gvs_paths = GVS_PATHS
     return app
 

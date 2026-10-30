@@ -21,6 +21,8 @@ from core.services import (
     call_mcp,
     list_mcp_tools,
     origin_allowed,
+    reset_token_scope,
+    set_token_scope,
     verify_token,
 )
 from core.store import BotStore
@@ -63,9 +65,11 @@ class McpGate(BaseHTTPMiddleware):
             if not _limiter.allow(row["id"]):
                 return JSONResponse({"error": "rate_limited"}, status_code=429)
             reset = _actor.set(f"mcp:{row['name']}")
+            scope = set_token_scope(row["scope"])
             try:
                 return await call_next(request)
             finally:
+                reset_token_scope(scope)
                 _actor.reset(reset)
         except Exception:
             return JSONResponse({"error": "request failed"}, status_code=500)

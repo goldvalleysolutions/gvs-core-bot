@@ -1,5 +1,6 @@
-/* Tabs, password reveal, mobile nav, provider→model suggestions. Network only for
-   the optional same-origin "Load models" button (/setup/models). */
+/* Tabs (+ Advanced gating), password reveal, mobile nav, per-provider model lists,
+   dialogs and copy buttons. Network: same-origin only (model lists, saved-key reveal,
+   Advanced setting, Test model, chat). */
 (function () {
   function catalog() {
     var node = document.getElementById("model-catalog");
@@ -25,21 +26,6 @@
       opt.value = id;
       list.appendChild(opt);
     });
-  }
-
-  function fillModels(event) {
-    var provider = document.getElementById("provider");
-    var model = document.getElementById("model");
-    var list = document.getElementById("model-options");
-    if (!provider || !model || !list) return;
-    var keyWrap = document.getElementById("api-key-wrap");
-    var load = document.getElementById("load-models");
-    if (keyWrap) keyWrap.hidden = provider.value === "stub";
-    if (load) load.hidden = provider.value !== "openrouter";
-    var ids = suggested();
-    setOptions(list, ids);
-    // A provider switch makes the old id meaningless; offer the first suggestion instead.
-    if (event && ids.length && ids.indexOf(model.value) < 0) model.value = ids[0];
   }
 
   /* Save stays disabled until Test model passes for the current provider + model + key.
@@ -107,28 +93,166 @@
     });
   }
 
-  function bindLoadModels() {
-    var load = document.getElementById("load-models");
+  /* Switching provider loads THAT provider's model list from its free list-models
+     endpoint (via the server, which holds any saved key). Lists are kept per provider
+     (and per typed key) for this page; on failure the curated suggestions stay and any
+     id can be typed. */
+  function bindModelPicker() {
+    var picker = document.querySelector("[data-models-url]");
+    var provider = document.getElementById("provider");
+    var model = document.getElementById("model");
+    var pick = document.getElementById("model-pick");
     var list = document.getElementById("model-options");
     var hint = document.getElementById("model-hint");
-    if (!load || !list || !window.fetch) return;
-    load.addEventListener("click", function () {
-      var keep = suggested();
-      load.disabled = true;
-      if (hint) hint.textContent = "Loading OpenRouter models…";
-      fetch("/setup/models", { credentials: "same-origin" })
-        .then(function (resp) { return resp.ok ? resp.json() : { models: [] }; })
-        .then(function (body) {
-          var ids = (body && body.models) || [];
-          if (!ids.length) throw new Error("empty");
-          setOptions(list, keep.concat(ids.filter(function (id) { return keep.indexOf(id) < 0; })));
-          if (hint) hint.textContent = ids.length + " OpenRouter models loaded. Start typing to filter.";
+    var key = document.getElementById("api_key");
+    if (!picker || !provider || !model || !pick || !list) return;
+    var url = picker.getAttribute("data-models-url");
+    var form = provider.closest("form");
+    var cache = {};
+    var seq = 0;
+
+    function fill(ids, keepModel) {
+      var current = model.value;
+      if (!keepModel && ids.length && ids.indexOf(current) < 0) current = ids[0];
+      var all = ids.indexOf(current) < 0 && current ? [current].concat(ids) : ids;
+      setOptions(list, all);
+      pick.innerHTML = "";
+      all.forEach(function (id) {
+        var opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = id;
+        if (id === current) opt.selected = true;
+        pick.appendChild(opt);
+      });
+      if (model.value !== current) {
+        model.value = current;
+        model.dispatchEvent(new Event("change"));
+      }
+    }
+    function say(text) { if (hint) hint.textContent = text; }
+    function load(keepModel) {
+      var peer = provider.value;
+      var keyWrap = document.getElementById("api-key-wrap");
+      if (keyWrap) keyWrap.hidden = peer === "stub";
+      fill(suggested(), keepModel);
+      if (peer === "stub" || !url || !window.fetch || !form) { say(""); return; }
+      var typed = key && key.value ? "typed:" + key.value.length : "saved";
+      var slot = peer + "|" + typed;
+      if (cache[slot]) { fill(cache[slot].models, true); say(cache[slot].message); return; }
+      var mine = ++seq;
+      say("Loading models from the provider…");
+      var body = new URLSearchParams();
+      var csrf = form.querySelector("input[name=csrf]");
+      if (csrf) body.set("csrf", csrf.value);
+      body.set("provider", peer);
+      if (key && key.value) body.set("api_key", key.value);
+      fetch(url, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: body.toString()
+      })
+        .then(function (resp) { return resp.json(); })
+        .then(function (data) {
+          if (mine !== seq || provider.value !== peer) return;
+          var ids = (data && data.models) || [];
+          if (data && data.source === "provider") cache[slot] = data;
+          if (ids.length) fill(ids, true);
+          say((data && data.message) || "Pick a suggestion or type any model id.");
         })
         .catch(function () {
-          setOptions(list, keep);
-          if (hint) hint.textContent = "Could not load the list. Type a model id or pick a suggestion.";
-        })
-        .then(function () { load.disabled = false; });
+          if (mine !== seq) return;
+          say("Could not load the list. Pick a suggestion or type any model id.");
+        });
+    }
+    provider.addEventListener("change", function () { load(false); });
+    pick.addEventListener("change", function () {
+      model.value = pick.value;
+      model.dispatchEvent(new Event("input"));
+    });
+    if (key) key.addEventListener("change", function () { load(true); });
+    load(true);
+  }
+
+  /* Saved key: shown as ****** until the eye is clicked, then fetched once from the
+     admin-only endpoint. Never written anywhere else. */
+  function revealSaved(input, done) {
+    var url = input.getAttribute("data-reveal-url");
+    if (!url || input.value || !window.fetch) { done(); return; }
+    fetch(url, { credentials: "same-origin", cache: "no-store" })
+      .then(function (resp) { return resp.ok ? resp.json() : { key: "" }; })
+      .then(function (data) { if (data && data.key) input.value = data.key; })
+      .catch(function () {})
+      .then(done);
+  }
+
+  function bindDialogs() {
+    document.querySelectorAll("[data-dialog-open]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var dlg = document.getElementById(btn.getAttribute("data-dialog-open"));
+        if (dlg && dlg.showModal) dlg.showModal();
+      });
+    });
+    document.querySelectorAll("[data-dialog-close]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var dlg = btn.closest("dialog");
+        if (dlg) dlg.close();
+      });
+    });
+    document.querySelectorAll("dialog[data-autoshow]").forEach(function (dlg) {
+      if (!dlg.showModal) return;
+      dlg.close();
+      dlg.showModal();
+    });
+  }
+
+  function bindCopy() {
+    document.querySelectorAll("[data-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var src = document.getElementById(btn.getAttribute("data-copy"));
+        if (!src) return;
+        var text = src.textContent || "";
+        var ok = function () {
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(ok, function () {});
+        } else {
+          var range = document.createRange();
+          range.selectNodeContents(src);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          try { document.execCommand("copy"); ok(); } catch (err) { /* select is enough */ }
+        }
+      });
+    });
+  }
+
+  /* Advanced settings: Logs and MCP tabs appear only when ticked. Saved on the server. */
+  function bindAdvanced() {
+    var box = document.getElementById("advanced");
+    if (!box) return;
+    var form = box.closest("form");
+    box.addEventListener("change", function () {
+      var on = box.checked;
+      document.querySelectorAll("[role=tab][data-advanced]").forEach(function (tab) {
+        tab.hidden = !on;
+        if (!on && tab.getAttribute("aria-selected") === "true") {
+          var first = document.querySelector("[role=tab][data-tab]:not([hidden])");
+          if (first) first.click();
+        }
+      });
+      if (!form || !window.fetch) return;
+      var body = new URLSearchParams(new FormData(form));
+      body.set("advanced", on ? "1" : "0");
+      fetch(form.getAttribute("action"), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body: body.toString()
+      }).catch(function () {});
     });
   }
 
@@ -308,19 +432,21 @@
       if (focus) btn.focus();
     }
 
-    tabs.forEach(function (btn, i) {
+    tabs.forEach(function (btn) {
       var on = btn.getAttribute("aria-selected") === "true";
       btn.tabIndex = on ? 0 : -1;
       btn.addEventListener("click", function () { select(btn, false); });
       btn.addEventListener("keydown", function (e) {
-        var next = i;
-        if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
-        else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+        var shown = tabs.filter(function (t) { return !t.hidden; });
+        var at = shown.indexOf(btn);
+        var next = at;
+        if (e.key === "ArrowRight") next = (at + 1) % shown.length;
+        else if (e.key === "ArrowLeft") next = (at - 1 + shown.length) % shown.length;
         else if (e.key === "Home") next = 0;
-        else if (e.key === "End") next = tabs.length - 1;
+        else if (e.key === "End") next = shown.length - 1;
         else return;
         e.preventDefault();
-        select(tabs[next], true);
+        select(shown[next], true);
       });
     });
 
@@ -335,7 +461,7 @@
       var match = tabs.filter(function (t) {
         return t.getAttribute("data-tab") === want;
       })[0];
-      if (match) select(match, false);
+      if (match && !match.hidden) select(match, false);
     }
   }
 
@@ -345,10 +471,13 @@
         var input = document.getElementById(btn.getAttribute("data-password-toggle"));
         if (!input) return;
         var show = input.type === "password";
-        input.type = show ? "text" : "password";
-        btn.setAttribute("aria-pressed", show ? "true" : "false");
-        var what = btn.getAttribute("data-toggle-label") || "password";
-        btn.setAttribute("aria-label", (show ? "Hide " : "Show ") + what);
+        var apply = function () {
+          input.type = show ? "text" : "password";
+          btn.setAttribute("aria-pressed", show ? "true" : "false");
+          var what = btn.getAttribute("data-toggle-label") || "password";
+          btn.setAttribute("aria-label", (show ? "Hide " : "Show ") + what);
+        };
+        if (show) revealSaved(input, apply); else apply();
       });
     });
   }
@@ -382,11 +511,12 @@
     bindTabs();
     bindPasswordToggle();
     bindNav();
-    bindLoadModels();
+    bindModelPicker();
     bindModelGate();
     bindChat();
-    var provider = document.getElementById("provider");
-    if (provider) provider.addEventListener("change", fillModels);
+    bindAdvanced();
+    bindDialogs();
+    bindCopy();
   }
 
   if (document.readyState === "loading") {

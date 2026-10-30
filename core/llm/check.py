@@ -1,25 +1,21 @@
 """Build an adapter from setup/admin values and test it with friendly, key-free errors.
 
 Used by ``/setup`` (Test model, self-test) so an adapter error never becomes a 500.
-Messages never contain the API key. OpenRouter's public model list is fetched here too.
+Messages never contain the API key. Model lists live in ``core.llm.models``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 import secrets
 import time
 import urllib.error
-import urllib.request
 from typing import Any
 
 from core.llm.base import LLMAdapter, Message, get_adapter
 from core.llm.providers import adapter_spec, label, normalize, saved_peer
 
-OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
-MODELS_TIMEOUT_S = 10
 TOKEN_TTL_S = 15 * 60
 _HMAC_NAME = "MODEL_TEST_HMAC"  # secret *name* in the encrypted store
 
@@ -95,10 +91,11 @@ def save_allowed(store: Any, form: dict[str, str], *, keep_saved: bool) -> bool:
     values = resolve(form, store)
     if values["provider"] == "stub":
         return True
+    typed = (form.get("api_key") or "").strip()
     unchanged = (
         values["provider"] == saved_peer(store)
         and values["model"] == (store.get_setting("llm_model") or "")
-        and not (form.get("api_key") or "").strip()
+        and (not typed or typed == (store.get_secret("LLM_API_KEY") or ""))
     )
     if keep_saved and unchanged:
         return True
@@ -221,14 +218,3 @@ def test_model(values: dict[str, str]) -> str | None:
     if provider != "stub" and not (reply.text or reply.tool_calls):
         return f"{who} answered with an empty reply. Try another model."
     return None
-
-
-def openrouter_models() -> list[str]:
-    """OpenRouter's free public model list (no key). Empty list on any failure."""
-    request = urllib.request.Request(OPENROUTER_MODELS_URL, method="GET")
-    try:
-        with urllib.request.urlopen(request, timeout=MODELS_TIMEOUT_S) as resp:  # noqa: S310
-            data = json.load(resp)
-        return sorted({str(m["id"]) for m in data.get("data", []) if m.get("id")})
-    except Exception:  # degrade to the typed / suggested list
-        return []

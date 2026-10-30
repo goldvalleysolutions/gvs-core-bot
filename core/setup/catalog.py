@@ -45,6 +45,15 @@ def _datalist(names: list[str], current: str) -> str:
     return f"<datalist id=model-options>{items}</datalist>"
 
 
+def _options(names: list[str], current: str) -> str:
+    if current and current not in names:
+        names = [current, *names]
+    return "".join(
+        f"<option value='{esc(n)}'{' selected' if n == current else ''}>{esc(n)}</option>"
+        for n in names
+    )
+
+
 def model_fields(
     provider: str = "openrouter",
     preset: str = "",
@@ -54,36 +63,43 @@ def model_fields(
     key_saved: bool = False,
     key_value: str = "",
     token: str = "",
+    models_url: str = "",
+    reveal_url: str = "",
 ) -> str:
-    """Select model provider (peers), Select model (typed id + suggestions), key, cap.
+    """Select model provider (peers), Choose a model (live list) or type an id, key, cap.
 
     ``key_value`` is only set when the same no-JS form posts back after Test model, so
     the key the user typed is not lost; it is never logged and never put anywhere else.
-    A saved key is never rendered: the field shows a placeholder instead.
+    A saved key is never rendered: the field shows ``******`` until the eye toggle is
+    clicked; then ``bot.js`` fetches it from ``reveal_url`` (admin only, never logged).
+    ``bot.js`` POSTs the provider to ``models_url`` to get THAT provider's model list.
     """
     peer = normalize(provider, preset)
     if not model:
         model = suggestions(peer)[0]
     hide_key = " hidden" if peer == "stub" else ""
-    hide_load = " hidden" if peer != "openrouter" else ""
-    placeholder = "Saved key kept (type a new one to replace it)" if key_saved else ""
+    placeholder = "******" if key_saved else ""
+    reveal = f"data-reveal-url='{esc(reveal_url)}' " if key_saved and reveal_url else ""
     key_hint = (
-        "A key is saved and hidden. Leave blank to keep it. Stored encrypted."
+        "A key is saved. Click the eye to show it; type a new one to replace it."
         if key_saved
         else "Stored encrypted. Never shown again after saving."
     )
     return (
         f"<script type=application/json id=model-catalog>{catalog_json()}</script>"
         + select_field("provider", "Select model provider", PEERS, peer)
-        + "<p><label for=model>Select model</label>"
-        + "<span class=model-row>"
+        + f"<div class=model-picker data-models-url='{esc(models_url)}'>"
+        + "<p><label for=model-pick>Choose a model</label>"
+        + "<select id=model-pick aria-describedby=model-hint>"
+        + _options(suggestions(peer), model)
+        + "</select></p>"
+        + "<p><label for=model>Model id</label>"
         + f"<input id=model name=model type=text list=model-options value='{esc(model)}' "
         + "autocomplete=off spellcheck=false placeholder='e.g. openai/gpt-4o-mini'>"
-        + f"<button type=button id=load-models class=secondary{hide_load}>Load models</button>"
-        + "</span>"
         + _datalist(suggestions(peer), model)
-        + "<small class=hint id=model-hint>Pick a suggestion or type any model id your "
-        + "provider supports.</small></p>"
+        + "<small class=hint id=model-hint role=status aria-live=polite>Suggestions for "
+        + "this provider. Its full list loads automatically; you can also type any id."
+        + "</small></p></div>"
         + f"<div id=api-key-wrap{hide_key}>"
         + labeled(
             "api_key",
@@ -91,7 +107,7 @@ def model_fields(
             kind="password",
             value=key_value or None,
             placeholder=placeholder,
-            extra="autocomplete=off spellcheck=false",
+            extra=reveal + "autocomplete=off spellcheck=false",
             hint=key_hint,
             toggle_label="key",
         )

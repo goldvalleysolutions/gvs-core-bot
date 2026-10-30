@@ -1,4 +1,4 @@
-"""AC-17, AC-24, approvals queue, OpenAPI, model picker."""
+"""AC-17, AC-24, approvals queue, no public REST API, model picker."""
 
 from __future__ import annotations
 
@@ -6,22 +6,47 @@ import ast
 import json
 from pathlib import Path
 
-from tests.conftest import REPO, SAMPLE_BOT, app_client, complete_setup, html_post
+from tests.conftest import ACCEPT_JSON, REPO, SAMPLE_BOT, app_client, complete_setup, html_post
+
+NO_PUBLIC_API = (
+    ("GET", "/openapi.json"),
+    ("GET", "/docs"),
+    ("GET", "/redoc"),
+    ("GET", "/reference"),
+    ("POST", "/api/ask"),
+    ("GET", "/api/search?q=x"),
+    ("GET", "/api/items"),
+    ("POST", "/api/actions"),
+    ("GET", "/api/approvals"),
+    ("POST", "/api/approvals/x/approve"),
+    ("GET", "/api/admin/mcp"),
+    ("POST", "/api/admin/mcp"),
+    ("GET", "/api/admin/mcp/tokens"),
+    ("POST", "/api/admin/mcp/tokens"),
+)
 
 
-def test_openapi_valid(tmp_path: Path) -> None:
+def test_no_public_rest_api(tmp_path: Path) -> None:
+    """MCP is the only external interface: no REST routes, no OpenAPI or docs pages,
+    even for a signed-in bot admin. The web UI keeps working."""
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    spec = client.get("/openapi.json").json()
-    assert spec["openapi"].startswith("3.")
-    assert "/api/ask" in spec["paths"]
-    assert not any("/gvs" in p for p in spec["paths"])
-    blob = str(spec).lower()
-    assert "root" not in blob
+    html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
+    for method, path in NO_PUBLIC_API:
+        resp = client.request(method, path, json={"text": "x"})
+        assert resp.status_code in (404, 405), (method, path, resp.status_code)
+        assert resp.status_code == 404 or method == "POST", (method, path)
+    assert client.app.openapi_url is None and client.app.docs_url is None
+    assert not any(str(getattr(r, "path", "")).startswith("/api") for r in client.app.routes)
+    assert not (REPO / "core" / "api").exists()
+    assert client.get("/").status_code == 200
+    assert client.get("/admin").status_code == 200
+    assert client.get("/health").status_code == 200
+    assert "href=/reference" not in client.get("/admin").text.replace("'", "")
 
 
-def test_rest_mcp_parity(tmp_path: Path) -> None:
-    """REST and the service layer return the same result; no SQL in core/api."""
+def test_web_chat_service_parity(tmp_path: Path) -> None:
+    """Web chat and the service layer return the same result; no SQL in core/mcp."""
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     from core.services import ask as svc_ask
@@ -29,7 +54,7 @@ def test_rest_mcp_parity(tmp_path: Path) -> None:
     client2 = app_client(SAMPLE_BOT, tmp_path / "data2")
     complete_setup(client2)
     allowed_tools = json.loads(client.app.state.store.get_setting("tools_allowed") or "[]")
-    via_rest = client.post("/api/ask", json={"text": "ping"}).json()
+    via_web = client.post("/", data={"text": "ping"}, headers=ACCEPT_JSON).json()
     via_svc = svc_ask(
         client2.app.state.store,
         "ping",
@@ -38,9 +63,9 @@ def test_rest_mcp_parity(tmp_path: Path) -> None:
         source="rest",
         allowed=allowed_tools,
     )
-    assert via_svc["text"] == via_rest["text"]
-    assert via_rest["text"]
-    for folder in ("api", "mcp"):
+    assert via_svc["text"] == via_web["text"]
+    assert via_web["text"]
+    for folder in ("mcp",):
         for path in (REPO / "core" / folder).rglob("*.py"):
             text = path.read_text()
             ast.parse(text)
@@ -48,19 +73,25 @@ def test_rest_mcp_parity(tmp_path: Path) -> None:
             assert "executescript" not in text
 
 
+def _request(client: object, text: str) -> dict[str, object]:
+    """Queue a notes write through the service layer (what MCP write modes call)."""
+    from core.services import request_action
+
+    store = client.app.state.store  # type: ignore[attr-defined]
+    allowed = json.loads(store.get_setting("tools_allowed") or "[]")
+    return request_action(store, "notes", {"text": text}, "admin", allowed, require_approval=True)
+
+
 def test_approvals_queue(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
-    pending = client.post(
-        "/api/actions",
-        json={"tool": "notes", "args": {"text": "buy milk"}, "require_approval": True},
-    ).json()
+    pending = _request(client, "buy milk")
     assert pending["status"] == "pending_approval"
     page = client.get("/admin/approvals")
     assert "notes" in page.text
-    done = client.post(f"/api/approvals/{pending['id']}/approve").json()
-    assert done["status"] == "approved"
+    html_post(client, f"/admin/approvals/{pending['id']}/approve")
+    assert client.app.state.store.get_approval(pending["id"])["status"] == "approved"
     assert "buy milk" in " ".join(client.app.state.store.list_notes())
 
 
@@ -68,13 +99,10 @@ def test_write_with_approval_rejected(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
-    pending = client.post(
-        "/api/actions",
-        json={"tool": "notes", "args": {"text": "do not write this"}, "require_approval": True},
-    ).json()
+    pending = _request(client, "do not write this")
     assert pending["status"] == "pending_approval"
-    done = client.post(f"/api/approvals/{pending['id']}/reject").json()
-    assert done["status"] == "rejected"
+    html_post(client, f"/admin/approvals/{pending['id']}/reject")
+    assert client.app.state.store.get_approval(pending["id"])["status"] == "rejected"
     assert "do not write this" not in " ".join(client.app.state.store.list_notes())
     logs = client.app.state.store.activity()
     assert any(r["action"] == "approval" and "rejected" in r["detail"] for r in logs)
@@ -91,13 +119,13 @@ def test_model_picker(tmp_path: Path) -> None:
 
 def test_no_root_mention_client_pages(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
-    pages = ["/setup", "/health", "/openapi.json", "/admin/login"]
+    pages = ["/setup", "/health", "/admin/login"]
     for path in pages:
         resp = client.get(path)
         assert "root" not in resp.text.lower(), path
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
-    paths = ("/", "/admin", "/admin/approvals", "/admin/mcp", "/openapi.json", "/health")
+    paths = ("/", "/admin", "/admin?tab=mcp", "/admin/approvals", "/health")
     for path in paths:
         resp = client.get(path)
         assert "root" not in resp.text.lower(), (path, resp.text[:200])

@@ -116,7 +116,7 @@ def test_setup_steps_include_declared_tool_credentials() -> None:
 @pytest.mark.parametrize(
     ("path", "exempt"),
     [("/health", True), ("/setup", True), ("/setup/llm", True), ("/static/app.css", True),
-     ("/docs", True), ("/openapi.json", True),
+     ("/docs", False), ("/openapi.json", False),
      ("/", False), ("/healthz", False), ("/setupx", False)],
 )  # fmt: skip
 def test_exempt_paths(path: str, exempt: bool) -> None:

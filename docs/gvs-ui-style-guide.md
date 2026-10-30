@@ -421,11 +421,14 @@ backdrop-filter: blur(4px)`.
 These are product rules that sit on top of the site chrome. They do not
 change the tokens above.
 
-1. **API** is not in the top nav. No summary cards (`api-card` / `api-grid`).
-   API lives under **Admin → API** as an in-product operations table from
-   `/openapi.json` — **no** `/docs` iframe on `/admin` (Swagger pulls
-   jsDelivr and must not sit same-origin next to CSRF forms). `/reference`
-   uses the same in-product table. `/docs` may still exist as a URL.
+1. **No API page.** MCP is the only external interface: there is no Admin → API
+   tab, no `/reference`, `/docs`, `/redoc` or `/openapi.json`, and nothing links to
+   them. Top nav is **Chat** and **Admin** only, as tabs: only the current view wears
+   the gold outline (`aria-current=page`). Admin shows **Model**, (Email), the bot's
+   own tab (named from `bot.yaml`, else *Core Bot*) and **Approvals**; **Logs** and
+   **MCP** appear only with **Advanced settings** ticked (saved per bot). Dialogs
+   (MCP Add token, Adjust expiration, one-time token reveal) use the frosted
+   `bg-white/20` panel over a black/60 backdrop.
 2. **Sign-in password:** standard show/hide. Eye icon **button** next to the
    password field, `aria-label` (`Show password` / `Hide password`),
    `aria-pressed`, keyboard accessible (native button, focus-visible).

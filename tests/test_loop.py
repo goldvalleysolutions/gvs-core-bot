@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.conftest import SAMPLE_BOT, app_client, complete_setup, html_post
+from tests.conftest import ACCEPT_JSON, SAMPLE_BOT, app_client, complete_setup, html_post
 
 
 def test_lane_blocks_unlisted_tool(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    resp = client.post("/api/ask", json={"text": "CALL web.browse {}"})
+    resp = client.post("/", data={"text": "CALL web.browse {}"}, headers=ACCEPT_JSON)
     body = resp.json()
     assert body["blocked"] is True
     logs = client.app.state.store.activity()
@@ -21,10 +21,11 @@ def test_memory_layers(tmp_path: Path) -> None:
     data = tmp_path / "data"
     client = app_client(SAMPLE_BOT, data)
     complete_setup(client)
-    client.post("/api/ask", json={"text": "I'm Mike"})
-    # restart: new app, same volume — cookieless API still shares "visitor"
+    client.post("/", data={"text": "I'm Mike"}, headers=ACCEPT_JSON)
+    # restart: new app, same volume, same browser (its gvs_uid cookie)
     client2 = app_client(SAMPLE_BOT, data)
-    resp = client2.post("/api/ask", json={"text": "What's my name?"})
+    client2.cookies.set("gvs_uid", client.cookies.get("gvs_uid") or "")
+    resp = client2.post("/", data={"text": "What's my name?"}, headers=ACCEPT_JSON)
     assert "Mike" in resp.json()["text"]
     store = client2.app.state.store
     assert store.recent_messages("visitor") or store.recent_messages(
@@ -61,7 +62,7 @@ def test_role_edit_changes_reply(tmp_path: Path) -> None:
     token = sign_token(load_private_key(TEST_KEY), store.bot_id, secrets.token_urlsafe(8))
     client.get(f"/gvs/login?token={token}")
     html_post(client, "/gvs/role", {"text": "You are Maple, a maple-syrup greeter."})
-    resp = client.post("/api/ask", json={"text": "who are you?"})
+    resp = client.post("/", data={"text": "who are you?"}, headers=ACCEPT_JSON)
     assert "Maple" in resp.json()["text"]
     assert any(r["action"] == "role_edit" for r in store.activity())
 
@@ -112,8 +113,13 @@ def test_key_masked_in_admin(tmp_path: Path) -> None:
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     html_post(client, "/admin/settings", {"api_key": "key-abcdef1234"})
     text = client.get("/admin").text
-    assert "1234" in text
-    assert "key-abcdef1234" not in text
+    assert "1234" not in text and "API key:" not in text
+    assert "placeholder='******'" in text and "data-reveal-url='/admin/api-key'" in text
+    shown = client.get("/admin/api-key")
+    assert shown.json() == {"key": "key-abcdef1234"}
+    assert shown.headers["cache-control"] == "no-store"
+    client.cookies.clear()
+    assert client.get("/admin/api-key").status_code == 404
 
 
 def test_spend_cap(tmp_path: Path) -> None:
@@ -123,7 +129,7 @@ def test_spend_cap(tmp_path: Path) -> None:
     store.set_setting("llm_provider", "openai_compat")
     store.set_setting("spend_cap", "0.0001")
     store.add_spend(1.0)
-    result = client.post("/api/ask", json={"text": "hi"}).json()
+    result = client.post("/", data={"text": "hi"}, headers=ACCEPT_JSON).json()
     assert result["cap_reached"] is True
     assert any(r["action"] == "cap_reached" for r in store.activity())
     assert "(stub)" in result["text"]
@@ -132,7 +138,7 @@ def test_spend_cap(tmp_path: Path) -> None:
 def test_stub_runs_one_call_per_turn(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    resp = client.post("/api/ask", json={"text": "CALL clock.now {}"})
+    resp = client.post("/", data={"text": "CALL clock.now {}"}, headers=ACCEPT_JSON)
     assert resp.status_code == 200
     assert resp.json()["text"].startswith("(stub) ")
     logs = client.app.state.store.activity()
@@ -143,6 +149,8 @@ def test_stub_runs_one_call_per_turn(tmp_path: Path) -> None:
 def test_refused_tool_replies_instead_of_500(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
-    resp = client.post("/api/ask", json={"text": 'CALL email.send {"to": "x@nowhere.test"}'})
+    resp = client.post(
+        "/", data={"text": 'CALL email.send {"to": "x@nowhere.test"}'}, headers=ACCEPT_JSON
+    )
     assert resp.status_code == 200
     assert "error" in resp.json()["text"]

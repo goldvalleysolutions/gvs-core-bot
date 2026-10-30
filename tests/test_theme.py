@@ -117,8 +117,8 @@ def test_html_404_for_browsers_json_for_api(tmp_path: Path) -> None:
     assert json_page.status_code == 404
     assert json_page.json()["detail"] == "Not Found"
     api = client.get("/api/no-such", headers={"accept": "text/html"})
-    assert api.status_code == 404
-    assert api.json()["detail"] == "Not Found"
+    assert api.status_code == 404  # no REST API any more: a normal HTML 404
+    assert "Not found" in api.text
 
 
 def test_setup_csrf_reject_keeps_bot_brand(tmp_path: Path) -> None:
@@ -151,21 +151,12 @@ def test_header_and_footer_brand_gvs(tmp_path: Path) -> None:
     assert "href=/reference" not in home.text.replace("'", "").replace('"', "")
 
 
-def test_api_nav_stays_in_product_chrome(tmp_path: Path) -> None:
+def test_no_api_docs_or_reference_pages(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "secret12"})
     admin = client.get("/admin")
     assert "href=/docs>API" not in admin.text
-    assert "data-tab=api" in admin.text
-    ref = client.get("/reference")
-    assert ref.status_code == 200
-    assert "<a class=brand href=/>Sample Bot</a>" in ref.text
-    assert "Powered by Gold Valley Solutions" in ref.text
-    assert "gvs-mark.png" in ref.text
-    assert "/static/theme.css" in ref.text
-    assert "src=/docs" not in ref.text.replace("'", "").replace('"', "")
-    assert "class=api-table" in ref.text
-    assert "api-card" not in ref.text
-    docs = client.get("/docs")
-    assert docs.status_code == 200
+    assert "data-tab=api" not in admin.text
+    for path in ("/reference", "/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404, path
