@@ -2,11 +2,14 @@
 # verification (gvs-factory scripts/verify-local.sh) before merge.
 # Publishes on push to test only when GHCR_PUBLISH_ENABLED == 'true';
 # nothing goes to Docker Hub from this workflow.
+# 2026-10-31 (CI minutes standard): triggers on push to test only (push to main
+# used to start a run whose job was always skipped). DUPLICATE CANDIDATE: it builds
+# the same multi-arch image release.yml builds on main; keep/delete is Mike's call.
 name: publish
 
 on:
   push:
-    branches: [main, test]
+    branches: [test]
     paths:
       - "core/**"
       - "schema/**"
@@ -26,11 +29,11 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # Do not cancel a push-to-test run: that would cut off GHCR publish mid-push.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/test' }}
+  cancel-in-progress: false
 
 jobs:
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/test' && vars.GHCR_PUBLISH_ENABLED == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test' && vars.GHCR_PUBLISH_ENABLED == 'true' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

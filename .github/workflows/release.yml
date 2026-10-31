@@ -16,14 +16,17 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
+      - ".github/dependabot.yml"
+      - "tests/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Never cancel a release mid-publish (CI minutes standard 2026-10-31): queue instead.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   release:
