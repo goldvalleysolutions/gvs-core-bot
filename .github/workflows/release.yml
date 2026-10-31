@@ -6,8 +6,8 @@
 #   - release vX.Y.Z does not exist yet
 # Otherwise it is a build-only run with a notice saying why (already released -> bump
 # VERSION; secrets missing -> which ones). workflow_dispatch is ALWAYS a dry run (build,
-# never push), so a manual run from any branch cannot publish. GHCR test tags are the
-# `publish` job in publish.yml (push to test, GHCR_PUBLISH_ENABLED).
+# never push), so a manual run from any branch cannot publish. Docker Hub is the only
+# registry the core publishes to.
 name: release
 
 on:

@@ -1,7 +1,7 @@
 # AGENTS.md: rules for anyone (human or bot) changing this repo
 
 `gvs-core-bot` is the **Gold Valley Bots** core ("One job each"): a stable base
-image, `ghcr.io/goldvalleysolutions/core-bot:<X.Y.Z>` (also tagged `X.Y` and
+image, `goldvalleysolutions/core-bot:<X.Y.Z>` on Docker Hub (also tagged `X.Y` and
 `sha-<7>`; never `latest`). Each product is a "[Job] Bot" in its own repo,
 image `<ns>/<slug>-bot`, that builds `FROM` a pinned core version (`ARG CORE` +
 `core:` in `bot.yaml`) and extends it only through the extension points in
@@ -89,11 +89,8 @@ header; copied files keep theirs. The repo is private until launch.
   `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets exist and `vX.Y.Z` is not released yet;
   otherwise it builds only, with a notice (bump VERSION / which secret is missing).
   `workflow_dispatch` is always a dry run. No repo variables. **Never `latest`.**
-- GHCR (`ghcr.io/goldvalleysolutions/core-bot`, tags `sha-*` and `X.Y`) is the `publish`
-  job in `publish.yml`: push to `test` (paths: source, Dockerfile, deps), only when
-  Mike sets `GHCR_PUBLISH_ENABLED=true`. `packages: write` is on that job only.
-  The package is private (one-time GitHub UI: Visibility=Private + Manage Actions
-  access for the four bot repos; see [docs/extending.md](docs/extending.md)).
+- Docker Hub (`release.yml`) is the only core publish path; there is no GHCR publish
+  workflow.
 - Tools named in a bot's `approval_required` list (`bot.yaml`) never run straight from
   chat: they queue an inline approval card that only the bot admin / GVS operator decides
   (MCP: `approval_required` + `approvals.*`, see [docs/mcp.md](docs/mcp.md#approvals)).

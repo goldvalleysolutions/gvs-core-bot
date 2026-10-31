@@ -155,25 +155,11 @@ def test_ci_minutes_standard() -> None:
     assert not (REPO / ".github" / "workflows" / "ci.yml").exists()
     for wf in (REPO / ".github" / "workflows").glob("*.yml"):
         assert "pull_request" not in yaml.safe_load(wf.read_text())[True], wf.name
-    ci_text = (REPO / ".github" / "workflows" / "publish.yml").read_text()
-    ci = _workflow("publish.yml")
-    assert set(ci[True]) == {"push"}
-    assert set(ci[True]["push"]["branches"]) == {"main", "test"}
-    assert "paths" in ci[True]["push"] and "paths-ignore" not in ci[True]["push"]
-    assert "Dockerfile" in ci[True]["push"]["paths"]
-    assert "cache-from: type=gha" in ci_text
+    # GHCR publish removed: Docker Hub via release.yml is the only core publish path.
+    assert not (REPO / ".github" / "workflows" / "publish.yml").exists()
     release = _workflow("release.yml")
     assert release["concurrency"]["cancel-in-progress"] is True
-    publish = ci["jobs"]["publish"]
-    top_packages = (ci.get("permissions") or {}).get("packages")
-    assert top_packages != "write"
-    assert publish["permissions"]["packages"] == "write"
-    assert "needs" not in publish
-    cond = str(publish["if"])
-    assert "github.event_name == 'push'" in cond
-    assert "refs/heads/test" in cond
-    assert "GHCR_PUBLISH_ENABLED" in cond
-    assert publish["concurrency"]["cancel-in-progress"] is False
-    assert "packages/container" not in ci_text
-    assert "ghcr.io/goldvalleysolutions/core-bot" in ci_text
-    assert "sha-" in ci_text
+    release_text = (REPO / ".github" / "workflows" / "release.yml").read_text()
+    assert "ghcr" not in release_text.lower()
+    assert "publish.yml" not in release_text
+    assert "packages: write" not in release_text

@@ -11,8 +11,8 @@ Solutions theme. Product bots live in their own repos and copy files into `/bot`
 > Makefile, manual-only CI). **Docker Hub:** the first public release is
 > `goldvalleysolutions/core-bot:0.3.0` (also `goldvalleysolutions/core-bot:0.3`; never
 > `latest`), published by `release.yml` when Mike merges to `main` (merging to `main` is
-> the publish switch; manual runs are dry runs). GHCR (`ghcr.io/goldvalleysolutions/core-bot`) publishes from
-> `publish.yml` on push to `test` when `GHCR_PUBLISH_ENABLED` is set. Changes:
+> the publish switch; manual runs are dry runs). Docker Hub is the only registry the
+> core publishes to. Changes:
 > [CHANGELOG.md](CHANGELOG.md).
 
 _Screenshot: first-boot `/setup` and chat after the self-test._
@@ -55,7 +55,7 @@ integration needs one, and it must verify the sender's signature (for example
 goes through MCP, or needs a new, reviewed security model.
 
 A real product bot (Hello, Inbox Assistant, Front Desk, Manuals Expert) is its own
-repo: `COPY bot/ /bot/` on top of `FROM ghcr.io/goldvalleysolutions/core-bot:0.3`.
+repo: `COPY bot/ /bot/` on top of `FROM goldvalleysolutions/core-bot:0.3`.
 
 ## What it can do
 
@@ -133,7 +133,7 @@ root. A **Powered by Gold Valley Solutions** footer always shows.
 | Item | Where | Notes |
 |---|---|---|
 | Bot manifest | `bot/bot.yaml` in the bot repo; fixture `tests/fixtures/sample-bot/bot.yaml` | Validated by `make lint-bot BOT=<path>` against `schema/bot.schema.json` |
-| Images | `ghcr.io/goldvalleysolutions/core-bot`, `<slug>-bot` | Bot images build `FROM` a pinned core `X.Y` (`ARG CORE`, `core:` in `bot.yaml`); see [docs/extending.md](docs/extending.md) |
+| Images | `goldvalleysolutions/core-bot` (Docker Hub), `<slug>-bot` | Bot images build `FROM` a pinned core `X.Y` (`ARG CORE`, `core:` in `bot.yaml`); see [docs/extending.md](docs/extending.md) |
 | Data | `/data/bot.db` + `/data/bot.key` | **One** SQLite DB for settings, encrypted secrets, role/skill edits, memory, chat history and logs. Master key is 0600. Image role and skill files are seeded into it on first boot. Delete the volume to start over |
 | Port | `8080` | Runs as a non-root user |
 | External interface | `/mcp` only | No general REST API or OpenAPI docs; per-integration webhooks under `/r/<slug>/` must verify signatures |

@@ -1,6 +1,6 @@
 # Changelog
 
-Core image: `goldvalleysolutions/core-bot` (Docker Hub) and `ghcr.io/goldvalleysolutions/core-bot`.
+Core image: `goldvalleysolutions/core-bot` (Docker Hub).
 Tags are `X.Y.Z` and `X.Y`; never `latest`. Bots pin `core: "X.Y"` in `bot.yaml`.
 
 ## 0.3.0 — 2026-10-30
