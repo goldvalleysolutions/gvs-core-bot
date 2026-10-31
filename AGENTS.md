@@ -1,6 +1,6 @@
 # AGENTS.md: rules for anyone (human or bot) changing this repo
 
-`gvs-core-bot` is the **Gold Valley Bots** core ("One job each"): a stable base
+`gvs-core-bot` is the **Gold Valley Bots** core ("Gold Valley Bots. One job each."): a stable base
 image, `ghcr.io/goldvalleysolutions/core-bot:<X.Y.Z>` (also tagged `X.Y` and
 `sha-<7>`; never `latest`). Each product is a "[Job] Bot" in its own repo,
 image `<ns>/<slug>-bot`, that builds `FROM` a pinned core version (`ARG CORE` +
