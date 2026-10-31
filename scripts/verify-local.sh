@@ -6,7 +6,7 @@
 #        PYTHON=python3       interpreter with requirements-dev.txt installed (default: .venv/bin/python if present)
 #        VERIFY_SKIP="semgrep"  checks to skip (first word or full label); reason: VERIFY_SKIP_REASON
 # Rows:  ruff check, ruff format --check, pytest unit (everything but tests/e2e), Playwright e2e
-#        (desktop + mobile, stub LLM), docker build (SKIP under --allow-missing without Docker), gitleaks, semgrep.
+#        (desktop + mobile, stub LLM), docker build, mcp-e2e (both SKIP under --allow-missing without Docker), gitleaks, semgrep.
 # Exit:  non-zero if any check FAILs, a required tool is MISSING (without --allow-missing), or the tree is dirty.
 # Same row/flag conventions as gvs-factory scripts/verify-local.sh and the bot repos' scripts/verify-local.sh.
 set -u
@@ -89,6 +89,15 @@ if have docker && docker info >/dev/null 2>&1; then
 else
   why="docker not installed"; have docker && why="docker daemon not reachable"
   missing "docker build -t core-bot:verify ." "$why"
+fi
+
+# 4b. MCP e2e against the image (official MCP client, all 3 modes; same as `make mcp-e2e`)
+MCP_LABEL="mcp-e2e (scripts/mcp_e2e.py --image core-bot:verify)"
+if have docker && docker info >/dev/null 2>&1; then
+  run "$MCP_LABEL" "$PY" scripts/mcp_e2e.py --image core-bot:verify --bot tests/fixtures/sample-bot
+else
+  why="docker not installed"; have docker && why="docker daemon not reachable"
+  missing "$MCP_LABEL" "$why"
 fi
 
 # 5. Repo-wide security scans

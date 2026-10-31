@@ -52,9 +52,9 @@ tokens get 401.
 An action that needs approval does not run. It returns a structured result:
 
 ```json
-{"status": "approval_required", "approval_id": "…", "id": "…",
+{"status": "approval_required", "approval_id": "…", "id": "…", "tool": "notes",
  "summary": "Using notes · saving a note",
- "message": "Approval requested. A bot admin must approve it first."}
+ "next": "A bot admin must approve. Poll get_request(id) for the result."}
 ```
 
 - **Who decides** (unchanged): the bot admin and the GVS operator — inline on the card in
@@ -68,7 +68,7 @@ An action that needs approval does not run. It returns a structured result:
   Any other token gets `{"status": "error"}` and the refusal is logged.
 - **Outcome**: approve → `{"status": "executed", "result": …}` (or `failed`); deny →
   `{"status": "refused", "reason": …}`. The original caller polls `get_request(id)`
-  (`pending` / `approved` / `denied`). There is no REST endpoint for this.
+  (`pending` / `approved` / `denied`, plus `result` / `reason`). There is no REST endpoint for this.
 - **In chat**: tools listed in the manifest key `approval_required` queue an approval
   instead of running. The card survives reloads and reopening the conversation; once
   decided it shows the result as an activity step, and the chat continues: the model
