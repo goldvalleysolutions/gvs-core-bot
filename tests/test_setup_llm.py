@@ -284,7 +284,9 @@ def test_self_test_bad_key_friendly_and_back(
 
 
 def test_test_falls_back_to_saved_key(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    client.app.state.store.put_secret("LLM_API_KEY", SECRET)
+    store = client.app.state.store
+    store.set_setting("llm_provider", "openai")  # a saved key is reused only for its provider
+    store.put_secret("LLM_API_KEY", SECRET)
     seen: list[Any] = []
     mock_net(monkeypatch, "ok", seen)
     resp = test_model(client, "openai_compat", "openai", "gpt-4o")
