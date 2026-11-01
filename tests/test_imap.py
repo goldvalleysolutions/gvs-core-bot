@@ -102,7 +102,7 @@ def test_sync_store_saves_cursor(tmp_path: Path, imap: FakeIMAP) -> None:
 def test_login_check_pass_and_fail(imap: FakeIMAP) -> None:
     assert check_login(_cfg(imap))[0]
     ok, msg = check_login(_cfg(imap, password="wrong"))  # noqa: S106
-    assert not ok and "sign-in failed" in msg and "wrong" not in msg
+    assert not ok and "refused the password" in msg and "wrong" not in msg
     assert not check_login({"host": "", "port": 993})[0]
     assert imap.writes == []
 

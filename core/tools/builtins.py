@@ -6,8 +6,6 @@
 
 from __future__ import annotations
 
-import contextlib
-import smtplib
 import time
 from datetime import UTC, datetime
 from email.message import EmailMessage
@@ -166,12 +164,17 @@ def _copy_to_sent(store: Any, msg: EmailMessage, actor: str, source: str, append
 
 
 def _smtp_send(cfg: dict[str, str], msg: EmailMessage) -> None:
+    """Implicit TLS on 465; any other port uses STARTTLS, which must succeed.
+
+    With a user (a password to send) no TLS means refuse before AUTH. Only a relay with
+    no sign-in at all may go without STARTTLS when the server does not offer it.
+    """
+    from core.tools import mailnet
+
     port = int(cfg["port"] or "587")
-    with smtplib.SMTP(cfg["host"], port, timeout=10) as client:
-        client.ehlo()
-        if port == 587:
-            with contextlib.suppress(smtplib.SMTPException):
-                client.starttls()
+    with mailnet.smtp_open(
+        cfg["host"], port, 10, require_tls=bool(cfg["user"]), check=False
+    ) as client:
         if cfg["user"]:
             client.login(cfg["user"], cfg["password"])
         client.send_message(msg)

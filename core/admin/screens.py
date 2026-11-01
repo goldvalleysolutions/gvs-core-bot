@@ -156,7 +156,12 @@ def _has_email(request: Request) -> bool:
 
 
 def admin_page(
-    request: Request, *, tab: str | None = None, issued: dict[str, Any] | None = None
+    request: Request,
+    *,
+    tab: str | None = None,
+    issued: dict[str, Any] | None = None,
+    typed: dict[str, str] | None = None,
+    problem: str = "",
 ) -> HTMLResponse:
     """The tabbed admin page. ``issued`` (a just-created MCP token) is rendered once."""
     actor = current_actor(request)
@@ -185,7 +190,7 @@ def admin_page(
         + advanced_toggle(_open(request, "/admin/advanced"), advanced)
         + "</div>"
         + (toast(GATE_MESSAGE) if request.query_params.get("untested") else "")
-        + (toast(SCHEDULE_MESSAGE) if request.query_params.get("bad_schedule") else "")
+        + (toast(problem) if problem else "")
         + f"<p class=muted>Provider: {esc(provider_label(saved_peer(store)))} · "
         f"model: {esc(store.get_setting('llm_model'))} · "
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
@@ -202,6 +207,7 @@ def admin_page(
             name=name,
             advanced=advanced,
             jobs=request.app.state.jobs.status(),
+            typed=typed,
         )
         + "</div>"
     )
@@ -262,32 +268,36 @@ async def admin_test_model(request: Request) -> Response:
     return await test_json(request)
 
 
-SCHEDULE_MESSAGE = (
-    "Not saved: use a time zone like America/New_York and a schedule like daily 07:00."
-)
+def schedule_problem(runner: Any, form: dict[str, str]) -> str:
+    """Why the time zone or a schedule on ``form`` is bad ("" when all are fine)."""
+    tz = (form.get("timezone") or "").strip()
+    if tz:
+        try:
+            ZoneInfo(tz)
+        except (ValueError, ZoneInfoNotFoundError):
+            return f"Not saved: “{tz}” is not a time zone. Use one like America/New_York."
+    for key, val in form.items():
+        if not key.startswith("job_schedule_"):
+            continue
+        name, spec = key.removeprefix("job_schedule_"), val.strip() or "off"
+        if name not in runner.jobs:
+            return "Not saved: that job no longer exists. Reload the page."
+        try:
+            parse_schedule(spec)
+        except ValueError:
+            return f"Not saved: “{spec}” is not a schedule. Use one like daily 07:00, or off."
+    return ""
 
 
 def save_schedules(runner: Any, store: Any, form: dict[str, str]) -> bool:
     """Validate everything first, then save; False (nothing saved) on any bad value."""
-    tz = (form.get("timezone") or "").strip()
-    wanted = {
-        key.removeprefix("job_schedule_"): (val.strip() or "off")
-        for key, val in form.items()
-        if key.startswith("job_schedule_")
-    }
-    try:
-        if tz:
-            ZoneInfo(tz)
-        for name, spec in wanted.items():
-            if name not in runner.jobs:
-                return False
-            parse_schedule(spec)
-    except (ValueError, ZoneInfoNotFoundError):
+    if schedule_problem(runner, form):
         return False
     if "timezone" in form:
-        store.set_setting("timezone", tz)
-    for name, spec in wanted.items():
-        runner.set_schedule(name, spec)
+        store.set_setting("timezone", (form.get("timezone") or "").strip())
+    for key, val in form.items():
+        if key.startswith("job_schedule_"):
+            runner.set_schedule(key.removeprefix("job_schedule_"), val.strip() or "off")
     return True
 
 
@@ -300,6 +310,10 @@ async def admin_save(request: Request) -> Response:
     if not csrf.valid(request, form):
         return rejected(request)
     store = request.app.state.store
+    problem = schedule_problem(request.app.state.jobs, form)
+    if problem:
+        # Validated before any write: a bad value saves nothing; typed values come back.
+        return admin_page(request, tab="bot", typed=form, problem=problem)
     untested = False
     if form.get("provider") or form.get("model") or form.get("api_key"):
         # Model changes need a passing Test model; everything else on the form still saves.
@@ -321,9 +335,7 @@ async def admin_save(request: Request) -> Response:
     for key, value in form.items():
         if key.startswith("panel_") or key.startswith("wiz_"):
             store.set_setting(key, value)
-    bad = not save_schedules(request.app.state.jobs, store, form)
-    if bad:
-        return RedirectResponse("/admin?tab=bot&bad_schedule=1", status_code=303)
+    save_schedules(request.app.state.jobs, store, form)
     if untested:
         return RedirectResponse("/admin?tab=model&untested=1", status_code=303)
     return RedirectResponse("/admin", status_code=303)

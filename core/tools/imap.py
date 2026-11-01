@@ -7,6 +7,10 @@ by UID (cursor ``imap.uidvalidity`` / ``imap.last_uid`` in settings), capped per
 message count and body size. :func:`append_sent` (used by ``email.send``) is separate
 and is the only path that writes to the mailbox.
 
+Passwords only travel over TLS: implicit TLS on 993, required STARTTLS on 143 (refused
+before LOGIN otherwise), verified certificates, and only public addresses unless
+``MAIL_ALLOW_PRIVATE_HOSTS=1`` (see :mod:`core.tools.mailnet`).
+
 Secrets: ``IMAP_HOST``, ``IMAP_PORT`` (993 = SSL), ``IMAP_USER`` / ``IMAP_PASSWORD``
 (fall back to ``SMTP_USER`` / ``SMTP_PASSWORD``: one app password), ``IMAP_SENT``.
 """
@@ -17,18 +21,48 @@ import contextlib
 import email
 import email.policy
 import imaplib
+import re
+import smtplib
+import socket
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.sdk.connector import Connector
+from core.tools import mailnet
 
 MAX_MESSAGES = 500
 MAX_BODY_BYTES = 64_000
 WINDOW_DAYS = 7
 READ_COMMANDS = frozenset({"SEARCH", "FETCH"})
-HEADERS = "FROM TO CC SUBJECT DATE MESSAGE-ID"
+FETCH_ATOMS = frozenset(
+    {"UID", "RFC822.SIZE", "FLAGS", "INTERNALDATE", "ENVELOPE", "BODYSTRUCTURE"}
+)
+_PEEK = re.compile(r"(?:BODY|BINARY)\.PEEK\[[^\]]*\](?:<\d+(?:\.\d+)?>)?", re.IGNORECASE)
+_SEARCH_OK = re.compile(r"[A-Za-z0-9:*,.\-\s]+")
+
+
+def quote(name: str) -> str:
+    """An IMAP quoted string: ``[Gmail]/Sent Mail`` -> ``"[Gmail]/Sent Mail"``."""
+    if any(c in name for c in "\r\n\0"):
+        raise ValueError("bad mailbox name")
+    return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def fetch_items_allowed(spec: str) -> bool:
+    """Allow-list: UID, RFC822.SIZE, FLAGS, INTERNALDATE, ENVELOPE, BODYSTRUCTURE and
+    ``BODY.PEEK[...]`` / ``BINARY.PEEK[...]``. Anything else (RFC822, RFC822.TEXT,
+    ``BODY[...]``, ``BINARY[...]``, macros like ALL/FULL) is refused."""
+    text = spec.strip()
+    if text.startswith("(") and text.endswith(")"):
+        text = text[1:-1]
+    if not text.strip():
+        return False
+    rest = _PEEK.sub(" ", text)
+    if any(c in rest for c in "()[]<>"):
+        return False
+    return all(w.upper() in FETCH_ATOMS for w in rest.split())
 
 
 class ReadOnlyViolation(RuntimeError):
@@ -36,32 +70,57 @@ class ReadOnlyViolation(RuntimeError):
 
 
 class ReadOnlyClient:
-    """Wraps an ``imaplib`` client; only LOGIN, EXAMINE, UID SEARCH/FETCH (PEEK), LOGOUT."""
+    """Only LOGIN, EXAMINE, UID SEARCH, UID FETCH (allow-listed, PEEK only) and LOGOUT.
+
+    The raw client lives in a closure: no attribute of this object reaches it, so nothing
+    outside the wrapper can call STORE/COPY/APPEND or a non-PEEK fetch on it.
+    """
+
+    __slots__ = ("_call",)
 
     def __init__(self, client: Any) -> None:
-        self._c = client
+        def call(op: str, *args: Any) -> Any:
+            if op == "login":
+                return client.login(*args)
+            if op == "examine":
+                return client.select(*args, readonly=True), client.untagged_responses
+            if op == "uid":
+                return client.uid(*args)
+            if op == "logout":
+                return client.logout()
+            raise ReadOnlyViolation(f"{op} is not allowed (read-only)")
+
+        object.__setattr__(self, "_call", call)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise ReadOnlyViolation("read-only client")
 
     def login(self, user: str, password: str) -> None:
-        self._c.login(user, password)
+        self._call("login", user, password)
 
     def examine(self, folder: str = "INBOX") -> int:
-        typ, _ = self._c.select(folder, readonly=True)  # imaplib sends EXAMINE
+        (typ, _), untagged = self._call("examine", quote(folder))  # imaplib sends EXAMINE
         if typ != "OK":
-            raise imaplib.IMAP4.error(f"cannot open {folder}")
-        validity = self._c.untagged_responses.get("UIDVALIDITY", [b"0"])[0]
+            raise imaplib.IMAP4.error("cannot open the folder")
+        validity = untagged.get("UIDVALIDITY", [b"0"])[0]
         return int(validity)
 
     def uid(self, command: str, *args: str) -> tuple[str, list[Any]]:
-        cmd = command.upper()
+        cmd = str(command).strip().upper()
         if cmd not in READ_COMMANDS:
             raise ReadOnlyViolation(f"UID {cmd} is not allowed (read-only)")
-        if cmd == "FETCH" and "BODY[" in " ".join(args).upper().replace("BODY.PEEK[", ""):
-            raise ReadOnlyViolation("FETCH must use BODY.PEEK (read-only)")
-        return self._c.uid(cmd, *args)
+        if cmd == "SEARCH" and not all(_SEARCH_OK.fullmatch(str(a)) for a in args):
+            raise ReadOnlyViolation("SEARCH arguments not allowed")
+        if cmd == "FETCH":
+            if len(args) != 2 or not re.fullmatch(r"[0-9:*,]+", str(args[0])):
+                raise ReadOnlyViolation("FETCH needs a UID set and items")
+            if not fetch_items_allowed(str(args[1])):
+                raise ReadOnlyViolation("FETCH items not allowed (read-only, PEEK only)")
+        return self._call("uid", cmd, *args)
 
     def logout(self) -> None:
         with contextlib.suppress(Exception):  # closing a dead connection is fine
-            self._c.logout()
+            self._call("logout")
 
     def __getattr__(self, name: str) -> Any:
         raise ReadOnlyViolation(f"{name} is not allowed (read-only)")
@@ -103,14 +162,49 @@ def account(store: Any) -> dict[str, Any]:
     }
 
 
+class _PinnedIMAP(imaplib.IMAP4):
+    """Connects to the checked IP (no DNS rebinding); TLS still verifies ``host``."""
+
+    def __init__(self, host: str, ip: str, port: int, timeout: float) -> None:
+        self._ip = ip
+        super().__init__(host, port, timeout=timeout)
+
+    def _create_socket(self, timeout: float | None) -> socket.socket:
+        return socket.create_connection((self._ip, self.port), timeout)
+
+
+class _PinnedIMAPSSL(imaplib.IMAP4_SSL):
+    def __init__(self, host: str, ip: str, port: int, timeout: float) -> None:
+        self._ip = ip
+        super().__init__(host, port, ssl_context=mailnet.ssl_context(), timeout=timeout)
+
+    def _create_socket(self, timeout: float | None) -> socket.socket:
+        sock = socket.create_connection((self._ip, self.port), timeout)
+        return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+
+
 def open_client(cfg: dict[str, Any], timeout: float = 15) -> Any:
-    """A logged-in raw ``imaplib`` client (SSL on 993, else STARTTLS when offered)."""
-    if cfg["port"] == 993:
-        client: Any = imaplib.IMAP4_SSL(cfg["host"], cfg["port"], timeout=timeout)
+    """A logged-in raw ``imaplib`` client over TLS only.
+
+    993: implicit TLS. Any other allowed port: STARTTLS must be offered and succeed before
+    LOGIN; otherwise :class:`mailnet.TLSRequired` and the password is never sent.
+    """
+    host, port = str(cfg["host"]), int(cfg["port"])
+    ip = mailnet.resolve(host, port, "imap")
+    if port == 993:
+        client: Any = _PinnedIMAPSSL(host, ip, port, timeout)
     else:
-        client = imaplib.IMAP4(cfg["host"], cfg["port"], timeout=timeout)
-        if "STARTTLS" in client.capabilities:
-            client.starttls()
+        client = _PinnedIMAP(host, ip, port, timeout)
+        try:
+            if "STARTTLS" not in client.capabilities:
+                raise mailnet.TLSRequired("the server does not offer STARTTLS")
+            typ, _ = client.starttls(ssl_context=mailnet.ssl_context())
+            if typ != "OK":
+                raise mailnet.TLSRequired("STARTTLS failed")
+        except Exception:
+            with contextlib.suppress(Exception):
+                client.shutdown()
+            raise
     client.login(cfg["user"], cfg["password"])
     return client
 
@@ -137,7 +231,7 @@ def _parse(uid: int, size: int, raw: bytes, cap: int) -> MailMessage:
         message_id=str(msg.get("Message-ID", "")),
         size=size,
         body=body,
-        truncated=cut or size > cap,
+        truncated=cut or size > len(raw),  # bytes on the server vs bytes fetched
     )
 
 
@@ -218,6 +312,17 @@ def sync_store(store: Any, connector: ImapConnector) -> list[MailMessage]:
     return res.messages
 
 
+def plain_error(exc: BaseException) -> str:
+    """Plain words for a mail connection failure; never the class name or the address."""
+    if isinstance(exc, mailnet.MailTargetRefused):
+        return "That server address or port is not allowed. Use the provider's mail server."
+    if isinstance(exc, mailnet.TLSRequired) or "ssl" in type(exc).__name__.lower():
+        return "The server did not offer a secure (TLS) connection, so no password was sent."
+    if isinstance(exc, (imaplib.IMAP4.error, smtplib.SMTPAuthenticationError)):
+        return "The server refused the password. Check the email and app password."
+    return "Nothing answered at that address and port — check the server and port."
+
+
 def check_login(cfg: dict[str, Any], opener: Any = open_client) -> tuple[bool, str]:
     """IMAP check for setup: log in and EXAMINE INBOX. Never changes anything."""
     if not cfg.get("host"):
@@ -228,10 +333,8 @@ def check_login(cfg: dict[str, Any], opener: Any = open_client) -> tuple[bool, s
             client.examine("INBOX")
         finally:
             client.logout()
-    except imaplib.IMAP4.error:
-        return False, "IMAP: sign-in failed. Check the email and app password."
-    except OSError as exc:
-        return False, f"IMAP: cannot reach {cfg['host']}:{cfg['port']} ({type(exc).__name__})."
+    except Exception as exc:
+        return False, "IMAP: " + plain_error(exc)
     return True, "IMAP: signed in and opened the inbox (read-only)."
 
 
@@ -240,7 +343,7 @@ def append_sent(cfg: dict[str, Any], raw: bytes, opener: Any = open_client) -> N
     client = opener(cfg)
     try:
         when = imaplib.Time2Internaldate(time.time())
-        typ, _ = client.append(cfg.get("sent") or "Sent", "(\\Seen)", when, raw)
+        typ, _ = client.append(quote(cfg.get("sent") or "Sent"), "(\\Seen)", when, raw)
         if typ != "OK":
             raise imaplib.IMAP4.error("APPEND refused")
     finally:

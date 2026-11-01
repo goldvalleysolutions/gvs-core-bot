@@ -26,6 +26,29 @@ def make_message(n: int, subject: str = "", body: str = "", sender: str = "") ->
     ).encode()
 
 
+def parse_astring(text: str) -> tuple[str | None, str]:
+    """One IMAP astring: a quoted string (backslash escapes) or an atom. Rest follows."""
+    if text.startswith('"'):
+        out, i = [], 1
+        while i < len(text):
+            c = text[i]
+            if c == "\\" and i + 1 < len(text) and text[i + 1] in '"\\':
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                return "".join(out), text[i + 1 :]
+            if c == "\\":
+                return None, ""
+            out.append(c)
+            i += 1
+        return None, ""
+    atom, _, rest = text.partition(" ")
+    if not atom or any(c in atom for c in '(){ %*"\\'):
+        return None, ""
+    return atom, (" " + rest if rest else "")
+
+
 class FakeIMAP:
     def __init__(
         self,
@@ -33,12 +56,15 @@ class FakeIMAP:
         user: str = "owner@example.com",
         password: str = "app-pass",  # noqa: S107 - fake server
         uidvalidity: int = 7,
+        starttls: bool = True,
     ) -> None:
+        self.starttls = starttls  # offer STARTTLS (a test cert from tests.tlsfake)
         self.mail = {i + 1: m for i, m in enumerate(messages or [])}
         self.user, self.password, self.uidvalidity = user, password, uidvalidity
         self.commands: list[str] = []
         self.writes: list[str] = []
         self.appended: list[tuple[str, str, bytes]] = []
+        self.opened: list[str] = []  # mailbox names as parsed (quoted strings decoded)
         self._sock = socket.socket()
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._sock.bind(("127.0.0.1", 0))
@@ -69,7 +95,10 @@ class FakeIMAP:
             threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
 
     def _handle(self, conn: socket.socket) -> None:
+        from tests.tlsfake import server_context
+
         f = conn.makefile("rb")
+        tls = False
         out = conn.sendall
         out(b"* OK fake IMAP ready\r\n")
         with contextlib.suppress(OSError, ValueError):
@@ -88,13 +117,27 @@ class FakeIMAP:
                 if cmd.split()[-1] in WRITE_COMMANDS:
                     self.writes.append(text)
                 if cmd == "CAPABILITY":
-                    out(b"* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n")
+                    extra = " STARTTLS" if self.starttls and not tls else ""
+                    out(f"* CAPABILITY IMAP4rev1 AUTH=PLAIN{extra}\r\n".encode())
+                elif cmd == "STARTTLS" and self.starttls and not tls:
+                    out(f"{tag} OK begin TLS\r\n".encode())
+                    conn = server_context().wrap_socket(conn, server_side=True)
+                    f, out, tls = conn.makefile("rb"), conn.sendall, True
+                    continue
+                elif cmd == "STARTTLS":
+                    out(f"{tag} BAD no STARTTLS\r\n".encode())
+                    continue
                 elif cmd == "LOGIN":
                     parts = [p.strip('"') for p in args.split(" ")]
                     if parts[:2] != [self.user, self.password]:
                         out(f"{tag} NO [AUTHENTICATIONFAILED] bad login\r\n".encode())
                         continue
                 elif cmd in ("EXAMINE", "SELECT"):
+                    name, _ = parse_astring(args)
+                    if name is None:
+                        out(f"{tag} BAD mailbox name\r\n".encode())
+                        continue
+                    self.opened.append(name)
                     out(f"* {len(self.mail)} EXISTS\r\n".encode())
                     out(f"* OK [UIDVALIDITY {self.uidvalidity}] ok\r\n".encode())
                     mode = "READ-ONLY" if cmd == "EXAMINE" else "READ-WRITE"
@@ -120,12 +163,15 @@ class FakeIMAP:
                         head = f"* {seq} FETCH (UID {uid} RFC822.SIZE {len(raw)} BODY[]<0> "
                         out(head.encode() + f"{{{len(part)}}}\r\n".encode() + part + b")\r\n")
                 elif cmd == "APPEND":
-                    m = re.match(r'"?([^"]+?)"? (\(.*?\)) .*\{(\d+)\}$', args)
+                    name, rest = parse_astring(args)
+                    m = re.match(r" (\(.*?\)) .*\{(\d+)\}$", rest)
+                    if name is None or not m:
+                        out(f"{tag} BAD APPEND syntax\r\n".encode())
+                        continue
                     out(b"+ go ahead\r\n")
-                    size = int(m.group(3)) if m else 0
-                    data = f.read(size)
+                    data = f.read(int(m.group(2)))
                     f.readline()
-                    self.appended.append((m.group(1) if m else "", m.group(2) if m else "", data))
+                    self.appended.append((name, m.group(1), data))
                 elif cmd == "LOGOUT":
                     out(b"* BYE\r\n" + f"{tag} OK bye\r\n".encode())
                     return

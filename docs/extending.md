@@ -90,9 +90,27 @@ Outlook/M365, other), IMAP + SMTP fields, one app password, and **Test connectio
 STORE/COPY/MOVE/EXPUNGE/APPEND/SELECT are refused), syncs by UID (`sync_store` keeps the
 cursor), and caps each run (500 messages, 64 KB body, 7-day window). `email.send` APPENDs a
 copy to the Sent folder when IMAP is set; that is the only mailbox write.
-Register a tool that returns outside content with `@tool(..., untrusted=True)`: its output is
-wrapped in `<untrusted>` tags and any `action` tool asked for later in the same turn waits
-for owner approval (`core/tools/untrusted.py`). Jobs with a schedule get a **Schedules**
+Register a tool that returns outside content with `@tool(..., untrusted=True)`: its output
+(and any error it raises) is wrapped in `<untrusted-NONCE>` tags with a random per-call nonce,
+lookalike closing tags inside it (`< / untrusted`, `&lt;/untrusted&gt;`, full-width forms) are
+defanged, and once it runs every `action` tool asked for later in the same turn waits for
+owner approval (`core/tools/untrusted.py`).
+
+> **MCP caveat.** The untrusted-content gate lives in the chat agent loop. On the MCP path
+> in `write_without_approval` mode an outside client calls tools directly, so the injection
+> guard does **not** apply there: an MCP client that reads mail and then calls an action is
+> trusted to make that choice itself. Use `write_with_approval` if that is not acceptable.
+
+**Mail network safety** (`core/tools/mailnet.py`). Passwords only travel over TLS with a
+verified default SSL context: IMAP uses implicit TLS on 993 and requires STARTTLS on 143;
+SMTP uses implicit TLS on 465 and requires STARTTLS on 587/25 (a failed STARTTLS is an
+error, never skipped). Without TLS nothing is logged in. Only a sign-in-free SMTP relay may
+send without STARTTLS when the server does not offer it. Test connection and IMAP connect
+allow only ports 993/143 (IMAP) and 465/587/25 (SMTP) and refuse hosts resolving to loopback,
+link-local, private, unique-local, CGNAT, multicast or cloud metadata addresses
+(169.254.169.254, fd00:ec2::254); errors only say "not allowed" or "couldn't connect".
+Self-hosted LAN mail is legitimate: set **`MAIL_ALLOW_PRIVATE_HOSTS=1`** in the container
+environment to allow private and loopback addresses (metadata and multicast stay refused). Jobs with a schedule get a **Schedules**
 section (time zone + one field per job) on the admin bot tab.
 
 ## PDF text: `core.pdf`

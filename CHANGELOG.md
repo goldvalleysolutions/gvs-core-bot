@@ -11,7 +11,16 @@ Tags are `X.Y.Z` and `X.Y`; never `latest`. Bots pin `core: "X.Y"` in `bot.yaml`
 - **Untrusted content:** `@tool(untrusted=True)` output is tagged; later actions in the
   same turn need owner approval.
 - **Admin schedules:** time zone and per-job schedule fields, saved through the jobs
-  runner (`set_schedule`, `jobs.<name>.schedule`; cron weekday 7 = Sunday).
+  runner (`set_schedule`, `jobs.<name>.schedule`; cron weekday 7 = Sunday). A bad time
+  zone or schedule saves nothing and shows "Not saved: …" with the typed values.
+
+### Security
+- **Mail TLS:** IMAP and SMTP never send a password without TLS (implicit TLS on 993/465,
+  required STARTTLS elsewhere, verified certificates).
+- **Mail SSRF guard:** mail ports only; internal and metadata addresses refused unless
+  `MAIL_ALLOW_PRIVATE_HOSTS=1` (LAN mail).
+- **Read-only IMAP:** FETCH item allow-list (PEEK only), sealed raw client, quoted mailbox
+  names. Untrusted tags carry a random nonce and lookalike closing tags are defanged.
 
 ## 0.3.0 — 2026-10-30
 

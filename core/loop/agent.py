@@ -20,6 +20,7 @@ from core.memory.layers import WAITING_REPLY, load_messages, save_turn, system_p
 from core.services.actions import queue
 from core.store import BotStore
 from core.tools.registry import Blocked, call, describe, get_spec, schemas_for
+from core.tools.untrusted import tag
 
 DEFAULT_STEP_LIMIT = 6
 log = logging.getLogger("gvs.llm")
@@ -174,15 +175,18 @@ def _turn(
             queued_only = False
             emit({"type": "tool", "status": "running", **info})
             status = "done"
+            # Taint before it runs: even its error text is outside content.
+            tainted = tainted or (name in tools and _is_untrusted(name))
             try:
                 result = call(name, args, tools, store, actor, source=source)
-                tainted = tainted or _is_untrusted(name)
             except Blocked as exc:
                 blocked, status = True, "blocked"
                 result = str(exc)
             except Exception as exc:  # tool refused or failed; reply instead of a 500
                 status = "failed"
                 result = f"error: {exc}"
+                if _is_untrusted(name):
+                    result = tag(result, name)
             emit({"type": "tool", "status": status, **info})
             results.append(Message("tool", result, tool_call_id=str(item.get("id") or "")))
         # One assistant turn holding the reply text and every call, then one result per

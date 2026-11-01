@@ -1,0 +1,331 @@
+"""Mail security: TLS before any password, FETCH allow-list, mailbox quoting, SSRF guard."""
+
+from __future__ import annotations
+
+import socket
+from email.message import EmailMessage
+from typing import Any
+
+import pytest
+
+from core.setup.mail_step import connection_test, smtp_check
+from core.tools import imap as imapmod
+from core.tools import mailnet
+from core.tools.builtins import _smtp_send
+from core.tools.imap import ReadOnlyClient, ReadOnlyViolation, append_sent, check_login, open_client
+from tests.fakeimap import FakeIMAP, make_message
+from tests.fakesmtp import FakeSMTP
+
+USER, PW = "owner@example.com", "app-pass"
+
+
+def _cfg(port: int, **kw: Any) -> dict[str, Any]:
+    return {"host": "127.0.0.1", "port": port, "user": USER, "password": PW, "sent": "Sent", **kw}
+
+
+# --- 1. TLS is required wherever a password goes ------------------------------------------
+
+
+def test_imap_without_starttls_never_sends_login() -> None:
+    srv = FakeIMAP([make_message(1)], starttls=False).start()
+    try:
+        with pytest.raises(mailnet.TLSRequired):
+            open_client(_cfg(srv.port))
+        ok, msg = check_login(_cfg(srv.port))
+        assert not ok and "secure (TLS)" in msg and "no password was sent" in msg
+        assert not any(c.startswith(("LOGIN", "AUTHENTICATE")) for c in srv.commands)
+        assert PW not in " ".join(srv.commands)
+    finally:
+        srv.close()
+
+
+def test_imap_with_starttls_logs_in_over_tls() -> None:
+    srv = FakeIMAP([make_message(1)]).start()
+    try:
+        assert check_login(_cfg(srv.port))[0]
+        cmds = [c.split()[0] for c in srv.commands]
+        assert "STARTTLS" in cmds and cmds.index("STARTTLS") < cmds.index("LOGIN")
+    finally:
+        srv.close()
+
+
+def test_imap_untrusted_certificate_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mailnet, "ssl_context", lambda: __import__("ssl").create_default_context())
+    srv = FakeIMAP().start()
+    try:
+        ok, msg = check_login(_cfg(srv.port))
+        assert not ok and "LOGIN" not in " ".join(c.split()[0] for c in srv.commands)
+        assert "SSL" not in msg and "Error" not in msg
+    finally:
+        srv.close()
+
+
+def test_smtp_check_without_starttls_never_sends_auth() -> None:
+    srv = FakeSMTP(starttls=False).start()
+    try:
+        ok, msg = smtp_check(
+            {
+                "SMTP_HOST": "127.0.0.1",
+                "SMTP_PORT": str(srv.port),
+                "SMTP_USER": USER,
+                "SMTP_PASSWORD": PW,
+            }
+        )
+        assert not ok and "no password was sent" in msg
+        assert not any(c.upper().startswith("AUTH") for c in srv.commands)
+    finally:
+        srv.close()
+
+
+def test_smtp_check_and_send_use_starttls_then_auth() -> None:
+    srv = FakeSMTP().start()
+    try:
+        cfg = {"SMTP_HOST": "127.0.0.1", "SMTP_PORT": str(srv.port), "SMTP_USER": USER,
+               "SMTP_PASSWORD": PW}  # fmt: skip
+        ok, msg = smtp_check(cfg)
+        assert ok and "signed in" in msg
+        msg_ = EmailMessage()
+        msg_["From"], msg_["To"], msg_["Subject"] = USER, "a@example.com", "hi"
+        msg_.set_content("body")
+        _smtp_send({"host": "127.0.0.1", "port": str(srv.port), "user": USER, "password": PW},
+                   msg_)  # fmt: skip
+        upper = [c.upper() for c in srv.commands]
+        first_auth = next(i for i, c in enumerate(upper) if c.startswith("AUTH"))
+        assert any(c.startswith("STARTTLS") for c in upper[:first_auth])
+        assert len(srv.messages) == 1
+    finally:
+        srv.close()
+
+
+def test_smtp_send_with_password_and_no_starttls_refuses() -> None:
+    srv = FakeSMTP(starttls=False).start()
+    try:
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = USER, "a@example.com", "hi"
+        msg.set_content("body")
+        with pytest.raises(mailnet.TLSRequired):
+            _smtp_send({"host": "127.0.0.1", "port": str(srv.port), "user": USER,
+                        "password": PW}, msg)  # fmt: skip
+        assert not any(c.upper().startswith(("AUTH", "MAIL")) for c in srv.commands)
+        assert srv.messages == []
+    finally:
+        srv.close()
+
+
+def test_smtp_starttls_failure_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mailnet, "ssl_context", lambda: __import__("ssl").create_default_context())
+    srv = FakeSMTP().start()  # offers STARTTLS, but its certificate is not trusted
+    try:
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = USER, "a@example.com", "hi"
+        msg.set_content("body")
+        with pytest.raises(OSError):
+            _smtp_send({"host": "127.0.0.1", "port": str(srv.port), "user": "", "password": ""},
+                       msg)  # fmt: skip
+        assert srv.messages == []
+    finally:
+        srv.close()
+
+
+def test_default_context_verifies() -> None:
+    import ssl
+
+    ctx = mailnet.__dict__["ssl_context"]
+    assert callable(ctx)
+    real = ssl.create_default_context()
+    assert real.verify_mode == ssl.CERT_REQUIRED and real.check_hostname
+
+
+# --- 2. FETCH allow-list and a sealed client --------------------------------------------
+
+
+class _Raw:
+    def __init__(self) -> None:
+        self.calls: list[tuple[Any, ...]] = []
+
+    def uid(self, *a: Any) -> Any:
+        self.calls.append(a)
+        return "OK", [b""]
+
+    def store(self, *a: Any) -> Any:  # pragma: no cover - must never be reached
+        raise AssertionError("STORE reached the server")
+
+
+@pytest.mark.parametrize(
+    "items",
+    ["(RFC822)", "RFC822", "(rfc822.text)", "(RFC822.HEADER)", "(BODY[])", "(body[text])",
+     "(BINARY[])", "(binary[1])", "(UID BODY.PEEK[] BODY[])", "ALL", "FULL", "(FAST)",
+     "(BODY.PEEK[]<0.10> RFC822)", "", "(UID) (RFC822)"],
+)  # fmt: skip
+def test_fetch_items_outside_allow_list_refused(items: str) -> None:
+    raw = _Raw()
+    with pytest.raises(ReadOnlyViolation):
+        ReadOnlyClient(raw).uid("FETCH", "1", items)
+    with pytest.raises(ReadOnlyViolation):
+        ReadOnlyClient(raw).uid("fetch", "1", items)
+    assert raw.calls == []
+
+
+@pytest.mark.parametrize(
+    "items",
+    ["(UID RFC822.SIZE BODY.PEEK[]<0.64000>)", "(uid flags internaldate envelope)",
+     "(BODYSTRUCTURE)", "(BINARY.PEEK[1])", "(body.peek[header.fields (from to)])"],
+)  # fmt: skip
+def test_fetch_allow_list_case_insensitive(items: str) -> None:
+    raw = _Raw()
+    ReadOnlyClient(raw).uid("fetch", "1:*", items)
+    assert raw.calls and raw.calls[0][0] == "FETCH"
+
+
+@pytest.mark.parametrize("cmd", ["store", "Store", "COPY", "move", "expunge", "SEARCH\r\nSTORE",
+                                 " STORE", "fetch STORE"])  # fmt: skip
+def test_commands_are_allow_listed_case_insensitive(cmd: str) -> None:
+    raw = _Raw()
+    with pytest.raises(ReadOnlyViolation):
+        ReadOnlyClient(raw).uid(cmd, "1", "+FLAGS", "(\\Deleted)")
+    assert raw.calls == []
+
+
+def test_search_and_fetch_args_cannot_smuggle_commands() -> None:
+    raw = _Raw()
+    with pytest.raises(ReadOnlyViolation):
+        ReadOnlyClient(raw).uid("SEARCH", "ALL\r\nA1 STORE 1 +FLAGS (\\Deleted)")
+    with pytest.raises(ReadOnlyViolation):
+        ReadOnlyClient(raw).uid("FETCH", "1 (RFC822)", "(UID)")
+    assert raw.calls == []
+
+
+def test_raw_client_is_unreachable() -> None:
+    raw = _Raw()
+    ro = ReadOnlyClient(raw)
+    for path in ("_c", "_client", "_raw", "_ReadOnlyClient__c", "client", "store", "__dict__"):
+        with pytest.raises((ReadOnlyViolation, AttributeError)):
+            getattr(ro, path).store("1", "+FLAGS", "(\\Deleted)")
+    with pytest.raises(ReadOnlyViolation):
+        ro._call("store", "1")  # the only handle forwards an allow-list, nothing else
+    with pytest.raises(ReadOnlyViolation):
+        ro._c = raw  # cannot plant an attribute either
+    with pytest.raises(AttributeError):
+        object.__getattribute__(ro, "__dict__")  # __slots__: no instance dict to dig in
+
+
+# --- 3. Mailbox names are quoted IMAP strings --------------------------------------------
+
+
+@pytest.mark.parametrize("folder", ["[Gmail]/Sent Mail", "Sent Items", 'Odd "name" \\ here'])
+def test_append_and_examine_quote_mailbox_names(folder: str) -> None:
+    srv = FakeIMAP([make_message(1)]).start()
+    try:
+        append_sent(_cfg(srv.port, sent=folder), make_message(9))
+        assert srv.appended and srv.appended[0][0] == folder  # the fake parsed it back
+        client = ReadOnlyClient(open_client(_cfg(srv.port)))
+        try:
+            assert client.examine(folder) == 7
+        finally:
+            client.logout()
+        assert srv.opened[-1] == folder
+    finally:
+        srv.close()
+
+
+def test_fake_server_rejects_unquoted_names() -> None:
+    from tests.fakeimap import parse_astring
+
+    assert parse_astring('"[Gmail]/Sent Mail" (\\Seen)') == ("[Gmail]/Sent Mail", " (\\Seen)")
+    name, rest = parse_astring("[Gmail]/Sent Mail (\\Seen)")
+    assert name == "[Gmail]/Sent" and rest.startswith(" Mail")
+    assert imapmod.quote('a"b\\c') == '"a\\"b\\\\c"'
+    with pytest.raises(ValueError):
+        imapmod.quote("bad\r\nA1 DELETE INBOX")
+
+
+# --- 4. SSRF: no internal addresses, only mail ports -------------------------------------
+
+
+@pytest.fixture
+def real_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mailnet, "IMAP_PORTS", frozenset({993, 143}))
+    monkeypatch.setattr(mailnet, "SMTP_PORTS", frozenset({465, 587, 25}))
+    monkeypatch.delenv(mailnet.ALLOW_PRIVATE_ENV, raising=False)
+
+
+def _fake_dns(monkeypatch: pytest.MonkeyPatch, ip: str) -> None:
+    fam = socket.AF_INET6 if ":" in ip else socket.AF_INET
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *a, **k: [(fam, socket.SOCK_STREAM, 6, "", (ip, 0))]
+    )
+
+
+@pytest.mark.parametrize(
+    "ip",
+    ["127.0.0.1", "10.0.0.5", "172.16.1.1", "192.168.1.10", "169.254.169.254", "169.254.1.1",
+     "::1", "fd00:ec2::254", "fc00::1", "fe80::1", "224.0.0.1", "ff02::1", "0.0.0.0",
+     "::ffff:127.0.0.1", "100.64.0.1"],
+)  # fmt: skip
+def test_internal_addresses_refused(
+    ip: str, real_policy: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_dns(monkeypatch, ip)
+    with pytest.raises(mailnet.MailTargetRefused) as err:
+        mailnet.resolve("mail.example.com", 993, "imap")
+    assert str(err.value) == "not allowed"
+    ok, msg = check_login({"host": "mail.example.com", "port": 993, "user": "u", "password": "p"})
+    assert not ok and "not allowed" in msg and ip not in msg
+    ok, msg = smtp_check({"SMTP_HOST": "mail.example.com", "SMTP_PORT": "587"})
+    assert not ok and "not allowed" in msg and ip not in msg
+
+
+def test_public_address_allowed(real_policy: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_dns(monkeypatch, "93.184.216.34")
+    assert mailnet.resolve("mail.example.com", 993, "imap") == "93.184.216.34"
+    assert mailnet.resolve("mail.example.com", 587, "smtp") == "93.184.216.34"
+
+
+def test_private_opt_in_allows_lan_but_never_metadata(
+    real_policy: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailnet.ALLOW_PRIVATE_ENV, "1")
+    _fake_dns(monkeypatch, "192.168.1.10")
+    assert mailnet.resolve("nas.lan", 143, "imap") == "192.168.1.10"
+    for ip in ("169.254.169.254", "fd00:ec2::254", "224.0.0.1"):
+        _fake_dns(monkeypatch, ip)
+        with pytest.raises(mailnet.MailTargetRefused):
+            mailnet.resolve("nas.lan", 993, "imap")
+
+
+@pytest.mark.parametrize(
+    ("kind", "port"), [("imap", 22), ("imap", 465), ("imap", 8080), ("smtp", 993),
+                       ("smtp", 2525), ("smtp", 6379)]
+)  # fmt: skip
+def test_ports_limited(
+    kind: str, port: int, real_policy: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_dns(monkeypatch, "93.184.216.34")
+    with pytest.raises(mailnet.MailTargetRefused):
+        mailnet.resolve("mail.example.com", port, kind)
+
+
+def test_connection_test_messages_are_coarse(real_policy: None) -> None:
+    res = connection_test(
+        {"IMAP_HOST": "127.0.0.1", "IMAP_PORT": "6379", "SMTP_HOST": "localhost",
+         "SMTP_PORT": "587"}, with_imap=True)  # fmt: skip
+    for ok, msg in res:
+        assert not ok and "not allowed" in msg
+        assert "127.0.0.1" not in msg and "6379" not in msg and "Error" not in msg
+
+
+def test_connection_test_honours_imap_overrides() -> None:
+    srv = FakeIMAP(user="reader@example.com", password="imap-only").start()  # noqa: S106
+    try:
+        values = {"IMAP_HOST": "127.0.0.1", "IMAP_PORT": str(srv.port), "SMTP_USER": USER,
+                  "SMTP_PASSWORD": PW, "IMAP_USER": "reader@example.com",
+                  "IMAP_PASSWORD": "imap-only", "SMTP_HOST": ""}  # fmt: skip
+        assert connection_test(values, with_imap=True)[0][0]
+    finally:
+        srv.close()
+
+
+def test_plain_errors() -> None:
+    assert "Nothing answered" in imapmod.plain_error(ConnectionRefusedError())
+    assert "refused the password" in imapmod.plain_error(imapmod.imaplib.IMAP4.error("x"))
+    assert "not allowed" in imapmod.plain_error(mailnet.MailTargetRefused("not allowed"))

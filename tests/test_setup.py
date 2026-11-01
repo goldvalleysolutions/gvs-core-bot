@@ -41,7 +41,7 @@ def test_setup_page_lists_bot_steps(fresh: TestClient) -> None:
     assert "Create your admin sign-in" in resp.text
     assert "Create the root password" not in resp.text
     assert "AI model" in resp.text
-    assert "Set up email (mail server), optional" in resp.text
+    assert "Connect your email (optional)" in resp.text
     assert "<h2>smtp</h2>" not in resp.text
     assert "Check that everything works" in resp.text
     for jargon in ("LLM", "SMTP_HOST", "Tool credentials", "Bot step"):

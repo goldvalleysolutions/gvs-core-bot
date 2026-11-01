@@ -15,7 +15,7 @@ from core.tools.builtins import email_enabled, tools_for_bot
 from tests.conftest import SAMPLE_BOT, app_client, complete_setup, html_post
 
 MODE = "write_without_approval"
-EMAIL_STEP = "Set up email (mail server), optional"
+EMAIL_STEP = "Connect your email (optional)"
 
 
 def _progress(html: str) -> tuple[int, int]:

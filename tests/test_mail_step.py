@@ -31,13 +31,13 @@ def test_connection_test_pass_and_fail() -> None:
         }
         assert [ok for ok, _ in connection_test(values, with_imap=True)] == [True, True]
         bad = connection_test({**values, "SMTP_PASSWORD": "nope"}, with_imap=True)
-        assert not bad[0][0] and "sign-in failed" in bad[0][1]
+        assert not bad[0][0] and "refused the password" in bad[0][1]
         assert smtp.messages == [] and imap.writes == []  # nothing sent, nothing changed
     finally:
         imap.close()
         smtp.close()
     ok, msg = smtp_check({"SMTP_HOST": "127.0.0.1", "SMTP_PORT": "1"})
-    assert not ok and "cannot connect" in msg
+    assert not ok and "Nothing answered" in msg
 
 
 def _to_connectors(client: object) -> None:
@@ -100,10 +100,32 @@ def test_admin_rejects_bad_schedule_or_timezone(tmp_path: Path) -> None:
     for bad in ({"timezone": "Mars/Base"}, {"job_schedule_daily_brief": "sometimes"},
                 {"job_schedule_nope": "off"}):  # fmt: skip
         resp = html_post(client, "/admin/settings", bad)
-        assert "bad_schedule=1" in resp.headers["location"]
+        assert resp.status_code == 200 and "Not saved:" in resp.text
+        typed = next(iter(bad.values()))
+        if typed != "off":
+            assert f"value='{typed}'" in resp.text  # what was typed comes back
     assert store.get_setting("timezone") in (None, "")
     assert client.app.state.jobs.schedule("daily_brief") == "daily 07:00"
-    assert "Not saved" in client.get("/admin?tab=bot&bad_schedule=1").text
+
+
+def test_bad_schedule_saves_no_other_edit(tmp_path: Path) -> None:
+    client = _admin(tmp_path)
+    store = client.app.state.store
+    before = (store.get_setting("spend_cap"), store.get_setting("theme"))
+    allow = store.get_setting("email_allowlist")
+    resp = html_post(client, "/admin/settings", {
+        "timezone": "Europe/Berlin", "job_schedule_daily_brief": "every so often",
+        "spend_cap": "99", "panel_note": "changed", "wiz_hours": "9-5",
+        "SMTP_HOST": "smtp.changed.example", "allowlist": "x@example.com",
+    })  # fmt: skip
+    assert resp.status_code == 200 and "Not saved:" in resp.text
+    assert "value='Europe/Berlin'" in resp.text and "value='every so often'" in resp.text
+    assert (store.get_setting("spend_cap"), store.get_setting("theme")) == before
+    assert store.get_setting("timezone") in (None, "")
+    assert store.get_setting("panel_note") is None and store.get_setting("wiz_hours") is None
+    assert store.get_secret("SMTP_HOST") != "smtp.changed.example"
+    assert store.get_setting("email_allowlist") == allow
+    assert client.app.state.jobs.schedule("daily_brief") == "daily 07:00"
 
 
 def test_admin_without_jobs_has_no_schedule_fields(tmp_path: Path) -> None:

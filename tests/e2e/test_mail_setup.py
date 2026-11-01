@@ -65,10 +65,19 @@ def test_mail_test_connection_pass(page: Any, mail_server: Server, boxes: Any) -
     page.click("#test-mail")
     result = page.inner_text("#mail-test-result")
     assert "PASS: IMAP" in result and "PASS: SMTP" in result and "FAIL" not in result
-    assert page.input_value("#SMTP_PASSWORD") == "app-pass"  # kept for Save
+    assert page.input_value("#SMTP_PASSWORD") == ""  # kept server-side, never echoed
+    assert "app-pass" not in page.content()
+    assert "Entered — re-enter to change" in page.content()
+    empty = page.eval_on_selector_all(
+        "h1,h2,h3", "hs => hs.filter(h => !h.innerText.trim()).length"
+    )
+    assert empty == 0
+    assert page.locator("h2", has_text="Mail account").count() == 1
+    assert page.locator("h2", has_text="IMAP").count() == 0
     page.click("button:has-text('Save and continue')")
     page.wait_for_selector("input[name=step][value=self_test]", state="attached")
     assert mail_server.store.get_secret("IMAP_PORT") == str(imap.port)
+    assert mail_server.store.get_secret("SMTP_PASSWORD") == "app-pass"
     assert imap.writes == [] and smtp.messages == []
 
 
@@ -79,6 +88,7 @@ def test_mail_test_connection_fail(page: Any, mail_server: Server, boxes: Any) -
     page.fill("#SMTP_PORT", "1")  # nothing listens there
     page.click("#test-mail")
     result = page.inner_text("#mail-test-result")
-    assert "FAIL: IMAP: sign-in failed" in result and "FAIL: SMTP: cannot connect" in result
-    assert page.content().count("wrong-pass") == 1  # only the field, never in messages
+    assert "FAIL: IMAP: The server refused the password" in result
+    assert "FAIL: SMTP: Nothing answered" in result
+    assert "wrong-pass" not in page.content()  # never echoed, not even in the field
     assert mail_server.store.get_secret("SMTP_HOST") is None  # a test saves nothing

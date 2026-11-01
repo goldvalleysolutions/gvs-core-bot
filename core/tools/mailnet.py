@@ -1,0 +1,126 @@
+"""Network safety for mail servers: verified TLS, allowed ports, no internal addresses.
+
+Every IMAP/SMTP connection that can carry a password goes through here:
+
+* :func:`ssl_context` is a verified default context (certificate + host name checked).
+* :func:`resolve` refuses a port outside :data:`IMAP_PORTS` / :data:`SMTP_PORTS` and a host
+  that resolves to loopback, link-local, private, unique-local, multicast, reserved or a
+  cloud metadata address. Self-hosted LAN mail is legitimate: set the env opt-in
+  ``MAIL_ALLOW_PRIVATE_HOSTS=1`` to allow private/loopback addresses (metadata addresses
+  stay refused). The connection is pinned to the checked address (no DNS rebinding).
+
+Errors are deliberately coarse ("not allowed" / "couldn't connect") so a probe learns nothing.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import ipaddress
+import os
+import smtplib
+import socket
+import ssl
+
+IMAP_PORTS = frozenset({993, 143})
+SMTP_PORTS = frozenset({465, 587, 25})
+METADATA = frozenset(
+    {ipaddress.ip_address("169.254.169.254"), ipaddress.ip_address("fd00:ec2::254")}
+)
+UNIQUE_LOCAL = ipaddress.ip_network("fc00::/7")
+SHARED = ipaddress.ip_network("100.64.0.0/10")  # carrier-grade NAT
+ALLOW_PRIVATE_ENV = "MAIL_ALLOW_PRIVATE_HOSTS"
+
+
+class MailTargetRefused(OSError):
+    """The mail server address or port is not allowed."""
+
+
+class TLSRequired(OSError):
+    """The server did not offer (or failed) TLS, so the password was not sent."""
+
+
+def ssl_context() -> ssl.SSLContext:
+    return ssl.create_default_context()
+
+
+def _private_ok() -> bool:
+    return os.environ.get(ALLOW_PRIVATE_ENV, "") == "1"
+
+
+def address_allowed(ip: str) -> bool:
+    addr = ipaddress.ip_address(ip.split("%", 1)[0])
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    if addr in METADATA or addr.is_multicast or addr.is_unspecified or addr.is_reserved:
+        return False
+    internal = (
+        addr.is_loopback
+        or addr.is_link_local
+        or addr.is_private
+        or (addr.version == 6 and addr in UNIQUE_LOCAL)
+        or (addr.version == 4 and addr in SHARED)
+    )
+    return not internal or _private_ok()
+
+
+def resolve(host: str, port: int, kind: str) -> str:
+    """The checked IP to connect to for ``host:port``; raises :class:`MailTargetRefused`."""
+    ports = IMAP_PORTS if kind == "imap" else SMTP_PORTS
+    if not host or port not in ports:
+        raise MailTargetRefused("not allowed")
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError) as exc:
+        raise OSError("couldn't connect") from exc
+    ips = [str(info[4][0]) for info in infos]
+    if not ips or not all(address_allowed(ip) for ip in ips):
+        raise MailTargetRefused("not allowed")
+    return ips[0]
+
+
+class _PinnedSMTP(smtplib.SMTP):
+    def __init__(self, host: str, ip: str, port: int, timeout: float) -> None:
+        self._ip = ip
+        super().__init__(host, port, timeout=timeout)
+
+    def _get_socket(self, host: str, port: int, timeout: float) -> socket.socket:
+        return socket.create_connection((self._ip or host, port), timeout, self.source_address)
+
+
+class _PinnedSMTPSSL(smtplib.SMTP_SSL):
+    def __init__(self, host: str, ip: str, port: int, timeout: float) -> None:
+        self._ip = ip
+        super().__init__(host, port, timeout=timeout, context=ssl_context())
+
+    def _get_socket(self, host: str, port: int, timeout: float) -> socket.socket:
+        sock = socket.create_connection((self._ip or host, port), timeout, self.source_address)
+        return self.context.wrap_socket(sock, server_hostname=self._host)
+
+
+def smtp_open(
+    host: str, port: int, timeout: float = 10, *, require_tls: bool = True, check: bool = True
+) -> smtplib.SMTP:
+    """An SMTP client after EHLO, on TLS: implicit on 465, else STARTTLS that must succeed.
+
+    ``require_tls=False`` (only for an unauthenticated relay, no password at all) still uses
+    STARTTLS when offered and never swallows its failure. ``check`` applies :func:`resolve`.
+    """
+    ip = resolve(host, port, "smtp") if check else ""
+    client: smtplib.SMTP
+    if port == 465:
+        client = _PinnedSMTPSSL(host, ip, port, timeout)
+        client.ehlo()
+        return client
+    client = _PinnedSMTP(host, ip, port, timeout)
+    try:
+        client.ehlo()
+        if client.has_extn("starttls"):
+            client.starttls(context=ssl_context())  # raises on failure: never swallowed
+            client.ehlo()
+        elif require_tls:
+            raise TLSRequired("the server does not offer STARTTLS")
+    except Exception:
+        with contextlib.suppress(Exception):
+            client.close()
+        raise
+    return client
