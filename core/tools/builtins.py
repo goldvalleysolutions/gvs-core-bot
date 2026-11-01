@@ -6,8 +6,6 @@
 
 from __future__ import annotations
 
-import contextlib
-import smtplib
 import time
 from datetime import UTC, datetime
 from email.message import EmailMessage
@@ -123,6 +121,7 @@ def email_send(
     body: str,
     actor: str = "",
     smtp_send: Any = None,
+    append: Any = None,
     source: str = "chat",
     **_: Any,
 ) -> str:
@@ -145,16 +144,37 @@ def email_send(
         store.log(actor, "email.send", f"to={to} subject={subject} result=error", source=source)
         raise EmailRefused("send failed") from exc
     store.log(actor, "email.send", f"to={to} subject={subject} result=sent", source=source)
-    return "sent"
+    return "sent" + _copy_to_sent(store, msg, actor, source, append)
+
+
+def _copy_to_sent(store: Any, msg: EmailMessage, actor: str, source: str, append: Any) -> str:
+    """APPEND a copy to the IMAP Sent folder when IMAP is set. A failure never unsends."""
+    from core.tools import imap
+
+    cfg = imap.account(store)
+    if not cfg["host"]:
+        return ""
+    try:
+        (append or imap.append_sent)(cfg, bytes(msg))
+    except Exception as exc:
+        store.log(actor, "email.sent_copy", f"result=error {type(exc).__name__}", source=source)
+        return " (could not save a copy to Sent)"
+    store.log(actor, "email.sent_copy", f"folder={cfg['sent']} result=ok", source=source)
+    return " (copy saved to Sent)"
 
 
 def _smtp_send(cfg: dict[str, str], msg: EmailMessage) -> None:
+    """Implicit TLS on 465; any other port uses STARTTLS, which must succeed.
+
+    With a user (a password to send) no TLS means refuse before AUTH. Only a relay with
+    no sign-in at all may go without STARTTLS when the server does not offer it.
+    """
+    from core.tools import mailnet
+
     port = int(cfg["port"] or "587")
-    with smtplib.SMTP(cfg["host"], port, timeout=10) as client:
-        client.ehlo()
-        if port == 587:
-            with contextlib.suppress(smtplib.SMTPException):
-                client.starttls()
+    with mailnet.smtp_open(
+        cfg["host"], port, 10, require_tls=bool(cfg["user"]), check=True
+    ) as client:
         if cfg["user"]:
             client.login(cfg["user"], cfg["password"])
         client.send_message(msg)

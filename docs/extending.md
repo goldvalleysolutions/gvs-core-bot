@@ -80,6 +80,44 @@ stops cleanly with it (running jobs get 10 s, then are cancelled).
 | Store in thread jobs | A sync job's `ctx.store` is its own connection to the same `bot.db`, so its transactions never mix with the app's |
 | Safety | The same job never overlaps itself; an exception is logged (`gvs.jobs`) and recorded in `jobs.<name>.last_status`, the app keeps running |
 
+## Mail (IMAP read-only + SMTP)
+
+Declare `connectors: imap: {mode: live|stub, secrets: [IMAP_HOST, IMAP_PORT, IMAP_SENT]}`
+next to `smtp` and setup shows one **Mail account** block: provider presets (Gmail, Zoho,
+Outlook/M365, other), IMAP + SMTP fields, one app password, and **Test connection**
+(IMAP login + EXAMINE, SMTP EHLO/STARTTLS/AUTH; nothing sent, nothing saved).
+`core.tools.imap.ImapConnector` reads only (EXAMINE, `UID SEARCH`, `BODY.PEEK` fetch;
+STORE/COPY/MOVE/EXPUNGE/APPEND/SELECT are refused), syncs by UID (`sync_store` keeps the
+cursor), and caps each run (500 messages, 64 KB body, 7-day window). `email.send` APPENDs a
+copy to the Sent folder when IMAP is set; that is the only mailbox write.
+Register a tool that returns outside content with `@tool(..., untrusted=True)`: its output
+(and any error it raises) is wrapped in `<untrusted-NONCE>` tags with a random per-call nonce,
+lookalike closing tags inside it (`< / untrusted`, `&lt;/untrusted&gt;`, full-width forms) are
+defanged, and once it runs every `action` tool asked for later in the same turn waits for
+owner approval (`core/tools/untrusted.py`).
+
+> **MCP caveat.** The untrusted-content gate lives in the chat agent loop. On the MCP path
+> in `write_without_approval` mode an outside client calls tools directly, so the injection
+> guard does **not** apply there: an MCP client that reads mail and then calls an action is
+> trusted to make that choice itself. Use `write_with_approval` if that is not acceptable.
+
+**Mail network safety** (`core/tools/mailnet.py`). Passwords only travel over TLS with a
+verified default SSL context: IMAP uses implicit TLS on 993 and requires STARTTLS on 143;
+SMTP uses implicit TLS on 465 and requires STARTTLS on 587/25 (a failed STARTTLS is an
+error, never skipped). Without TLS nothing is logged in. Only a sign-in-free SMTP relay may
+send without STARTTLS when the server does not offer it: no password is sent and STARTTLS
+is used whenever offered; the accepted residual risk is that message content travels in
+plaintext if an attacker strips STARTTLS. Test connection, IMAP connect and SMTP sending
+allow only ports 993/143 (IMAP) and 465/587/25 (SMTP) and refuse hosts resolving to loopback,
+link-local, private, unique-local, CGNAT, multicast or cloud metadata addresses
+(IPv4 embedded in ::ffff:, 6to4, NAT64 and Teredo addresses is checked too); errors only say "not allowed" or "couldn't connect".
+For LAN or test relays on a non-standard port, **`MAIL_EXTRA_PORTS`** (comma-separated integers
+1-65535; invalid entries are ignored with a warning) adds ports to that allow-list; it never
+bypasses the address checks. Self-hosted LAN mail is legitimate: set **`MAIL_ALLOW_PRIVATE_HOSTS=1`** in the container
+environment to allow private and loopback addresses (link-local 169.254.0.0/16 and fe80::/10 — which covers 169.254.169.254 and ECS
+169.254.170.2 — plus 100.100.100.200, fd00:ec2::254 and multicast always stay refused). Jobs with a schedule get a **Schedules**
+section (time zone + one field per job) on the admin bot tab.
+
 ## PDF text: `core.pdf`
 
 Every bot gets the same hardened PDF text extraction. Don't write your own parser.

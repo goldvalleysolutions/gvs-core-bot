@@ -31,6 +31,27 @@ def _fast_password_hashing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(db, "PBKDF2_ROUNDS", 1_000)
 
 
+class _AnyPort:
+    def __contains__(self, port: object) -> bool:
+        return True
+
+
+@pytest.fixture(autouse=True)
+def _fake_mail_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fake mail servers live on 127.0.0.1 at random ports with a test certificate.
+
+    Only the test CA is trusted (verification stays on); tests of the real policy
+    (tests/test_mail_security.py, ``real_policy``) undo these with their own monkeypatch.
+    """
+    from core.tools import mailnet
+    from tests.tlsfake import client_context
+
+    monkeypatch.setattr(mailnet, "ssl_context", client_context)
+    monkeypatch.setattr(mailnet, "IMAP_PORTS", _AnyPort())
+    monkeypatch.setattr(mailnet, "SMTP_PORTS", _AnyPort())
+    monkeypatch.setenv(mailnet.ALLOW_PRIVATE_ENV, "1")
+
+
 @pytest.fixture(autouse=True)
 def _reset_extra_tools() -> Iterator[None]:
     """Drop role-registered tools so fixture bots can reload (AC-26)."""

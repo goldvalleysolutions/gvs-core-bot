@@ -62,7 +62,7 @@ def main() -> int:
     bot = Path(args.bot).resolve()
     name = f"mcp-e2e-{os.getpid()}"
     vol = f"{name}-data"
-    smtp = FakeSMTP(host="0.0.0.0").start()
+    smtp = FakeSMTP(host="0.0.0.0", starttls=False).start()  # no sign-in: plain relay
     base = args.base_url.rstrip("/") or f"http://127.0.0.1:{args.port}"
     use_docker = not args.base_url
     # trailing slash: /mcp 307-redirects to /mcp/ and both hops count against the
@@ -91,6 +91,12 @@ def main() -> int:
                 "-v",
                 f"{vol}:/data",
                 "--add-host=host.docker.internal:host-gateway",
+                # email.send runs the host/port check: opt in (this container only) to the
+                # private Docker host gateway and the fake sink's random port
+                "-e",
+                "MAIL_ALLOW_PRIVATE_HOSTS=1",
+                "-e",
+                f"MAIL_EXTRA_PORTS={smtp.port}",
                 args.image,
             ]
         )

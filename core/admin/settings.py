@@ -73,6 +73,36 @@ def _wizard_fields(wizard: list[dict[str, Any]], store: Any) -> str:
     return "".join(bits)
 
 
+def jobs_fields(jobs: list[dict[str, Any]], store: Any, typed: dict[str, str] | None = None) -> str:
+    """Bot timezone + one schedule field per scheduled job (only when the bot has jobs).
+
+    ``typed`` (a form that was not saved) refills what the admin entered."""
+    if not jobs:
+        return ""
+    typed = typed or {}
+    bits = [
+        "<h2>Schedules</h2>",
+        labeled(
+            "timezone",
+            "Time zone",
+            value=typed.get("timezone", store.get_setting("timezone") or ""),
+            placeholder="America/New_York",
+            hint="Your time zone, e.g. America/New_York. Blank uses the server's time.",
+        ),
+    ]
+    for job in jobs:
+        bits.append(
+            labeled(
+                f"job_schedule_{job['name']}",
+                f"{job['name'].replace('_', ' ').capitalize()} schedule",
+                value=typed.get(f"job_schedule_{job['name']}", job.get("schedule") or "off"),
+                hint="When it runs, e.g. daily 07:00, or off to run only on demand. "
+                "Advanced: a five-field cron line such as 0 9 * * 1-5.",
+            )
+        )
+    return "".join(bits)
+
+
 def _panel_values(panels: list[dict[str, Any]], store: Any) -> dict[str, str]:
     values: dict[str, str] = {}
     for panel in panels:
@@ -103,6 +133,8 @@ def settings_form(
     email: bool = False,
     name: str = "This bot",
     advanced: bool = True,
+    jobs: list[dict[str, Any]] | None = None,
+    typed: dict[str, str] | None = None,
 ) -> str:
     """Admin tabs. The Email tab and panel appear only when the bot uses email."""
     provider = store.get_setting("llm_provider") or "stub"
@@ -124,8 +156,10 @@ def settings_form(
         }
         for row in store.activity()
     ]
-    extra = _wizard_fields(wizard, store) + render_panels(
-        panels, is_gvs, values=_panel_values(panels, store)
+    extra = (
+        _wizard_fields(wizard, store)
+        + jobs_fields(jobs or [], store, typed)
+        + render_panels(panels, is_gvs, values=_panel_values(panels, store))
     )
     email_panel = (
         (

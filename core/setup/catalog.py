@@ -184,11 +184,22 @@ def model_buttons(save_label: str, *, enabled: bool, test_url: str, saved_ok: bo
     )
 
 
-def smtp_fields(values: dict[str, str] | None = None) -> str:
+PASSWORD_ENTERED = "Entered — re-enter to change."  # noqa: S105 - a hint, not a secret
+
+
+def smtp_fields(
+    values: dict[str, str] | None = None, *, first_setup: bool = False, entered: bool = False
+) -> str:
+    """SMTP inputs. The password is never written back into the page: after Test
+    connection it is kept server-side and the hint says it was entered."""
     values = values or {}
     bits: list[str] = []
     for name, label, placeholder, hint in SMTP_FIELDS:
         if name == "SMTP_PASSWORD":
+            if entered:
+                hint = PASSWORD_ENTERED
+            elif first_setup:
+                hint = "An app password from your mail provider."
             bits.append(labeled(name, label, kind="password", placeholder=placeholder, hint=hint))
             continue
         default = DEFAULT_SMTP_PORT if name == "SMTP_PORT" else ""
