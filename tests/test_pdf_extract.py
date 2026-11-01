@@ -307,7 +307,7 @@ def probe(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_child_gets_no_parent_secrets(probe: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-parent-secret-123")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-value-for-test")
     monkeypatch.setenv("GVS_FAKE_SECRET", "nope")
     names = extract_pdf_text(b"ENV").split()
     assert "OPENAI_API_KEY" not in names and "GVS_FAKE_SECRET" not in names
