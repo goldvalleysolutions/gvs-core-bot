@@ -31,7 +31,7 @@ from core.auth.users import (
 )
 from core.llm.check import save_allowed
 from core.llm.providers import label as provider_label
-from core.llm.providers import saved_peer
+from core.llm.providers import normalize, saved_key_for, saved_peer
 from core.security import client_ip
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME
 from core.setup.llm_step import GATE_MESSAGE, models_json, save_model, test_json
@@ -238,7 +238,9 @@ def admin_api_key(request: Request) -> Response:
     """The saved model key, for the eye toggle. Bot admin only; never logged or cached."""
     if not require(current_actor(request), "bot_admin"):
         return JSONResponse({"key": ""}, status_code=404)
-    key = request.app.state.store.get_secret("LLM_API_KEY") or ""
+    # Only for the provider the key was saved for, named by the page's selected provider.
+    peer = normalize(request.query_params.get("provider") or "")
+    key = saved_key_for(request.app.state.store, peer)
     return JSONResponse({"key": key}, headers={"Cache-Control": "no-store"})
 
 

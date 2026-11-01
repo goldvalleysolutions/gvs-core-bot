@@ -16,7 +16,7 @@ from core.auth import csrf
 from core.config.loader import provider_keys_in_env
 from core.llm.check import make_token, resolve, save_allowed, test_model
 from core.llm.models import list_models
-from core.llm.providers import default_peer, normalize, saved_peer
+from core.llm.providers import KEY_PEER_SETTING, default_peer, normalize, saved_key_for
 from core.setup.catalog import model_buttons, model_fields
 from core.setup.middleware import SETUP_PATH
 from core.ui.html import toast
@@ -80,6 +80,7 @@ def save_model(store: object, form: dict[str, str]) -> None:
         store.set_setting("spend_cap", form["spend_cap"])
     if (form.get("api_key") or "").strip():
         store.put_secret("LLM_API_KEY", form["api_key"].strip())
+        store.set_setting(KEY_PEER_SETTING, values["provider"])
 
 
 def setup_model_post(store: object, form: dict[str, str], token_field: str) -> str | None:
@@ -131,8 +132,8 @@ async def models_json(request: Request, *, saved_key_ok: bool) -> Response:
     store = request.app.state.store
     peer = normalize(form.get("provider"))
     key = (form.get("api_key") or "").strip()
-    if not key and saved_key_ok and peer == saved_peer(store):
-        key = store.get_secret("LLM_API_KEY") or ""
+    if not key and saved_key_ok:
+        key = saved_key_for(store, peer)
     resp = JSONResponse(list_models(peer, key))
     resp.headers["Cache-Control"] = "no-store"
     return resp

@@ -40,9 +40,20 @@ def saved_peer(store: Any) -> str:
     return normalize(store.get_setting("llm_provider"), store.get_setting("llm_preset"))
 
 
+KEY_PEER_SETTING = "llm_key_provider"
+
+
+def key_peer(store: Any) -> str:
+    """The provider the saved key was saved for (older bots: the saved provider)."""
+    if store is None or not store.get_secret("LLM_API_KEY"):
+        return ""
+    saved_for = store.get_setting(KEY_PEER_SETTING)
+    return normalize(saved_for) if saved_for else saved_peer(store)
+
+
 def saved_key_for(store: Any, peer: str) -> str:
-    """The saved key, only for the provider it was saved with (never sent to another)."""
-    if store is None or peer == "stub" or peer != saved_peer(store):
+    """The saved key, only for the provider it was saved for (never sent to another)."""
+    if store is None or peer == "stub" or peer != key_peer(store):
         return ""
     return store.get_secret("LLM_API_KEY") or ""
 
@@ -91,8 +102,8 @@ def default_peer(store: Any, env_peers: set[str] | None = None) -> str:
 
         env_peers = provider_keys_in_env()
     have = set(env_peers)
-    if store is not None and store.get_secret("LLM_API_KEY"):
-        have.add(saved_peer(store))
+    if key_peer(store):
+        have.add(key_peer(store))
     return next((p for p in DEFAULT_PEER_ORDER if p in have), "anthropic")
 
 

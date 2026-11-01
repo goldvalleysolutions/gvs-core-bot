@@ -98,6 +98,7 @@ def test_avatars_align_to_top_of_bubble(admin: TestClient) -> None:
 
 
 def test_key_not_above_tabs_and_masked_in_model_form(admin: TestClient) -> None:
+    admin.app.state.store.set_setting("llm_provider", "openai")
     admin.app.state.store.put_secret("LLM_API_KEY", FAKE_KEY)
     text = admin.get("/admin").text
     assert FAKE_KEY not in text and FAKE_KEY[-4:] not in text
@@ -105,15 +106,17 @@ def test_key_not_above_tabs_and_masked_in_model_form(admin: TestClient) -> None:
     head, model_panel = text.split("id=panel-model", 1)
     assert "id=api_key" not in head
     assert "placeholder='******'" in model_panel
-    assert "data-reveal-url='/admin/api-key'" in model_panel
+    assert "data-reveal-url='/admin/api-key?provider=openai'" in model_panel
     assert "data-password-toggle=api_key" in model_panel
 
 
 def test_key_reveal_is_admin_only_and_not_logged(
     admin: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
+    admin.app.state.store.set_setting("llm_provider", "openai")
     admin.app.state.store.put_secret("LLM_API_KEY", FAKE_KEY)
-    resp = admin.get("/admin/api-key")
+    assert admin.get("/admin/api-key?provider=anthropic").json() == {"key": ""}
+    resp = admin.get("/admin/api-key?provider=openai")
     assert resp.json() == {"key": FAKE_KEY}
     assert resp.headers["cache-control"] == "no-store"
     assert FAKE_KEY not in caplog.text
