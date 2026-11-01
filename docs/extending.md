@@ -111,7 +111,9 @@ plaintext if an attacker strips STARTTLS. Test connection, IMAP connect and SMTP
 allow only ports 993/143 (IMAP) and 465/587/25 (SMTP) and refuse hosts resolving to loopback,
 link-local, private, unique-local, CGNAT, multicast or cloud metadata addresses
 (IPv4 embedded in ::ffff:, 6to4, NAT64 and Teredo addresses is checked too); errors only say "not allowed" or "couldn't connect".
-Self-hosted LAN mail is legitimate: set **`MAIL_ALLOW_PRIVATE_HOSTS=1`** in the container
+For LAN or test relays on a non-standard port, **`MAIL_EXTRA_PORTS`** (comma-separated integers
+1-65535; invalid entries are ignored with a warning) adds ports to that allow-list; it never
+bypasses the address checks. Self-hosted LAN mail is legitimate: set **`MAIL_ALLOW_PRIVATE_HOSTS=1`** in the container
 environment to allow private and loopback addresses (link-local 169.254.0.0/16 and fe80::/10 — which covers 169.254.169.254 and ECS
 169.254.170.2 — plus 100.100.100.200, fd00:ec2::254 and multicast always stay refused). Jobs with a schedule get a **Schedules**
 section (time zone + one field per job) on the admin bot tab.

@@ -527,3 +527,56 @@ def test_append_to_sent_is_the_only_write() -> None:
         assert len(srv.appended) == 1 and srv.appended[0][0] == "Sent"
     finally:
         srv.close()
+
+
+# --- 6. MAIL_EXTRA_PORTS: explicit operator opt-in for extra ports ----------------------
+
+
+def test_extra_port_refused_by_default(real_policy: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(mailnet.EXTRA_PORTS_ENV, raising=False)
+    _fake_dns(monkeypatch, "93.184.216.34")
+    for kind in ("smtp", "imap"):
+        with pytest.raises(mailnet.MailTargetRefused):
+            mailnet.resolve("mail.example.com", 2525, kind)
+
+
+def test_extra_port_allowed_with_opt_in(real_policy: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(mailnet.EXTRA_PORTS_ENV, "2525, 1143")
+    _fake_dns(monkeypatch, "93.184.216.34")
+    assert mailnet.resolve("mail.example.com", 2525, "smtp") == "93.184.216.34"
+    assert mailnet.resolve("mail.example.com", 1143, "imap") == "93.184.216.34"
+    assert mailnet.resolve("mail.example.com", 587, "smtp") == "93.184.216.34"  # still adds
+    with pytest.raises(mailnet.MailTargetRefused):
+        mailnet.resolve("mail.example.com", 2526, "smtp")
+    _fake_dns(monkeypatch, "192.168.1.10")  # private still needs its own opt-in
+    with pytest.raises(mailnet.MailTargetRefused):
+        mailnet.resolve("nas.lan", 2525, "smtp")
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["abc", "0", "65536", "-25", "25.5", "0x50", "2525a", "1e3", "999999",
+     "\uff12\uff15\uff12\uff15",
+     " ; rm -rf /", "+2525"],
+)  # fmt: skip
+def test_extra_ports_garbage_ignored(
+    value: str, real_policy: None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv(mailnet.EXTRA_PORTS_ENV, f"{value},2525,")
+    with caplog.at_level("WARNING", logger="core.tools.mailnet"):
+        assert mailnet.extra_ports() == frozenset({2525})
+    assert "ignored 1 invalid" in caplog.text
+    assert value.strip() not in caplog.text
+
+
+def test_metadata_blocked_with_both_opt_ins(
+    real_policy: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailnet.ALLOW_PRIVATE_ENV, "1")
+    monkeypatch.setenv(mailnet.EXTRA_PORTS_ENV, "80,2525")
+    for ip in ("169.254.169.254", "169.254.170.2", "100.100.100.200", "fd00:ec2::254",
+               "fe80::1", "64:ff9b::a9fe:a9fe"):  # fmt: skip
+        _fake_dns(monkeypatch, ip)
+        for port in (80, 2525):
+            with pytest.raises(mailnet.MailTargetRefused):
+                mailnet.resolve("nas.lan", port, "smtp")

@@ -3,7 +3,8 @@
 Every IMAP/SMTP connection that can carry a password goes through here:
 
 * :func:`ssl_context` is a verified default context (certificate + host name checked).
-* :func:`resolve` refuses a port outside :data:`IMAP_PORTS` / :data:`SMTP_PORTS` and a host
+* :func:`resolve` refuses a port outside :data:`IMAP_PORTS` / :data:`SMTP_PORTS` (plus
+  ``MAIL_EXTRA_PORTS``) and a host
   that resolves to loopback, link-local, private, unique-local, multicast, reserved or a
   cloud metadata address (embedded IPv4 in mapped/6to4/NAT64/Teredo
   addresses is unwrapped first). Self-hosted LAN mail is legitimate: set the env opt-in
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import ipaddress
+import logging
 import os
 import smtplib
 import socket
@@ -41,6 +43,32 @@ NAT64 = ipaddress.ip_network("64:ff9b::/96")
 UNIQUE_LOCAL = ipaddress.ip_network("fc00::/7")
 SHARED = ipaddress.ip_network("100.64.0.0/10")  # carrier-grade NAT
 ALLOW_PRIVATE_ENV = "MAIL_ALLOW_PRIVATE_HOSTS"
+EXTRA_PORTS_ENV = "MAIL_EXTRA_PORTS"
+_log = logging.getLogger(__name__)
+
+
+def extra_ports() -> frozenset[int]:
+    """Operator opt-in ``MAIL_EXTRA_PORTS=2525,1025``: extra ports for LAN/test relays.
+
+    Strict: only plain integers 1-65535 count; anything else is ignored with a warning
+    that names how many entries were dropped, never their raw text. It only ADDS ports;
+    address checks and the always-blocked ranges still apply.
+    """
+    out: set[int] = set()
+    bad = 0
+    for token in os.environ.get(EXTRA_PORTS_ENV, "").split(","):
+        token = token.strip()
+        if not token:
+            continue
+        if token.isascii() and token.isdigit() and len(token) <= 5 and 1 <= int(token) <= 65535:
+            out.add(int(token))
+        else:
+            bad += 1
+    if bad:
+        _log.warning(
+            "%s: ignored %d invalid entr%s", EXTRA_PORTS_ENV, bad, "y" if bad == 1 else "ies"
+        )
+    return frozenset(out)
 
 
 class MailTargetRefused(OSError):
@@ -97,7 +125,7 @@ def address_allowed(ip: str) -> bool:
 def resolve(host: str, port: int, kind: str) -> str:
     """The checked IP to connect to for ``host:port``; raises :class:`MailTargetRefused`."""
     ports = IMAP_PORTS if kind == "imap" else SMTP_PORTS
-    if not host or port not in ports:
+    if not host or (port not in ports and port not in extra_ports()):
         raise MailTargetRefused("not allowed")
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
