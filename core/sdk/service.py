@@ -1,7 +1,8 @@
 """Service contract: bot add-on routes and background jobs.
 
 A module in ``/bot/services/`` exposes ``router`` (a FastAPI ``APIRouter``, mounted under
-``/r/<slug>/``) and/or ``jobs`` (a list of background callables). Enabled with
+``/r/<slug>/``) and/or ``jobs`` (a list of ``core.sdk.jobs.Job``, scheduled or on
+demand; see that module). Enabled with
 ``services: services/`` in ``bot.yaml``.
 
 Three access levels for add-on routes:

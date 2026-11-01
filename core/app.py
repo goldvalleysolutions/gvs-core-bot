@@ -34,6 +34,7 @@ from core.llm import stub
 from core.loop.agent import follow_up
 from core.loop.stream import sse_response
 from core.mcp import mount_mcp
+from core.jobs import JobRunner
 from core.plugins import load_bot
 from core.sdk.service import is_public, is_user_level
 from core.security import SecurityHeadersMiddleware, client_ip
@@ -151,7 +152,9 @@ def _health(settings: Settings, store: BotStore | None) -> tuple[int, dict[str, 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     store = BotStore(settings.data_dir)
-    loaded: dict[str, Any] = {"manifest": None, "routers": [], "wizard": [], "panels": []}
+    loaded: dict[str, Any] = {
+        "manifest": None, "routers": [], "jobs": [], "wizard": [], "panels": []
+    }
     plugin_error: str | None = None
     if settings.bot_manifest.exists():
         try:
@@ -171,6 +174,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     gated = (loaded.get("manifest") or {}).get("approval_required") or []
     store.set_setting("approval_required", json.dumps(list(gated)))
 
+    jobs = JobRunner(store, loaded.get("jobs") or [])
+
     async def retention_loop() -> None:
         # In-process daily cleanup: once at startup, then every 24 h. Each run is logged.
         while True:
@@ -183,6 +188,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> Any:
         task = asyncio.create_task(retention_loop())
+        await jobs.start()
         try:
             manager = getattr(application.state, "mcp_session_manager", None)
             if manager is not None:
@@ -192,6 +198,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield
         finally:
             task.cancel()
+            await jobs.stop()
 
     app = FastAPI(
         title="gvs-core-bot",
@@ -214,6 +221,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return load_manifest(settings.bot_dir, core_version=settings.version)
 
     app.state.store = store
+    app.state.jobs = jobs
     app.state.settings = settings
     app.state.loaded = loaded
     app.state.plugin_error = plugin_error

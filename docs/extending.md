@@ -52,7 +52,7 @@ Names: core repo `gvs-core-bot`; core image `core-bot`; bot image `<ns>/<slug>-b
 | Role, skills, theme, demo | `/bot/role.md`, `skills/*/SKILL.md`, `theme.yaml`, `demo/` | `bot.yaml` validated against `schema/bot.schema.json` | schema + `make lint-bot` |
 | Tools | `/bot/tools/*.py` (0-3) or a package in the `gvs_core_bot.tools` entry-point group | `@tool("name")` from `core.sdk`; offered only if listed in `tools_allowed`, others refused + logged `blocked` | decorator + registry |
 | Approvals | `approval_required: [tool, …]` in `bot.yaml` | listed tools are queued as an inline approval card in chat instead of running; only the bot admin / GVS operator decides (see docs/mcp.md#approvals) | manifest key |
-| Services (routes, jobs) | `/bot/services/*.py`, `services: services/` | module exposes `router` (FastAPI, mounted under `/r/<slug>/`, **bot-admin session by default; `@user_level` follows the access policy; `@public` is always open**) and/or `jobs` | contract only |
+| Services (routes, jobs) | `/bot/services/*.py`, `services: services/` | module exposes `router` (FastAPI, mounted under `/r/<slug>/`, **bot-admin session by default; `@user_level` follows the access policy; `@public` is always open**) and/or `jobs` (list of `core.sdk.jobs.Job`, see [Scheduled jobs](#scheduled-jobs)) | routes + jobs runner |
 | Connectors | `/bot/connectors/*.py`, listed under `connectors` | subclass `core.sdk.connector.Connector` (stub + live); secret **names** in `bot.yaml` | contract only |
 | Setup steps | `/bot/wizard/*.yaml`, listed under `wizard` | extra steps appended to the core first-boot `/setup` flow | contract only |
 | Admin panels | `/bot/admin/*.yaml`, listed under `admin_panels` | fields + `level: bot_admin` or `root` | contract only |
@@ -61,6 +61,20 @@ Names: core repo `gvs-core-bot`; core image `core-bot`; bot image `<ns>/<slug>-b
 The plugin loader (`core/plugins/`) reads `/bot/bot.yaml` at startup and registers
 everything above. Contracts in `core/sdk/` change only with a minor (new point) or major
 (breaking) core version bump.
+
+## Scheduled jobs
+A service module may expose `jobs = [Job("daily_brief", fn, schedule="daily 07:00")]`
+(`from core.sdk.jobs import Job`). The core runner (`core/jobs/`) starts with the app and
+stops cleanly with it (running jobs get 10 s, then are cancelled).
+
+| Item | Behavior |
+|---|---|
+| Schedule | `daily HH:MM` or 5-field cron (`min hour day month weekday`, `*`, `a,b`, `a-b`, `*/n`; weekday 0 = Sunday). `off` or none = on demand only. A plain callable in `jobs` is on demand only |
+| Timezone | Setting `timezone` (IANA name, e.g. `America/New_York`); default the container's local time |
+| Edit at run time | Setting `jobs.<name>.schedule` overrides the `bot.yaml`/code default; picked up within ~20 s. Bad values are logged and ignored |
+| On demand | `core.sdk.jobs.run_now("daily_brief")` (e.g. from a tool for "brief me"); returns `False` if unknown or already running |
+| Function | `fn(ctx)` or `fn()`, sync (runs in a thread) or async; `ctx` is `JobContext(store, name, trigger)` |
+| Safety | The same job never overlaps itself; an exception is logged (`gvs.jobs`) and recorded in `jobs.<name>.last_status`, the app keeps running |
 
 ## First-boot setup is core, not an extension
 Every bot starts at `/setup` until `/data` holds a configuration. The **bot admin**

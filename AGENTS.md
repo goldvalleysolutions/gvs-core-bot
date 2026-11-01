@@ -49,9 +49,15 @@ Chats live in `conversations` (owner = `gvs_uid` or `admin:<username>`) and
 model's transcript context is the open conversation; facts, summaries and lessons stay
 per user (owner). Retention (`retention_*_days` settings) runs in-process daily.
 
+## Scheduled jobs
+Bot `jobs` (`core.sdk.jobs.Job` in `/bot/services/*.py`) run in-process via `core/jobs/`, in
+the bot's `timezone` setting. Schedules are editable at run time (`jobs.<name>.schedule`),
+`run_now()` triggers one on demand, a job never overlaps itself, errors are logged and never
+crash the app, and shutdown waits briefly then cancels. Do not add a second scheduler.
+
 ## Code rules
 1. **Small modules.** Core code lives in
-   `core/{sdk,plugins,config,setup,loop,llm,tools,memory,admin,auth,ui,store,services,api,mcp}/` plus `core/app.py`. One job per module; split a file before
+   `core/{sdk,plugins,jobs,config,setup,loop,llm,tools,memory,admin,auth,ui,store,services,api,mcp}/` plus `core/app.py`. One job per module; split a file before
    it passes ~300 lines. Keep core Python (excluding tests) at or under ~3,000 lines (`cloc core/`).
 2. **One config loader.** Settings, `VERSION` and `bot.yaml` are read only through
    `core/config/`. No other module reads env vars or config files directly.

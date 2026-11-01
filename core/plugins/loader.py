@@ -1,4 +1,4 @@
-"""Load ``/bot``: validate the pin, register tools, services, wizard steps, panels."""
+"""Load ``/bot``: validate the pin, register tools, services, jobs, wizard steps, panels."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Any
 import yaml
 
 from core.config import ManifestError, load_manifest
+from core.jobs import as_jobs
 from core.sdk.service import mount_path
 from core.tools.registry import registered
 
@@ -37,12 +38,17 @@ def load_bot(bot_dir: Path, core_version: str) -> dict[str, Any]:
             [f"tools_allowed name {n!r} is not registered" for n in missing],
         )
     routers = []
+    jobs = []
     services = manifest.get("services")
     if services:
         for path in sorted((bot_dir / services).glob("*.py")):
             module = _load_py(path)
             if getattr(module, "router", None) is not None:
                 routers.append((mount_path(manifest["slug"]), module.router))
+            try:
+                jobs.extend(as_jobs(getattr(module, "jobs", None) or []))
+            except (TypeError, ValueError, AttributeError) as exc:
+                raise ManifestError(path, [f"jobs: {exc}"]) from exc
     wizard = []
     for step in manifest.get("wizard") or []:
         path = bot_dir / "wizard" / f"{step}.yaml"
@@ -55,4 +61,14 @@ def load_bot(bot_dir: Path, core_version: str) -> dict[str, Any]:
         path = bot_dir / rel
         if path.is_file():
             panels.append(yaml.safe_load(path.read_text()) or {})
-    return {"manifest": manifest, "routers": routers, "wizard": wizard, "panels": panels}
+    names = [j.name for j in jobs]
+    dupes = sorted({n for n in names if names.count(n) > 1})
+    if dupes:
+        raise ManifestError(bot_dir / manifest["services"], [f"duplicate job {n!r}" for n in dupes])
+    return {
+        "manifest": manifest,
+        "routers": routers,
+        "jobs": jobs,
+        "wizard": wizard,
+        "panels": panels,
+    }
