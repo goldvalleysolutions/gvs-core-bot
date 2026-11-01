@@ -5,9 +5,11 @@ Every IMAP/SMTP connection that can carry a password goes through here:
 * :func:`ssl_context` is a verified default context (certificate + host name checked).
 * :func:`resolve` refuses a port outside :data:`IMAP_PORTS` / :data:`SMTP_PORTS` and a host
   that resolves to loopback, link-local, private, unique-local, multicast, reserved or a
-  cloud metadata address. Self-hosted LAN mail is legitimate: set the env opt-in
-  ``MAIL_ALLOW_PRIVATE_HOSTS=1`` to allow private/loopback addresses (metadata addresses
-  stay refused). The connection is pinned to the checked address (no DNS rebinding).
+  cloud metadata address (embedded IPv4 in mapped/6to4/NAT64/Teredo
+  addresses is unwrapped first). Self-hosted LAN mail is legitimate: set the env opt-in
+  ``MAIL_ALLOW_PRIVATE_HOSTS=1`` to allow private/loopback addresses (link-local
+  169.254/16 + fe80::/10 and metadata addresses always stay refused). The connection is
+  pinned to the checked address (no DNS rebinding).
 
 Errors are deliberately coarse ("not allowed" / "couldn't connect") so a probe learns nothing.
 """
@@ -20,12 +22,22 @@ import os
 import smtplib
 import socket
 import ssl
+from typing import Any
 
 IMAP_PORTS = frozenset({993, 143})
 SMTP_PORTS = frozenset({465, 587, 25})
+# Always refused, even with the private opt-in: link-local (all of 169.254/16 incl. AWS/GCP
+# 169.254.169.254 and ECS 169.254.170.2; fe80::/10) and cloud metadata endpoints.
+ALWAYS_BLOCKED = (
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("fe80::/10"),
+    ipaddress.ip_network("100.100.100.200/32"),  # Alibaba Cloud metadata
+    ipaddress.ip_network("fd00:ec2::254/128"),  # AWS IPv6 metadata
+)
 METADATA = frozenset(
     {ipaddress.ip_address("169.254.169.254"), ipaddress.ip_address("fd00:ec2::254")}
 )
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
 UNIQUE_LOCAL = ipaddress.ip_network("fc00::/7")
 SHARED = ipaddress.ip_network("100.64.0.0/10")  # carrier-grade NAT
 ALLOW_PRIVATE_ENV = "MAIL_ALLOW_PRIVATE_HOSTS"
@@ -47,10 +59,24 @@ def _private_ok() -> bool:
     return os.environ.get(ALLOW_PRIVATE_ENV, "") == "1"
 
 
-def address_allowed(ip: str) -> bool:
-    addr = ipaddress.ip_address(ip.split("%", 1)[0])
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
-        addr = addr.ipv4_mapped
+def _embedded(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> list[Any]:
+    """``addr`` plus any IPv4 it carries (mapped, 6to4, NAT64, Teredo)."""
+    out: list[Any] = [addr]
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped:
+            out.append(addr.ipv4_mapped)
+        if addr.sixtofour:
+            out.append(addr.sixtofour)
+        if addr.teredo:
+            out.extend(addr.teredo)
+        if addr in NAT64:
+            out.append(ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF))
+    return out
+
+
+def _one_allowed(addr: Any) -> bool:
+    if any(addr in net for net in ALWAYS_BLOCKED if net.version == addr.version):
+        return False
     if addr in METADATA or addr.is_multicast or addr.is_unspecified or addr.is_reserved:
         return False
     internal = (
@@ -61,6 +87,11 @@ def address_allowed(ip: str) -> bool:
         or (addr.version == 4 and addr in SHARED)
     )
     return not internal or _private_ok()
+
+
+def address_allowed(ip: str) -> bool:
+    addr = ipaddress.ip_address(ip.split("%", 1)[0])
+    return all(_one_allowed(a) for a in _embedded(addr))
 
 
 def resolve(host: str, port: int, kind: str) -> str:

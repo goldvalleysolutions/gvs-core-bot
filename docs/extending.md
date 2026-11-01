@@ -105,12 +105,15 @@ owner approval (`core/tools/untrusted.py`).
 verified default SSL context: IMAP uses implicit TLS on 993 and requires STARTTLS on 143;
 SMTP uses implicit TLS on 465 and requires STARTTLS on 587/25 (a failed STARTTLS is an
 error, never skipped). Without TLS nothing is logged in. Only a sign-in-free SMTP relay may
-send without STARTTLS when the server does not offer it. Test connection and IMAP connect
+send without STARTTLS when the server does not offer it: no password is sent and STARTTLS
+is used whenever offered; the accepted residual risk is that message content travels in
+plaintext if an attacker strips STARTTLS. Test connection, IMAP connect and SMTP sending
 allow only ports 993/143 (IMAP) and 465/587/25 (SMTP) and refuse hosts resolving to loopback,
 link-local, private, unique-local, CGNAT, multicast or cloud metadata addresses
-(169.254.169.254, fd00:ec2::254); errors only say "not allowed" or "couldn't connect".
+(IPv4 embedded in ::ffff:, 6to4, NAT64 and Teredo addresses is checked too); errors only say "not allowed" or "couldn't connect".
 Self-hosted LAN mail is legitimate: set **`MAIL_ALLOW_PRIVATE_HOSTS=1`** in the container
-environment to allow private and loopback addresses (metadata and multicast stay refused). Jobs with a schedule get a **Schedules**
+environment to allow private and loopback addresses (link-local 169.254.0.0/16 and fe80::/10 — which covers 169.254.169.254 and ECS
+169.254.170.2 — plus 100.100.100.200, fd00:ec2::254 and multicast always stay refused). Jobs with a schedule get a **Schedules**
 section (time zone + one field per job) on the admin bot tab.
 
 ## PDF text: `core.pdf`

@@ -329,3 +329,201 @@ def test_plain_errors() -> None:
     assert "Nothing answered" in imapmod.plain_error(ConnectionRefusedError())
     assert "refused the password" in imapmod.plain_error(imapmod.imaplib.IMAP4.error("x"))
     assert "not allowed" in imapmod.plain_error(mailnet.MailTargetRefused("not allowed"))
+
+
+# --- 5. Review round 2: CRLF/NUL injection, strict sections, link-local, sealed client ----
+
+_INJECTED_FETCH = (
+    "(BODY.PEEK[\r\nX1 SELECT INBOX\r\nX2 UID STORE 1:* +FLAGS (\\Deleted)\r\nX3 EXPUNGE\r\n])"
+)
+
+
+@pytest.mark.parametrize(
+    ("cmd", "args"),
+    [
+        ("FETCH", ("1:*", _INJECTED_FETCH)),
+        ("SEARCH", ("1:*\r\nX SELECT INBOX\r\nY UID MOVE 1:* Trash",)),
+        ("SEARCH", ("ALL\0",)),
+        ("FETCH", ("1\0", "(UID)")),
+        ("FETCH", ("1", "(UID\0)")),
+        ("FETCH\r\nX EXPUNGE", ("1", "(UID)")),
+        ("SEARCH", ("ALL\nX EXPUNGE",)),
+    ],
+)
+def test_control_characters_refused_for_every_command(cmd: str, args: tuple[str, ...]) -> None:
+    raw = _Raw()
+    with pytest.raises(ReadOnlyViolation):
+        ReadOnlyClient(raw).uid(cmd, *args)
+    assert raw.calls == []
+
+
+def test_control_characters_refused_in_login_and_examine() -> None:
+    raw = _Raw()
+    ro = ReadOnlyClient(raw)
+    with pytest.raises((ReadOnlyViolation, ValueError)):
+        ro.examine("INBOX\r\nX DELETE INBOX")
+    with pytest.raises(ReadOnlyViolation):
+        ro.login("u\r\nX EXPUNGE", "p")
+    with pytest.raises(ReadOnlyViolation):
+        ro.login("u", "p\0")
+
+
+@pytest.mark.parametrize(
+    "items",
+    [_INJECTED_FETCH, "(BODY.PEEK[(X)])", "(BODY.PEEK[HEADER.FIELDS (FROM\r\nX)])",
+     "(BODY.PEEK[HEADER.FIELDS (FROM) X])", "(BODY.PEEK[HEADER.FIELDS (a_b)])",
+     "(BODY.PEEK[HEADER.FIELDS ()])", "(BODY.PEEK[MIME])", "(BODY.PEEK[1.])",
+     "(BODY.PEEK[TEXT\tX])", "(BODY.PEEK[]\r\n)", "(BODY.PEEK[\uff11])"],
+)  # fmt: skip
+def test_fetch_sections_strict_grammar_refuses(items: str) -> None:
+    assert not imapmod.fetch_items_allowed(items)
+
+
+@pytest.mark.parametrize(
+    "items",
+    ["(BODY.PEEK[])", "(BODY.PEEK[HEADER])", "(BODY.PEEK[TEXT])", "(BODY.PEEK[1])",
+     "(BODY.PEEK[1.2.3])", "(BODY.PEEK[2.MIME])", "(BODY.PEEK[1.HEADER])",
+     "(UID BODY.PEEK[HEADER.FIELDS (FROM TO Message-ID)])",
+     "(BODY.PEEK[HEADER.FIELDS.NOT (Received)]<0.100>)", "(BINARY.PEEK[1]<0>)"],
+)  # fmt: skip
+def test_fetch_sections_strict_grammar_allows(items: str) -> None:
+    assert imapmod.fetch_items_allowed(items)
+
+
+def test_search_allows_only_literal_space() -> None:
+    raw = _Raw()
+    ro = ReadOnlyClient(raw)
+    ro.uid("SEARCH", "UID 5:*", "SINCE", "01-Nov-2026")
+    assert len(raw.calls) == 1
+    for bad in ("UID\t5:*", "UID\x0b5:*", "UID\x0c5:*"):
+        with pytest.raises(ReadOnlyViolation):
+            ro.uid("SEARCH", bad)
+    assert len(raw.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "ip",
+    ["169.254.169.254", "169.254.170.2", "169.254.0.1", "100.100.100.200", "fe80::1",
+     "fd00:ec2::254", "2002:a9fe:a9fe::1", "64:ff9b::a9fe:a9fe", "::ffff:169.254.170.2",
+     "2001:0:4136:e378:8000:63bf:5601:5501"],
+)  # fmt: skip
+def test_link_local_and_metadata_blocked_even_with_opt_in(
+    ip: str, real_policy: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailnet.ALLOW_PRIVATE_ENV, "1")
+    _fake_dns(monkeypatch, ip)
+    assert not mailnet.address_allowed(ip)
+    with pytest.raises(mailnet.MailTargetRefused):
+        mailnet.resolve("nas.lan", 993, "imap")
+    with pytest.raises(mailnet.MailTargetRefused):
+        mailnet.resolve("nas.lan", 587, "smtp")
+
+
+def test_embedded_private_ipv4_refused(real_policy: None) -> None:
+    # 6to4 / NAT64 wrappers of a LAN address are refused like the address itself
+    assert not mailnet.address_allowed("2002:c0a8:010a::1")  # 6to4 of 192.168.1.10
+    assert not mailnet.address_allowed("64:ff9b::c0a8:010a")  # NAT64 of 192.168.1.10
+    assert not mailnet.address_allowed("::ffff:10.0.0.5")
+    assert mailnet.address_allowed("93.184.216.34")
+
+
+def test_smtp_send_refuses_private_host_without_opt_in(real_policy: None) -> None:
+    srv = FakeSMTP(starttls=False).start()
+    try:
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = "a@example.com", "b@example.com", "x"
+        msg.set_content("x")
+        cfg = {"host": "127.0.0.1", "port": "587", "user": "", "password": ""}
+        with pytest.raises(mailnet.MailTargetRefused):
+            _smtp_send(cfg, msg)
+        assert srv.commands == [] and srv.messages == []
+    finally:
+        srv.close()
+
+
+def test_smtp_send_runs_host_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, int, str]] = []
+    real = mailnet.resolve
+
+    def spy(host: str, port: int, kind: str) -> str:
+        seen.append((host, port, kind))
+        return real(host, port, kind)
+
+    monkeypatch.setattr(mailnet, "resolve", spy)
+    srv = FakeSMTP(starttls=False).start()
+    try:
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = "a@example.com", "b@example.com", "x"
+        msg.set_content("x")
+        _smtp_send({"host": "127.0.0.1", "port": str(srv.port), "user": "", "password": ""}, msg)
+        assert seen == [("127.0.0.1", srv.port, "smtp")] and srv.messages
+    finally:
+        srv.close()
+
+
+def test_wrapper_exposes_no_write_path() -> None:
+    raw = _Raw()
+    ro = ReadOnlyClient(raw)
+    for name in ("append", "store", "copy", "move", "expunge", "select", "delete", "rename",
+                 "create", "uid_store", "_client", "client", "__closure__"):  # fmt: skip
+        with pytest.raises((ReadOnlyViolation, AttributeError)):
+            getattr(ro, name)
+    for op in ("append", "store", "copy", "move", "expunge", "select", "delete"):
+        with pytest.raises(ReadOnlyViolation):
+            ro._call(op, "INBOX")
+    for cmd in ("STORE", "COPY", "MOVE", "EXPUNGE", "APPEND", "SELECT", "THREAD", "SORT"):
+        with pytest.raises(ReadOnlyViolation):
+            ro.uid(cmd, "1")
+    # no closure or attribute holds the raw client: only an opaque token
+    assert ReadOnlyClient.__slots__ == ("_token",)
+    assert getattr(ro._call, "__closure__", None) is None
+    assert ro._call.__func__.__closure__ is None
+    token = object.__getattribute__(ro, "_token")
+    assert type(token) is object and not hasattr(token, "__dict__")
+    assert raw.calls == []
+
+
+def test_examine_is_always_readonly() -> None:
+    class Raw:
+        def __init__(self) -> None:
+            self.untagged_responses = {"UIDVALIDITY": [b"3"]}
+            self.kw: list[dict[str, Any]] = []
+
+        def select(self, *a: Any, **kw: Any) -> Any:
+            self.kw.append(kw)
+            return "OK", [b""]
+
+    raw = Raw()
+    assert ReadOnlyClient(raw).examine("INBOX") == 3
+    assert raw.kw == [{"readonly": True}]
+
+
+def test_logout_drops_the_client_from_the_registry() -> None:
+    class Raw(_Raw):
+        def logout(self) -> None:
+            pass
+
+    before = len(imapmod._CLIENTS)
+    ro = ReadOnlyClient(Raw())
+    assert len(imapmod._CLIENTS) == before + 1
+    ro.logout()
+    assert len(imapmod._CLIENTS) == before
+    with pytest.raises(ReadOnlyViolation):
+        ro.uid("SEARCH", "ALL")
+
+
+def test_append_to_sent_is_the_only_write() -> None:
+    srv = FakeIMAP([make_message(1), make_message(2)]).start()
+    try:
+        conn = imapmod.ImapConnector("live", _cfg(srv.port))
+        conn.sync()
+        append_sent(_cfg(srv.port), make_message(9))
+        verbs = [c.split(" ", 2) for c in srv.commands]
+        flat = [" ".join(v[1:3]).upper() if v and v[0].upper() == "UID" else v[0].upper()
+                for v in verbs if v]  # fmt: skip
+        writes = {"APPEND", "STORE", "COPY", "MOVE", "EXPUNGE", "SELECT", "DELETE", "CREATE",
+                  "RENAME", "UID STORE", "UID COPY", "UID MOVE", "UID EXPUNGE"}  # fmt: skip
+        assert [w for w in flat if w.split(" ")[0] in writes or w in writes] == ["APPEND"]
+        assert len(srv.appended) == 1 and srv.appended[0][0] == "Sent"
+    finally:
+        srv.close()

@@ -41,7 +41,7 @@ def _fake_mail_network(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fake mail servers live on 127.0.0.1 at random ports with a test certificate.
 
     Only the test CA is trusted (verification stays on); tests of the real policy
-    (tests/test_mailnet.py) undo these with their own monkeypatch.
+    (tests/test_mail_security.py, ``real_policy``) undo these with their own monkeypatch.
     """
     from core.tools import mailnet
     from tests.tlsfake import client_context

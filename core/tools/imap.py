@@ -39,8 +39,23 @@ READ_COMMANDS = frozenset({"SEARCH", "FETCH"})
 FETCH_ATOMS = frozenset(
     {"UID", "RFC822.SIZE", "FLAGS", "INTERNALDATE", "ENVELOPE", "BODYSTRUCTURE"}
 )
-_PEEK = re.compile(r"(?:BODY|BINARY)\.PEEK\[[^\]]*\](?:<\d+(?:\.\d+)?>)?", re.IGNORECASE)
-_SEARCH_OK = re.compile(r"[A-Za-z0-9:*,.\-\s]+")
+# Strict section grammar: [], [HEADER], [TEXT], [n(.n)*], [n.MIME], [n.HEADER|TEXT],
+# [HEADER.FIELDS (atoms)], [HEADER.FIELDS.NOT (atoms)]; atoms are [A-Za-z0-9-] only.
+_ATOMS = r"\((?:[A-Za-z0-9-]+)(?: [A-Za-z0-9-]+)*\)"
+_SECTION = (
+    r"(?:"
+    r"|(?:\d+(?:\.\d+)*\.)?(?:HEADER|TEXT)"
+    r"|\d+(?:\.\d+)*(?:\.MIME)?"
+    rf"|(?:\d+(?:\.\d+)*\.)?HEADER\.FIELDS(?:\.NOT)? {_ATOMS}"
+    r")"
+)
+_PEEK = re.compile(
+    rf"(?:BODY|BINARY)\.PEEK\[{_SECTION}\](?:<\d+(?:\.\d+)?>)?", re.IGNORECASE | re.ASCII
+)
+_SEARCH_OK = re.compile(r"[A-Za-z0-9:*,.\- ]+", re.ASCII)  # literal space only, no CR/LF
+_CONTROL = ("\r", "\n", "\0")
+# Raw clients live here, keyed by an opaque token; the wrapper holds only the token.
+_CLIENTS: dict[object, Any] = {}
 
 
 def quote(name: str) -> str:
@@ -55,6 +70,8 @@ def fetch_items_allowed(spec: str) -> bool:
     ``BODY.PEEK[...]`` / ``BINARY.PEEK[...]``. Anything else (RFC822, RFC822.TEXT,
     ``BODY[...]``, ``BINARY[...]``, macros like ALL/FULL) is refused."""
     text = spec.strip()
+    if any(c in text for c in _CONTROL):
+        return False
     if text.startswith("(") and text.endswith(")"):
         text = text[1:-1]
     if not text.strip():
@@ -72,25 +89,37 @@ class ReadOnlyViolation(RuntimeError):
 class ReadOnlyClient:
     """Only LOGIN, EXAMINE, UID SEARCH, UID FETCH (allow-listed, PEEK only) and LOGOUT.
 
-    The raw client lives in a closure: no attribute of this object reaches it, so nothing
-    outside the wrapper can call STORE/COPY/APPEND or a non-PEEK fetch on it.
+    The raw client sits in a module-private registry keyed by an opaque token; this object
+    holds only the token (no closure, no attribute reaches the client). Every argument of
+    every command is refused if it contains CR, LF or NUL, so nothing can be smuggled as
+    an extra command line. This guards against mistakes, not against code running in the
+    same process (which could import the module and read the registry).
     """
 
-    __slots__ = ("_call",)
+    __slots__ = ("_token",)
 
     def __init__(self, client: Any) -> None:
-        def call(op: str, *args: Any) -> Any:
-            if op == "login":
-                return client.login(*args)
-            if op == "examine":
-                return client.select(*args, readonly=True), client.untagged_responses
-            if op == "uid":
-                return client.uid(*args)
-            if op == "logout":
-                return client.logout()
-            raise ReadOnlyViolation(f"{op} is not allowed (read-only)")
+        token = object()
+        _CLIENTS[token] = client
+        object.__setattr__(self, "_token", token)
 
-        object.__setattr__(self, "_call", call)
+    def _call(self, op: str, *args: Any) -> Any:
+        for a in args:
+            if any(c in str(a) for c in _CONTROL):
+                raise ReadOnlyViolation("control characters are not allowed")
+        client = _CLIENTS.get(object.__getattribute__(self, "_token"))
+        if client is None:
+            raise ReadOnlyViolation("client is closed")
+        if op == "login":
+            return client.login(*args)
+        if op == "examine":
+            return client.select(*args, readonly=True), client.untagged_responses
+        if op == "uid":
+            return client.uid(*args)
+        if op == "logout":
+            _CLIENTS.pop(object.__getattribute__(self, "_token"), None)
+            return client.logout()
+        raise ReadOnlyViolation(f"{op} is not allowed (read-only)")
 
     def __setattr__(self, name: str, value: Any) -> None:
         raise ReadOnlyViolation("read-only client")
@@ -106,13 +135,15 @@ class ReadOnlyClient:
         return int(validity)
 
     def uid(self, command: str, *args: str) -> tuple[str, list[Any]]:
+        if any(c in str(x) for x in (command, *args) for c in _CONTROL):
+            raise ReadOnlyViolation("control characters are not allowed")
         cmd = str(command).strip().upper()
         if cmd not in READ_COMMANDS:
             raise ReadOnlyViolation(f"UID {cmd} is not allowed (read-only)")
         if cmd == "SEARCH" and not all(_SEARCH_OK.fullmatch(str(a)) for a in args):
             raise ReadOnlyViolation("SEARCH arguments not allowed")
         if cmd == "FETCH":
-            if len(args) != 2 or not re.fullmatch(r"[0-9:*,]+", str(args[0])):
+            if len(args) != 2 or not re.fullmatch(r"[0-9:*,]+", str(args[0]), re.ASCII):
                 raise ReadOnlyViolation("FETCH needs a UID set and items")
             if not fetch_items_allowed(str(args[1])):
                 raise ReadOnlyViolation("FETCH items not allowed (read-only, PEEK only)")

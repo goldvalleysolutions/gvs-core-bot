@@ -173,7 +173,7 @@ def _smtp_send(cfg: dict[str, str], msg: EmailMessage) -> None:
 
     port = int(cfg["port"] or "587")
     with mailnet.smtp_open(
-        cfg["host"], port, 10, require_tls=bool(cfg["user"]), check=False
+        cfg["host"], port, 10, require_tls=bool(cfg["user"]), check=True
     ) as client:
         if cfg["user"]:
             client.login(cfg["user"], cfg["password"])

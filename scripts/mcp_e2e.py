@@ -37,6 +37,28 @@ from tests.mcp_helpers import (  # noqa: E402
     set_mcp_access_http,
 )
 
+RELAY_PY = """
+import socket, sys, threading
+up = (sys.argv[1], int(sys.argv[2]))
+srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(("0.0.0.0", 25)); srv.listen(8)
+def pipe(a, b):
+    try:
+        while data := a.recv(65536):
+            b.sendall(data)
+    except OSError:
+        pass
+    finally:
+        for s in (a, b):
+            try: s.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+while True:
+    c, _ = srv.accept()
+    u = socket.create_connection(up)
+    threading.Thread(target=pipe, args=(c, u), daemon=True).start()
+    threading.Thread(target=pipe, args=(u, c), daemon=True).start()
+"""
+
 
 def wait_health(url: str, timeout: int) -> None:
     deadline = time.time() + timeout
@@ -69,6 +91,13 @@ def main() -> int:
     # 60 requests/minute/token limit (core/services/mcp.py RATE_PER_MINUTE)
     mcp_url = f"{base}/mcp/"
 
+    # email.send runs the SMTP host/port check (ports 465/587/25 only, private hosts only
+    # with MAIL_ALLOW_PRIVATE_HOSTS=1). The fake sink listens on a random host port, so a
+    # tiny relay container (same image, root only to bind :25) forwards relay:25 to it on a
+    # private Docker network; only this e2e container gets the private-host opt-in.
+    net, relay = f"{name}-net", f"{name}-relay"
+    smtp_host, smtp_port = (relay, 25) if use_docker else (args.smtp_host, smtp.port)
+
     def run(cmd: list[str]) -> None:
         if use_docker:
             subprocess.run(cmd, check=True)
@@ -77,6 +106,14 @@ def main() -> int:
         return json.loads(call_tool(mcp_url, token, "get_request", {"id": aid}))
 
     try:
+        run(["docker", "network", "create", net])
+        run(
+            [
+                "docker", "run", "-d", "--name", relay, "--network", net, "--user", "0",
+                "--add-host=host.docker.internal:host-gateway", "--entrypoint", "python",
+                args.image, "-c", RELAY_PY, args.smtp_host, str(smtp.port),
+            ]
+        )  # fmt: skip
         run(
             [
                 "docker",
@@ -84,6 +121,10 @@ def main() -> int:
                 "-d",
                 "--name",
                 name,
+                "--network",
+                net,
+                "-e",
+                "MAIL_ALLOW_PRIVATE_HOSTS=1",
                 "-p",
                 f"127.0.0.1:{args.port}:8080",
                 "-v",
@@ -98,8 +139,8 @@ def main() -> int:
         http = complete_setup_http(
             base,
             smtp={
-                "SMTP_HOST": args.smtp_host,
-                "SMTP_PORT": str(smtp.port),
+                "SMTP_HOST": smtp_host,
+                "SMTP_PORT": str(smtp_port),
                 "SMTP_FROM": "bot@example.com",
             },
         )
@@ -206,7 +247,9 @@ def main() -> int:
     finally:
         smtp.close()
         if use_docker:
-            subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True)
+            for c in (name, relay):
+                subprocess.run(["docker", "rm", "-f", c], check=False, capture_output=True)
+            subprocess.run(["docker", "network", "rm", net], check=False, capture_output=True)
             subprocess.run(["docker", "volume", "rm", vol], check=False, capture_output=True)
 
 
