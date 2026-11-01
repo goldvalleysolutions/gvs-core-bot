@@ -12,9 +12,10 @@ from core.admin.users import POLICIES, policy_fields
 from core.auth import csrf
 from core.llm.check import resolve, test_model
 from core.sdk.wizard import BASE_STEPS as CORE_STEP_NAMES
-from core.setup.catalog import DEFAULT_ADMIN_USERNAME, smtp_fields
+from core.setup.catalog import DEFAULT_ADMIN_USERNAME
 from core.setup.llm_step import model_form, setup_model_post
 from core.setup.llm_step import router as llm_router
+from core.setup.mail_step import IMAP_SECRETS, apply_preset, connection_test, mail_fields
 from core.setup.middleware import SETUP_PATH
 from core.store.db import MIN_PASSWORD, password_problem
 from core.tools.builtins import EMAIL_CONNECTOR, EMAIL_SECRETS, email_enabled
@@ -30,7 +31,11 @@ BASE_STEPS: tuple[str, ...] = (
 )
 SELF_TEST_STEP = "Check that everything works"
 STEPS = ("bot_admin", "access", "model", "connectors", "wizard", "self_test")
-CONNECTOR_LABELS: dict[str, str] = {"smtp": "email (mail server)"}
+CONNECTOR_LABELS: dict[str, str] = {"smtp": "email (mail server)", "imap": "mail account (IMAP)"}
+
+
+def _has_imap(manifest: dict[str, Any] | None) -> bool:
+    return "imap" in ((manifest or {}).get("connectors") or {})
 
 
 def _plain(name: str) -> str:
@@ -160,7 +165,11 @@ def _admin_form(token: str, *, email: str = "", error: str = "") -> str:
 
 
 @router.get(SETUP_PATH, response_class=HTMLResponse)
-def setup_page(request: Request) -> Response:
+def setup_page(
+    request: Request,
+    mail_values: dict[str, str] | None = None,
+    tested: list[tuple[bool, str]] | None = None,
+) -> Response:
     state = request.app.state
     if state.is_configured():
         return RedirectResponse("/", status_code=303)
@@ -190,11 +199,18 @@ def setup_page(request: Request) -> Response:
         form = model_form(token, store=store)
     elif step == "connectors":
         fields = []
+        if _has_imap(manifest) and "smtp" not in setup_connectors(manifest):
+            fields.append("<h2>Mail account</h2>")
+            fields.append(mail_fields(mail_values, with_imap=True, results=tested))
         for name, conn in setup_connectors(manifest).items():
             fields.append(f"<h2>{esc(_plain(name).capitalize())}</h2>")
             secrets = conn["secrets"]
+            if name == "imap":
+                continue  # shown inside the mail account block
             if secrets and all(item.startswith("SMTP_") for item in secrets):
-                fields.append(smtp_fields())
+                fields.append(
+                    mail_fields(mail_values, with_imap=_has_imap(manifest), results=tested)
+                )
             else:
                 for secret in secrets:
                     fields.append(labeled(secret, secret))
@@ -291,6 +307,14 @@ async def setup_post(request: Request) -> Response:
         else:
             _advance(store, "wizard" if state.loaded.get("wizard") else "self_test")
     elif current == "connectors":
+        form = apply_preset(form)
+        if form.get("action") == "test_mail":
+            tested = connection_test(form, with_imap=_has_imap(manifest))
+            store.log("setup", "mail.test", " ".join("pass" if ok else "fail" for ok, _ in tested))
+            return setup_page(request, mail_values=form, tested=tested)
+        for name in IMAP_SECRETS if _has_imap(manifest) else ():
+            if form.get(name):
+                store.put_secret(name, form[name])
         for conn in setup_connectors(manifest).values():
             for secret in conn["secrets"]:
                 if form.get(secret):

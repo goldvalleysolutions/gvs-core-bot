@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 from urllib.parse import parse_qs
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -32,6 +33,7 @@ from core.auth.users import (
 from core.llm.check import save_allowed
 from core.llm.providers import label as provider_label
 from core.llm.providers import normalize, saved_key_for, saved_peer
+from core.sdk.jobs import parse_schedule
 from core.security import client_ip
 from core.setup.catalog import DEFAULT_ADMIN_USERNAME
 from core.setup.llm_step import GATE_MESSAGE, models_json, save_model, test_json
@@ -183,6 +185,7 @@ def admin_page(
         + advanced_toggle(_open(request, "/admin/advanced"), advanced)
         + "</div>"
         + (toast(GATE_MESSAGE) if request.query_params.get("untested") else "")
+        + (toast(SCHEDULE_MESSAGE) if request.query_params.get("bad_schedule") else "")
         + f"<p class=muted>Provider: {esc(provider_label(saved_peer(store)))} · "
         f"model: {esc(store.get_setting('llm_model'))} · "
         f"cap: ${esc(store.spend_cap())} · spent: ${esc(round(store.spent_usd(), 4))}</p>"
@@ -198,6 +201,7 @@ def admin_page(
             email=has_email,
             name=name,
             advanced=advanced,
+            jobs=request.app.state.jobs.status(),
         )
         + "</div>"
     )
@@ -258,6 +262,35 @@ async def admin_test_model(request: Request) -> Response:
     return await test_json(request)
 
 
+SCHEDULE_MESSAGE = (
+    "Not saved: use a time zone like America/New_York and a schedule like daily 07:00."
+)
+
+
+def save_schedules(runner: Any, store: Any, form: dict[str, str]) -> bool:
+    """Validate everything first, then save; False (nothing saved) on any bad value."""
+    tz = (form.get("timezone") or "").strip()
+    wanted = {
+        key.removeprefix("job_schedule_"): (val.strip() or "off")
+        for key, val in form.items()
+        if key.startswith("job_schedule_")
+    }
+    try:
+        if tz:
+            ZoneInfo(tz)
+        for name, spec in wanted.items():
+            if name not in runner.jobs:
+                return False
+            parse_schedule(spec)
+    except (ValueError, ZoneInfoNotFoundError):
+        return False
+    if "timezone" in form:
+        store.set_setting("timezone", tz)
+    for name, spec in wanted.items():
+        runner.set_schedule(name, spec)
+    return True
+
+
 @router.post("/admin/settings")
 async def admin_save(request: Request) -> Response:
     actor = current_actor(request)
@@ -288,6 +321,9 @@ async def admin_save(request: Request) -> Response:
     for key, value in form.items():
         if key.startswith("panel_") or key.startswith("wiz_"):
             store.set_setting(key, value)
+    bad = not save_schedules(request.app.state.jobs, store, form)
+    if bad:
+        return RedirectResponse("/admin?tab=bot&bad_schedule=1", status_code=303)
     if untested:
         return RedirectResponse("/admin?tab=model&untested=1", status_code=303)
     return RedirectResponse("/admin", status_code=303)

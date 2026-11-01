@@ -54,6 +54,13 @@ Bot `jobs` (`core.sdk.jobs.Job` in `/bot/services/*.py`) run in-process via `cor
 the bot's `timezone` setting. Schedules are editable at run time (`jobs.<name>.schedule`),
 `run_now()` triggers one on demand, a job never overlaps itself, errors are logged and never
 crash the app, and shutdown waits briefly then cancels. Do not add a second scheduler.
+The admin bot tab edits each job's schedule and the `timezone`.
+
+## Mail
+The IMAP connector (`core/tools/imap.py`) is read-only: never add flag, move, delete or
+expunge calls. The only mailbox write is `email.send`'s APPEND to Sent. Tools returning
+outside content use `untrusted=True` (`core/tools/untrusted.py`); tests use
+`tests/fakeimap.py` and `tests/fakesmtp.py`, never a real mailbox.
 
 ## Code rules
 1. **Small modules.** Core code lives in

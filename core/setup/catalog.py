@@ -189,7 +189,11 @@ def smtp_fields(values: dict[str, str] | None = None) -> str:
     bits: list[str] = []
     for name, label, placeholder, hint in SMTP_FIELDS:
         if name == "SMTP_PASSWORD":
-            bits.append(labeled(name, label, kind="password", placeholder=placeholder, hint=hint))
+            # Only echoed back after Test connection on the same form, like the model key.
+            pw = values.get(name) or None
+            bits.append(
+                labeled(name, label, kind="password", value=pw, placeholder=placeholder, hint=hint)
+            )
             continue
         default = DEFAULT_SMTP_PORT if name == "SMTP_PORT" else ""
         bits.append(

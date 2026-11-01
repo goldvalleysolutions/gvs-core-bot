@@ -73,6 +73,32 @@ def _wizard_fields(wizard: list[dict[str, Any]], store: Any) -> str:
     return "".join(bits)
 
 
+def jobs_fields(jobs: list[dict[str, Any]], store: Any) -> str:
+    """Bot timezone + one schedule field per scheduled job (only when the bot has jobs)."""
+    if not jobs:
+        return ""
+    bits = [
+        "<h2>Schedules</h2>",
+        labeled(
+            "timezone",
+            "Time zone",
+            value=store.get_setting("timezone") or "",
+            placeholder="America/New_York",
+            hint="IANA name. Blank uses the server's local time.",
+        ),
+    ]
+    for job in jobs:
+        bits.append(
+            labeled(
+                f"job_schedule_{job['name']}",
+                f"{job['name'].replace('_', ' ').capitalize()} schedule",
+                value=job.get("schedule") or "off",
+                hint="daily HH:MM, five-field cron, or off (on demand only).",
+            )
+        )
+    return "".join(bits)
+
+
 def _panel_values(panels: list[dict[str, Any]], store: Any) -> dict[str, str]:
     values: dict[str, str] = {}
     for panel in panels:
@@ -103,6 +129,7 @@ def settings_form(
     email: bool = False,
     name: str = "This bot",
     advanced: bool = True,
+    jobs: list[dict[str, Any]] | None = None,
 ) -> str:
     """Admin tabs. The Email tab and panel appear only when the bot uses email."""
     provider = store.get_setting("llm_provider") or "stub"
@@ -124,8 +151,10 @@ def settings_form(
         }
         for row in store.activity()
     ]
-    extra = _wizard_fields(wizard, store) + render_panels(
-        panels, is_gvs, values=_panel_values(panels, store)
+    extra = (
+        _wizard_fields(wizard, store)
+        + jobs_fields(jobs or [], store)
+        + render_panels(panels, is_gvs, values=_panel_values(panels, store))
     )
     email_panel = (
         (

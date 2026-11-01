@@ -19,7 +19,7 @@ from core.llm.providers import (
 from core.memory.layers import WAITING_REPLY, load_messages, save_turn, system_prompt
 from core.services.actions import queue
 from core.store import BotStore
-from core.tools.registry import Blocked, call, describe, schemas_for
+from core.tools.registry import Blocked, call, describe, get_spec, schemas_for
 
 DEFAULT_STEP_LIMIT = 6
 log = logging.getLogger("gvs.llm")
@@ -44,8 +44,6 @@ def run_turn(
     """
     tools = [n for n in allowed]
     if read_only:
-        from core.tools.registry import get_spec
-
         tools = [n for n in tools if (get_spec(n) and get_spec(n).kind == "read")]
     provider = saved_peer(store)
     model = effective_model(provider, store.get_setting("llm_model"))
@@ -99,6 +97,16 @@ def _safe_emit(
     return emit
 
 
+def _is_action(name: str) -> bool:
+    spec = get_spec(name)
+    return spec is None or spec.kind == "action"
+
+
+def _is_untrusted(name: str) -> bool:
+    spec = get_spec(name)
+    return bool(spec and spec.untrusted)
+
+
 def _turn(
     store: BotStore,
     text: str,
@@ -123,6 +131,7 @@ def _turn(
     needs_approval = set(json.loads(store.get_setting("approval_required") or "[]"))
     approvals: list[str] = []
     blocked = False
+    tainted = False  # an untrusted result is in context: actions need the owner
     reply_text = ""
     for step in range(DEFAULT_STEP_LIMIT):
         emit({"type": "thinking", "label": "Thinking" if step == 0 else "Thinking it over"})
@@ -138,7 +147,10 @@ def _turn(
         for item in reply.tool_calls:
             name, args = item.get("name", ""), item.get("args") or {}
             info = describe(name, args)
-            if name in needs_approval and name in tools:
+            gated = tainted and name in tools and _is_action(name)
+            if gated:
+                store.log(actor, "safety.untrusted_gate", f"tool={name} queued", source=source)
+            if (name in needs_approval or gated) and name in tools:
                 # Not run: queued for a bot admin. The card shows in this conversation.
                 queued = queue(
                     store,
@@ -164,6 +176,7 @@ def _turn(
             status = "done"
             try:
                 result = call(name, args, tools, store, actor, source=source)
+                tainted = tainted or _is_untrusted(name)
             except Blocked as exc:
                 blocked, status = True, "blocked"
                 result = str(exc)

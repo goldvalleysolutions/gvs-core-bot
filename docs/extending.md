@@ -76,6 +76,21 @@ stops cleanly with it (running jobs get 10 s, then are cancelled).
 | Function | `fn(ctx)` or `fn()`, sync (runs in a thread) or async; `ctx` is `JobContext(store, name, trigger)` |
 | Safety | The same job never overlaps itself; an exception is logged (`gvs.jobs`) and recorded in `jobs.<name>.last_status`, the app keeps running |
 
+## Mail (IMAP read-only + SMTP)
+
+Declare `connectors: imap: {mode: live|stub, secrets: [IMAP_HOST, IMAP_PORT, IMAP_SENT]}`
+next to `smtp` and setup shows one **Mail account** block: provider presets (Gmail, Zoho,
+Outlook/M365, other), IMAP + SMTP fields, one app password, and **Test connection**
+(IMAP login + EXAMINE, SMTP EHLO/STARTTLS/AUTH; nothing sent, nothing saved).
+`core.tools.imap.ImapConnector` reads only (EXAMINE, `UID SEARCH`, `BODY.PEEK` fetch;
+STORE/COPY/MOVE/EXPUNGE/APPEND/SELECT are refused), syncs by UID (`sync_store` keeps the
+cursor), and caps each run (500 messages, 64 KB body, 7-day window). `email.send` APPENDs a
+copy to the Sent folder when IMAP is set; that is the only mailbox write.
+Register a tool that returns outside content with `@tool(..., untrusted=True)`: its output is
+wrapped in `<untrusted>` tags and any `action` tool asked for later in the same turn waits
+for owner approval (`core/tools/untrusted.py`). Jobs with a schedule get a **Schedules**
+section (time zone + one field per job) on the admin bot tab.
+
 ## First-boot setup is core, not an extension
 Every bot starts at `/setup` until `/data` holds a configuration. The **bot admin**
 creates the bot-admin login, picks the LLM provider + model, enters the LLM key, and

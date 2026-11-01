@@ -6,6 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.tools.untrusted import tag
+
 ENTRY_POINT_GROUP = "gvs_core_bot.tools"
 BUILTIN_TOOLS: tuple[str, ...] = ("clock.now", "notes", "email.send")
 KINDS = ("read", "action")
@@ -20,6 +22,7 @@ class ToolSpec:
     expose: tuple[str, ...] = ("chat",)
     label: str = ""  # friendly activity line, e.g. "Checking business hours"
     summarize: Callable[[dict[str, Any]], str] | None = None  # safe detail, never raw args
+    untrusted: bool = False  # output is outside content: tagged, gates later actions
 
 
 _REGISTRY: dict[str, ToolSpec] = {}
@@ -32,11 +35,13 @@ def tool(
     expose: list[str] | tuple[str, ...] = ("chat",),
     label: str = "",
     summarize: Callable[[dict[str, Any]], str] | None = None,
+    untrusted: bool = False,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Register a tool. ``kind`` is ``read`` or ``action`` (AC-29).
 
     ``label`` is the friendly line shown in chat activity steps; ``summarize(args)``
     returns a short, PII-free detail. Without it only argument *names* are shown.
+    ``untrusted=True`` marks output from outside (mail, web): see ``core.tools.untrusted``.
     """
 
     if kind not in KINDS:
@@ -45,7 +50,9 @@ def tool(
     def register(fn: Callable[..., Any]) -> Callable[..., Any]:
         if name in _REGISTRY:
             raise ValueError(f"tool '{name}' is already registered")
-        _REGISTRY[name] = ToolSpec(name, fn, schema or {}, kind, tuple(expose), label, summarize)
+        _REGISTRY[name] = ToolSpec(
+            name, fn, schema or {}, kind, tuple(expose), label, summarize, untrusted
+        )
         return fn
 
     return register
@@ -119,4 +126,6 @@ def call(
         raise Blocked(f"tool '{name}' is not registered")
     result = spec.fn(store=store, actor=actor, source=source, **args)
     store.log(actor, "tool_call", f"tool={name} result=ok", source=source)
+    if spec.untrusted:
+        return tag(str(result), name)
     return str(result)
