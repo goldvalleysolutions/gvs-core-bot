@@ -14,7 +14,14 @@ import urllib.error
 from typing import Any
 
 from core.llm.base import LLMAdapter, Message, get_adapter
-from core.llm.providers import adapter_spec, label, normalize, saved_peer
+from core.llm.providers import (
+    adapter_spec,
+    effective_model,
+    label,
+    normalize,
+    saved_key_for,
+    saved_peer,
+)
 
 TOKEN_TTL_S = 15 * 60
 _HMAC_NAME = "MODEL_TEST_HMAC"  # secret *name* in the encrypted store
@@ -33,9 +40,17 @@ def resolve(form: dict[str, str], store: Any) -> dict[str, str]:
     return {
         "provider": peer,
         "preset": peer,
-        "model": (form.get("model") or "").strip() or store.get_setting("llm_model") or "",
-        "api_key": (form.get("api_key") or "").strip() or store.get_secret("LLM_API_KEY") or "",
+        "model": effective_model(peer, _model(form, store, peer)),
+        "api_key": (form.get("api_key") or "").strip() or saved_key_for(store, peer),
     }
+
+
+def _model(form: dict[str, str], store: Any, peer: str) -> str:
+    """Typed model, else the saved one only when it belongs to this provider."""
+    typed = (form.get("model") or "").strip()
+    if typed or peer != saved_peer(store):
+        return typed
+    return store.get_setting("llm_model") or ""
 
 
 def build_adapter(provider: str, preset: str = "", api_key: str = "") -> LLMAdapter:
@@ -94,7 +109,7 @@ def save_allowed(store: Any, form: dict[str, str], *, keep_saved: bool) -> bool:
     typed = (form.get("api_key") or "").strip()
     unchanged = (
         values["provider"] == saved_peer(store)
-        and values["model"] == (store.get_setting("llm_model") or "")
+        and values["model"] == effective_model(saved_peer(store), store.get_setting("llm_model"))
         and (not typed or typed == (store.get_secret("LLM_API_KEY") or ""))
     )
     if keep_saved and unchanged:

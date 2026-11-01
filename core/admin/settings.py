@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from core.llm.providers import effective_model, key_peer, normalize
 from core.sdk.admin_panel import render_panels
 from core.setup.catalog import model_buttons, model_fields, smtp_fields
 from core.ui.approvals import decisions_table
@@ -106,9 +107,9 @@ def settings_form(
     """Admin tabs. The Email tab and panel appear only when the bot uses email."""
     provider = store.get_setting("llm_provider") or "stub"
     preset = store.get_setting("llm_preset") or "openrouter"
-    model = store.get_setting("llm_model") or "stub"
+    model = effective_model(normalize(provider, preset), store.get_setting("llm_model"))
     cap = store.get_setting("spend_cap") or "25"
-    key_saved = bool(store.get_secret("LLM_API_KEY"))
+    key_for = key_peer(store)
     allow = ", ".join(store.allowlist())
     smtp = {
         name: store.get_secret(name) or ""
@@ -163,7 +164,8 @@ def settings_form(
             preset,
             model,
             cap,
-            key_saved=key_saved,
+            key_saved=bool(key_for),
+            key_for=key_for,
             models_url=ADMIN_MODELS_URL,
             reveal_url=ADMIN_KEY_URL,
         )

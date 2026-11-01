@@ -156,6 +156,11 @@
 
     function fill(ids, keepModel) {
       var current = model.value;
+      // Blank model: the provider's recommended (first suggested) id, as the server uses.
+      if (!current && ids.length) {
+        var rec = suggested()[0];
+        current = rec || ids[0];
+      }
       if (!keepModel && ids.length && ids.indexOf(current) < 0) current = ids[0];
       var all = ids.indexOf(current) < 0 && current ? [current].concat(ids) : ids;
       setOptions(list, all);
@@ -178,6 +183,9 @@
       var peer = provider.value;
       var keyWrap = document.getElementById("api-key-wrap");
       if (keyWrap) keyWrap.hidden = peer === "stub";
+      document.querySelectorAll("[data-env-key-hint]").forEach(function (el) {
+        el.hidden = el.getAttribute("data-env-key-hint") !== peer;
+      });
       fill(suggested(), keepModel);
       if (peer === "stub" || !url || !window.fetch || !form) { say(""); return; }
       var typed = key && key.value ? "typed:" + key.value.length : "saved";
@@ -211,7 +219,9 @@
     }
     provider.addEventListener("change", function () {
       // A key belongs to one provider: never send it to the next one's list endpoint.
+      // This also drops a saved key revealed with the eye, so it is never "typed" here.
       if (key && key.value) key.value = "";
+      savedKeyLook(provider.value);
       load(false);
     });
     pick.addEventListener("change", function () {
@@ -219,6 +229,22 @@
       model.dispatchEvent(new Event("input"));
       showRetiring(model.value);
     });
+    /* The saved-key look (******, hint, eye reveal) only for the provider it was saved for. */
+    function savedKeyLook(peer) {
+      if (!key || !key.hasAttribute("data-key-for")) return;
+      var here = key.getAttribute("data-key-for") === peer;
+      key.placeholder = here ? "******" : "";
+      if (here) key.setAttribute("data-reveal-url", key.getAttribute("data-reveal-base") + "?provider=" + encodeURIComponent(peer));
+      else key.removeAttribute("data-reveal-url");
+      if (key.type === "text") {
+        key.type = "password";
+        var eye = document.querySelector("[data-password-toggle=api_key]");
+        if (eye) { eye.setAttribute("aria-pressed", "false"); eye.setAttribute("aria-label", "Show key"); }
+      }
+      var p = key.closest("p");
+      var note = p && p.querySelector("small.hint");
+      if (note) note.textContent = key.getAttribute(here ? "data-hint-saved" : "data-hint-new") || "";
+    }
     if (key) key.addEventListener("change", function () { load(true); });
     load(true);
   }

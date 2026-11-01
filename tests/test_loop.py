@@ -111,11 +111,15 @@ def test_key_masked_in_admin(tmp_path: Path) -> None:
     client = app_client(SAMPLE_BOT, tmp_path / "data")
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
-    html_post(client, "/admin/settings", {"api_key": "key-abcdef1234"})
+    store = client.app.state.store
+    store.set_setting("llm_provider", "openrouter")
+    store.put_secret("LLM_API_KEY", "key-abcdef1234")
     text = client.get("/admin").text
     assert "1234" not in text and "API key:" not in text
-    assert "placeholder='******'" in text and "data-reveal-url='/admin/api-key'" in text
-    shown = client.get("/admin/api-key")
+    assert "placeholder='******'" in text
+    assert "data-reveal-url='/admin/api-key?provider=openrouter'" in text
+    assert client.get("/admin/api-key").json() == {"key": ""}  # provider must be named
+    shown = client.get("/admin/api-key?provider=openrouter")
     assert shown.json() == {"key": "key-abcdef1234"}
     assert shown.headers["cache-control"] == "no-store"
     client.cookies.clear()

@@ -170,6 +170,8 @@ def test_admin_tab_masks_saved_key_and_gates_changes(tmp_path: Path) -> None:
     c = TestClient(create_app(make_settings(SAMPLE_BOT, data)), follow_redirects=False)
     complete_setup(c)
     store = c.app.state.store
+    store.set_setting("llm_provider", "openrouter")  # the saved key belongs to OpenRouter
+    store.set_setting("llm_model", "a/b")
     store.put_secret("LLM_API_KEY", SECRET)
     html_post(c, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     page = c.get("/admin").text
@@ -178,7 +180,7 @@ def test_admin_tab_masks_saved_key_and_gates_changes(tmp_path: Path) -> None:
     # Untested change: not saved, sent back to the Model tab with the gate message.
     resp = html_post(c, "/admin/settings", {"provider": "openrouter", "model": "x/y"})
     assert "untested=1" in resp.headers["location"]
-    assert saved_peer(store) == "stub"
+    assert store.get_setting("llm_model") == "a/b"
     token = html_post(c, "/admin/test-model", {"provider": "openrouter", "model": "x/y"}).json()[
         "token"
     ]

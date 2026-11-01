@@ -74,6 +74,20 @@ def llm_max_tokens_env(env: dict[str, str] | None = None) -> str | None:
     return env.get("GVS_LLM_MAX_TOKENS")
 
 
+PROVIDER_KEY_ENV: dict[str, str] = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "xai": "XAI_API_KEY",
+}
+
+
+def provider_keys_in_env(env: dict[str, str] | None = None) -> set[str]:
+    """Peers whose API key env var is set (non-blank). Presence only; never the value."""
+    env = os.environ if env is None else env
+    return {peer for peer, var in PROVIDER_KEY_ENV.items() if (env.get(var) or "").strip()}
+
+
 def load_settings(env: dict[str, str] | None = None) -> Settings:
     """Build ``Settings`` from environment variables."""
     env = dict(os.environ) if env is None else env

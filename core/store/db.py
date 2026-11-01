@@ -86,6 +86,9 @@ class BotStore(ConversationsMixin, ApprovalsMixin):
         self._migrate_mcp_tokens()
         self._migrate_conversations()
         self._migrate_approvals()
+        from core.llm.providers import backfill_key_peer
+
+        backfill_key_peer(self)  # upgraded bots: bind the saved key to its provider
         if self.get_setting("bot_id") is None:
             self.set_setting("bot_id", str(uuid.uuid4()))
             self.set_setting("configured", "0")

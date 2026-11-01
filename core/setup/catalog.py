@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 
 from core.llm.providers import PEER_IDS, PEERS, normalize, suggestions
+from core.llm.providers import label as peer_label
 from core.llm.retiring import REPLACEMENTS, RETIRING_MODELS, model_label, retiring_hint
 from core.ui.html import esc, labeled, select_field
 
@@ -73,6 +74,22 @@ def _options(names: list[str], current: str) -> str:
     )
 
 
+SAVED_KEY_HINT = "A key is saved. Click the eye to show it; type a new one to replace it."
+NEW_KEY_HINT = "Stored encrypted. Never shown again after saving."
+
+
+def _env_key_hints(env_peers: frozenset[str] | set[str], peer: str) -> str:
+    """One hint per provider whose key env var is set (presence only, never the value);
+    ``bot.js`` shows the one for the selected provider."""
+    return "".join(
+        f"<small class=hint data-env-key-hint={esc(p)}{'' if p == peer else ' hidden'}>"
+        f"A key for {esc(peer_label(p))} is set on this computer, but setup still needs you to "
+        "paste it here.</small>"
+        for p in sorted(env_peers)
+        if p in PEER_IDS and p != "stub"
+    )
+
+
 def model_fields(
     provider: str = "openrouter",
     preset: str = "",
@@ -84,6 +101,8 @@ def model_fields(
     token: str = "",
     models_url: str = "",
     reveal_url: str = "",
+    env_peers: frozenset[str] | set[str] = frozenset(),
+    key_for: str = "",
 ) -> str:
     """Select model provider (peers), Choose a model (live list) or type an id, key, cap.
 
@@ -97,13 +116,20 @@ def model_fields(
     if not model:
         model = suggestions(peer)[0]
     hide_key = " hidden" if peer == "stub" else ""
-    placeholder = "******" if key_saved else ""
-    reveal = f"data-reveal-url='{esc(reveal_url)}' " if key_saved and reveal_url else ""
-    key_hint = (
-        "A key is saved. Click the eye to show it; type a new one to replace it."
-        if key_saved
-        else "Stored encrypted. Never shown again after saving."
-    )
+    # The saved-key look (******, hint, reveal) only for the provider it was saved for;
+    # bot.js switches it on provider change (data-key-for, data-reveal-base).
+    key_for = key_for or (peer if key_saved else "")
+    here = bool(key_saved) and key_for == peer
+    placeholder = "******" if here else ""
+    reveal = ""
+    if key_saved and reveal_url:
+        reveal = (
+            f"data-key-for='{esc(key_for)}' data-reveal-base='{esc(reveal_url)}' "
+            f"data-hint-saved='{esc(SAVED_KEY_HINT)}' data-hint-new='{esc(NEW_KEY_HINT)}' "
+        )
+        if here:
+            reveal += f"data-reveal-url='{esc(reveal_url)}?provider={esc(peer)}' "
+    key_hint = SAVED_KEY_HINT if here else NEW_KEY_HINT
     return (
         f"<script type=application/json id=model-catalog>{catalog_json()}</script>"
         + f"<script type=application/json id=model-retiring>{retiring_json()}</script>"
@@ -134,6 +160,7 @@ def model_fields(
             hint=key_hint,
             toggle_label="key",
         )
+        + _env_key_hints(env_peers, peer)
         + "</div>"
         + f"<input type=hidden name=model_token id=model_token value='{esc(token)}'>"
         + labeled("spend_cap", "Monthly spending limit (USD)", value=spend_cap)
