@@ -168,10 +168,7 @@ def _turn(
             results.append(Message("tool", result, tool_call_id=str(item.get("id") or "")))
         # One assistant turn holding the reply text and every call, then one result per
         # call, so adapters can pair results with calls (Anthropic tool_use_id).
-        names = ", ".join(str(c.get("name", "")) for c in reply.tool_calls)
-        messages.append(
-            Message("assistant", reply.text or f"tool {names}", tool_calls=tuple(reply.tool_calls))
-        )
+        messages.append(Message("assistant", reply.text, tool_calls=tuple(reply.tool_calls)))
         messages.extend(results)
         reply_text = reply.text
         if queued_only:

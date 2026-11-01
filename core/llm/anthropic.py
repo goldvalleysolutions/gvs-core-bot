@@ -7,7 +7,7 @@ import urllib.request
 from typing import Any
 
 from core.llm.base import Message, Reply, Usage
-from core.llm.openai_compat import wire_name
+from core.llm.openai_compat import wire_name, wire_names
 
 ADAPTER_NAME = "anthropic"
 BASE_URL = "https://api.anthropic.com/v1"
@@ -44,8 +44,13 @@ def _wire_tool(tool: dict[str, Any]) -> dict[str, Any]:
 
 def _wire_messages(messages: list[Message]) -> list[dict[str, Any]]:
     """Core turns -> Anthropic turns: tool calls as ``tool_use`` blocks, results as
-    ``tool_result`` blocks in a user turn (matched by id). Same-role turns are merged."""
+    ``tool_result`` blocks in a user turn (matched by id). Same-role turns are merged.
+
+    A tool turn becomes a ``tool_result`` only when its id matches a ``tool_use`` sent in
+    the assistant turn just before it; otherwise it is plain text, so the API never sees
+    an unpaired result."""
     out: list[dict[str, Any]] = []
+    open_ids: set[str] = set()  # tool_use ids still waiting for their result
     for m in messages:
         if m.role == "system":
             continue
@@ -62,14 +67,20 @@ def _wire_messages(messages: list[Message]) -> list[dict[str, Any]]:
                 }
                 for c in m.tool_calls
             ]
-        elif m.role == "tool" and m.tool_call_id:
+            open_ids = {str(c["id"]) for c in m.tool_calls}
+        elif m.role == "tool" and m.tool_call_id and m.tool_call_id in open_ids:
             role = "user"
+            open_ids.discard(m.tool_call_id)
             blocks = [{"type": "tool_result", "tool_use_id": m.tool_call_id, "content": m.content}]
-        elif m.role == "tool":  # no id (e.g. approval follow-up): plain context
+        elif m.role == "tool":  # no id, or no matching tool_use: plain context
             role, blocks = "user", [{"type": "text", "text": f"[tool result] {m.content}"}]
         else:
             role = "assistant" if m.role == "assistant" else "user"
-            blocks = [{"type": "text", "text": m.content or "(empty)"}]
+            text = m.content
+            if not text and m.tool_calls:
+                text = "tool " + ", ".join(str(c.get("name", "")) for c in m.tool_calls)
+            blocks = [{"type": "text", "text": text or "(empty)"}]
+            open_ids = set()
         if out and out[-1]["role"] == role:
             out[-1]["content"].extend(blocks)
         else:
@@ -113,7 +124,7 @@ class AnthropicAdapter:
         }
         if system:
             body["system"] = system
-        names = {wire_name(t["name"]): t["name"] for t in tools}
+        names = wire_names(tools)
         if tools:
             body["tools"] = [_wire_tool(t) for t in tools]
         data = self._request("/messages", body)

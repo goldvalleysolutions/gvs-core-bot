@@ -54,6 +54,10 @@ def _error(url: str, code: int, body: dict[str, Any]) -> urllib.error.HTTPError:
 class FakeProviders:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str]] = []  # (peer, path); never the key
+        # Optional scripted Anthropic /messages replies (tool_use, then end_turn, ...);
+        # every /messages request body is kept for asserts (bodies hold no key).
+        self.anthropic_script: list[dict[str, Any]] = []
+        self.anthropic_bodies: list[dict[str, Any]] = []
 
     def urlopen(self, request: Any, timeout: float | None = None) -> _Resp:
         url = request.full_url if hasattr(request, "full_url") else str(request)
@@ -74,6 +78,10 @@ class FakeProviders:
         if body.get("model") == BAD_MODEL:
             raise _error(url, 404, {"error": {"message": "model not found"}})
         if peer == "anthropic":
+            self.anthropic_bodies.append(body)
+        if peer == "anthropic" and self.anthropic_script:
+            out = self.anthropic_script.pop(0)
+        elif peer == "anthropic":
             out = {"content": [{"type": "text", "text": REPLY}], "usage": {}}
         else:
             out = {"choices": [{"message": {"content": REPLY}}], "usage": {}}
