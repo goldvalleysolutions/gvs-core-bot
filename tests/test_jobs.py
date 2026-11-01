@@ -57,7 +57,9 @@ def test_schedule_fires_once_and_setting_override() -> None:
     calls: list[str] = []
     clock = [datetime(2026, 11, 2, 6, 58, tzinfo=NY)]
     store = FakeStore(timezone="America/New_York")
-    runner = _runner(store, [Job("brief", lambda ctx: calls.append(ctx.trigger), "daily 07:00")], clock)
+    runner = _runner(
+        store, [Job("brief", lambda ctx: calls.append(ctx.trigger), "daily 07:00")], clock
+    )
 
     async def go() -> None:
         await runner.start()

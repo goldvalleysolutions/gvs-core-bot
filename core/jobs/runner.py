@@ -77,14 +77,16 @@ class JobRunner:
         for name in self.jobs:
             spec = self.schedule(name)
             nxt = next_run(spec, self._now(tz))
-            rows.append({
-                "name": name,
-                "schedule": spec or "off",
-                "next_run": nxt.isoformat() if nxt else None,
-                "running": self.is_running(name),
-                "last_run": self.store.get_setting(f"{SETTING_PREFIX}{name}.last_run"),
-                "last_status": self.store.get_setting(f"{SETTING_PREFIX}{name}.last_status"),
-            })
+            rows.append(
+                {
+                    "name": name,
+                    "schedule": spec or "off",
+                    "next_run": nxt.isoformat() if nxt else None,
+                    "running": self.is_running(name),
+                    "last_run": self.store.get_setting(f"{SETTING_PREFIX}{name}.last_run"),
+                    "last_status": self.store.get_setting(f"{SETTING_PREFIX}{name}.last_status"),
+                }
+            )
         return rows
 
     # running ----------------------------------------------------------------

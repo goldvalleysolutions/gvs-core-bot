@@ -30,11 +30,11 @@ from core.auth.users import (
     set_session_cookie,
 )
 from core.config import ManifestError, Settings, load_manifest, load_settings
+from core.jobs import JobRunner
 from core.llm import stub
 from core.loop.agent import follow_up
 from core.loop.stream import sse_response
 from core.mcp import mount_mcp
-from core.jobs import JobRunner
 from core.plugins import load_bot
 from core.sdk.service import is_public, is_user_level
 from core.security import SecurityHeadersMiddleware, client_ip
@@ -153,7 +153,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     store = BotStore(settings.data_dir)
     loaded: dict[str, Any] = {
-        "manifest": None, "routers": [], "jobs": [], "wizard": [], "panels": []
+        "manifest": None,
+        "routers": [],
+        "jobs": [],
+        "wizard": [],
+        "panels": [],
     }
     plugin_error: str | None = None
     if settings.bot_manifest.exists():
