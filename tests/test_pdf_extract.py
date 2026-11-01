@@ -205,7 +205,11 @@ def test_hostile_input_finishes_or_refuses_in_time(case: str) -> None:
 
 def test_bomb_is_refused_loudly() -> None:
     bomb = make_pdf(b"BT (" + b"A" * (40 * 1024 * 1024) + b") Tj ET")
-    with pytest.raises(PdfExtractTooLarge, match=r"'bomb.pdf'.*32 MB"):
+    with pytest.raises(
+        PdfExtractTooLarge,
+        match=r"^Could not read 'bomb.pdf': it is too large to process. "
+        r"Try a smaller file, or split it into parts.$",
+    ):
         extract_pdf_text(bomb, name="bomb.pdf")
 
 
@@ -235,7 +239,10 @@ def test_timeout_refuses_kills_and_reaps(caplog: pytest.LogCaptureFixture) -> No
     with pytest.raises(PdfExtractTimeout) as err:
         extract_pdf_text(SLOW, timeout=0.5, name="slow-manual.pdf")
     assert time.monotonic() - start < 4.0
-    assert "slow-manual.pdf" in str(err.value) and "too long" in str(err.value)
+    assert str(err.value) == (
+        "Could not read 'slow-manual.pdf': it is too large or complex to process. "
+        "Try a smaller file, or split it into parts."
+    )
     assert "slow-manual.pdf" in caplog.text and "((" not in caplog.text
     assert _zombies() == []
 
@@ -243,7 +250,7 @@ def test_timeout_refuses_kills_and_reaps(caplog: pytest.LogCaptureFixture) -> No
 def test_cpu_rlimit_kills_the_child() -> None:
     # Wall timeout far away: the 1 s RLIMIT_CPU in the child is what stops it.
     start = time.monotonic()
-    with pytest.raises(PdfExtractTimeout, match="time or memory"):
+    with pytest.raises(PdfExtractTimeout, match="too large or complex"):
         _cpu_only(SLOW)
     assert time.monotonic() - start < 10.0
     assert _zombies() == []
@@ -388,3 +395,72 @@ def test_busy_refusal_when_saturated(
 def test_in_process_parser_is_not_exported() -> None:
     for helper in ("pdf_text", "parse_cmap", "no_surrogates", "CMap", "Budget"):
         assert not hasattr(core.pdf, helper), helper
+
+
+# --- round 2: cancelled async calls keep their slot; user messages; stream cap ---------
+
+
+def _live_workers() -> int:
+    n = 0
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            cmd = (entry / "cmdline").read_bytes().split(b"\0")
+            stat = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+        except OSError:
+            continue
+        if b"core.pdf.worker" in cmd and stat[1] == str(os.getpid()) and stat[0] != "Z":
+            n += 1
+    return n
+
+
+def test_cancelled_async_calls_keep_their_slots(
+    two_slots: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "BUSY_WAIT", 0.1)
+
+    async def cancel_two() -> None:
+        tasks = [
+            asyncio.create_task(extract_pdf_text_async(SLOW, timeout=2.0, name="s.pdf"))
+            for _ in range(2)
+        ]
+        await asyncio.sleep(0.5)
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    asyncio.run(cancel_two())
+    assert _live_workers() == 2  # orphaned children still running...
+    with pytest.raises(PdfExtractBusy):  # ...so they still hold both slots
+        extract_pdf_text(SLOW, timeout=2.0, name="new.pdf")
+    assert _live_workers() <= 2
+    deadline = time.monotonic() + 10
+    while not runner._slots.acquire(blocking=False):  # freed once the children end
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    runner._slots.release()
+    assert _live_workers() == 0 and _zombies() == []
+
+
+def test_message_per_error_type(probe: None) -> None:
+    with pytest.raises(PdfExtractError) as err:
+        extract_pdf_text(b"FAIL", name="x.pdf")
+    assert type(err.value) is PdfExtractError
+    assert str(err.value) == (
+        "Could not read 'x.pdf': the file looks damaged or isn't a standard PDF. "
+        "Try saving or exporting it as a PDF again and re-upload it."
+    )
+    with pytest.raises(PdfExtractError, match=r"^Could not read this PDF: "):
+        extract_pdf_text(b"FAIL")
+
+
+def test_stream_cap_is_a_silent_cutoff() -> None:
+    from core.pdf.extract import MAX_STREAMS
+
+    body = b"".join(
+        b"%d 0 obj << >>\nstream\nq Q\nendstream\nendobj\n" % i for i in range(MAX_STREAMS)
+    )
+    late = b"9999 0 obj << >>\nstream\nBT (after the cap) Tj ET\nendstream\nendobj\n"
+    assert "after the cap" not in pdf_text(b"%PDF-1.4\n" + body + late)
+    assert "after the cap" in pdf_text(b"%PDF-1.4\n" + late)

@@ -36,7 +36,11 @@ _pool = ThreadPoolExecutor(max_workers=MAX_CHILDREN, thread_name_prefix="pdf")
 
 
 def set_max_children(n: int) -> None:
-    """Change how many extraction children may run at once (process-wide)."""
+    """Change how many extraction children may run at once (process-wide).
+
+    Call it at startup (or in tests) only, before any extraction runs: calls already
+    holding a slot of the old limit release it to the old semaphore.
+    """
     global MAX_CHILDREN, _slots, _pool
     MAX_CHILDREN = max(1, int(n))
     _slots = threading.BoundedSemaphore(MAX_CHILDREN)
@@ -66,6 +70,13 @@ class PdfExtractTooLarge(PdfExtractError):
 
 def _label(name: str) -> str:
     return f"'{name}'" if name else "this PDF"
+
+
+SPLIT_HINT = "Try a smaller file, or split it into parts."
+
+
+def _too_complex(name: str) -> str:
+    return f"Could not read {_label(name)}: it is too large or complex to process. {SPLIT_HINT}"
 
 
 def _busy(name: str) -> PdfExtractBusy:
@@ -127,9 +138,7 @@ def _run(
         proc.kill()
         proc.communicate()  # reap: no zombie
         log.warning("pdf extract timed out after %.1fs: %s", timeout, name or "-")
-        raise PdfExtractTimeout(
-            f"Could not read {_label(name)}: it took too long to process.", name
-        ) from None
+        raise PdfExtractTimeout(_too_complex(name), name) from None
     except BaseException:
         proc.kill()
         proc.communicate()
@@ -140,16 +149,17 @@ def _run(
     if code == EXIT_TOO_LARGE:
         log.warning("pdf refused (inflates past cap): %s", name or "-")
         raise PdfExtractTooLarge(
-            f"Could not read {_label(name)}: it expands to more than 32 MB of data.", name
+            f"Could not read {_label(name)}: it is too large to process. {SPLIT_HINT}", name
         )
     if code < 0 or code == EXIT_MEMORY:  # killed by a signal (SIGXCPU, SIGKILL) or OOM
         log.warning("pdf extract hit a resource limit (exit %s): %s", code, name or "-")
-        raise PdfExtractTimeout(
-            f"Could not read {_label(name)}: it needs too much time or memory to process.",
-            name,
-        )
+        raise PdfExtractTimeout(_too_complex(name), name)
     log.warning("pdf extract failed (exit %s): %s", code, name or "-")
-    raise PdfExtractError(f"Could not read {_label(name)}: the file could not be parsed.", name)
+    raise PdfExtractError(
+        f"Could not read {_label(name)}: the file looks damaged or isn't a standard PDF. "
+        "Try saving or exporting it as a PDF again and re-upload it.",
+        name,
+    )
 
 
 async def extract_pdf_text_async(
@@ -169,9 +179,11 @@ async def extract_pdf_text_async(
             raise _busy(name)
         await asyncio.sleep(0.02)
     try:
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(
-            pool, lambda: _run(data, timeout=timeout, max_text=max_text, memory=memory, name=name)
-        )
-    finally:
+        fut = pool.submit(_run, data, timeout=timeout, max_text=max_text, memory=memory, name=name)
+    except BaseException:
         slots.release()
+        raise
+    # The slot is freed when the child is done, not when this coroutine ends: a
+    # cancelled caller must not free a slot while its child is still running.
+    fut.add_done_callback(lambda _f: slots.release())
+    return await asyncio.wrap_future(fut)

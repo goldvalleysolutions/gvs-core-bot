@@ -74,6 +74,8 @@ try:
     # text = extract_pdf_text(data, name=...)                          # sync code
 except PdfExtractError as err:
     return refuse(str(err))  # user-safe, names the file, e.g. "Could not read 'x.pdf': ..."
+if not text.strip():  # scanned images have no text layer (no OCR)
+    return refuse(f"No text found in '{upload.filename}'. Scanned images aren't supported.")
 ```
 
 `extract_pdf_text(data: bytes, *, timeout=5.0, max_text=2*1024*1024, memory=512 MiB, name="") -> str`
@@ -82,14 +84,16 @@ except PdfExtractError as err:
   - A hard wall-clock `timeout` applies. On expiry the child is killed and reaped, so no zombies are left.
   - The child sets its own `RLIMIT_CPU` (`ceil(timeout)` s) and `RLIMIT_AS` (`memory`).
   - The child runs with a minimal environment (`PATH`, `LANG`), so the bot's API keys and other secrets are never visible to it.
-  - At most `MAX_CHILDREN` children run at once, process-wide. The default is `min(cpu_count, 4)`, and `core.pdf.set_max_children(n)` changes it. When every slot is busy, a call waits up to 0.5 s and then raises `PdfExtractBusy`.
+  - At most `MAX_CHILDREN` children run at once, process-wide. The default is `min(cpu_count, 4)`, and `core.pdf.set_max_children(n)` changes it, but call it at startup only, before any extraction runs. When every slot is busy, a call waits up to 0.5 s and then raises `PdfExtractBusy`. A slot is held until its child ends, even if the async caller is cancelled.
   - The async variant runs on its own small thread pool (one thread per slot), not the shared default pool, so the event loop never blocks.
-- **Errors.** Every error is a `PdfExtractError`, and its `str()` is safe to show to the user.
-  - `PdfExtractTimeout`: the time limit, CPU limit or memory limit was hit.
-  - `PdfExtractTooLarge`: the streams inflate past 32 MB.
-  - `PdfExtractBusy`: every slot is in use. The message is "Could not read 'x.pdf': the bot is busy processing other files, please try again in a moment."
+- **Errors.** Every error is a `PdfExtractError`, and its `str()` is safe to show to the user. Without a `name`, the message says "this PDF" instead of the file name. One example message per type:
+  - `PdfExtractTimeout` (the time, CPU or memory limit was hit): "Could not read 'x.pdf': it is too large or complex to process. Try a smaller file, or split it into parts."
+  - `PdfExtractTooLarge` (the streams inflate past 32 MB): "Could not read 'x.pdf': it is too large to process. Try a smaller file, or split it into parts."
+  - `PdfExtractBusy` (every slot is in use): "Could not read 'x.pdf': the bot is busy processing other files, please try again in a moment."
+  - `PdfExtractError`, the base class (damaged file or not a PDF): "Could not read 'x.pdf': the file looks damaged or isn't a standard PDF. Try saving or exporting it as a PDF again and re-upload it."
+  - **Empty result.** An empty string is not an error. Scanned PDFs have no text layer, so check for empty text and refuse, for example "No text found in 'x.pdf'. Scanned images aren't supported."
   - Logs carry only the file name, never content.
-- **Caps (per file).** 32 MB of inflated streams, 5000 streams, `max_text` characters (2 MiB by default), a 1 MB / 65,536-code budget shared by all ToUnicode CMaps, 32 hex digits per CMap destination, and a 128M-unit work budget.
+- **Caps (per file).** 32 MB of inflated streams, 5000 streams (any stream after the 5000th is silently skipped, so its text is not returned), `max_text` characters (2 MiB by default), a 1 MB / 65,536-code budget shared by all ToUnicode CMaps, 32 hex digits per CMap destination, and a 128M-unit work budget.
   - Long kerned manuals with one string per glyph reach the 2 MiB text cap within the work budget, so the timeout is the CPU backstop.
 - **Decoding.** Literal and hex strings in Tj/TJ/'/" are decoded through ToUnicode CMaps: Identity-H, bfchar, bfrange and arrays. Lone surrogates become U+FFFD. There is no OCR, so scanned PDFs give no text.
 - **Not exported.** The in-process parser (`core.pdf.extract.pdf_text`, `core.pdf.cmap.parse_cmap`, `no_surrogates`) is not exported from `core.pdf`, because it has no timeout, rlimits or concurrency limit. It is only for core's own unit tests, and bots must not call it.
