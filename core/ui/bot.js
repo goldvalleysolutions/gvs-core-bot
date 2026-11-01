@@ -27,6 +27,31 @@
     return date ? id + " (retires " + date + ")" : id;
   }
 
+  function replacements() {
+    var node = document.getElementById("model-replacements");
+    if (!node) return {};
+    try {
+      return JSON.parse(node.textContent || "{}") || {};
+    } catch (err) {
+      return {};
+    }
+  }
+
+  /* Full retirement date under the picker: a narrow closed select truncates the label. */
+  function showRetiring(id) {
+    var node = document.getElementById("model-retiring-hint");
+    if (!node) return;
+    var date = retiring()[id];
+    var text = "";
+    if (date) {
+      text = "This model retires on " + date + ".";
+      var swap = replacements()[id];
+      if (swap) text += " Consider " + swap + ".";
+    }
+    node.textContent = text;
+    node.hidden = !text;
+  }
+
   function suggested() {
     var data = catalog();
     var provider = document.getElementById("provider");
@@ -123,6 +148,8 @@
     var key = document.getElementById("api_key");
     if (!picker || !provider || !model || !pick || !list) return;
     var url = picker.getAttribute("data-models-url");
+    model.addEventListener("input", function () { showRetiring(model.value); });
+    model.addEventListener("change", function () { showRetiring(model.value); });
     var form = provider.closest("form");
     var cache = {};
     var seq = 0;
@@ -144,6 +171,7 @@
         model.value = current;
         model.dispatchEvent(new Event("change"));
       }
+      showRetiring(model.value);
     }
     function say(text) { if (hint) hint.textContent = text; }
     function load(keepModel) {
@@ -189,6 +217,7 @@
     pick.addEventListener("change", function () {
       model.value = pick.value;
       model.dispatchEvent(new Event("input"));
+      showRetiring(model.value);
     });
     if (key) key.addEventListener("change", function () { load(true); });
     load(true);

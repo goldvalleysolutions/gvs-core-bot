@@ -139,3 +139,42 @@ def test_retiring_model_label_survives_provider_switch(page, server, fake, proje
     again = _retiring_option(page)
     assert again == {"value": RETIRING_ID, "text": RETIRING_LABEL, "list": RETIRING_LABEL}
     assert fake.peers_called().count("anthropic") == 0, "no key: no provider call"
+
+
+HINT = "This model retires on 2026-11-30. Consider claude-sonnet-5-5."
+
+
+def _hint(page) -> dict:
+    return page.eval_on_selector(
+        "#model-retiring-hint",
+        "n => ({text: n.textContent, visible: !n.hidden && n.offsetParent !== null,"
+        " fits: n.scrollWidth <= n.clientWidth + 1})",
+    )
+
+
+def test_retiring_hint_shows_full_date(page, server, fake, project) -> None:
+    """At 390px the closed select truncates the label; the hint carries the full date."""
+    _to_model_step(page, server.url)
+    page.select_option("#provider", "anthropic")
+    wait_hint(page, "Add your Claude")
+    page.select_option("#model-pick", RETIRING_ID)
+    got = _hint(page)
+    assert got["text"] == HINT and got["visible"], got
+    page.locator("#model-retiring-hint").scroll_into_view_if_needed()
+    page.screenshot(path=f"tests/e2e/artifacts/retiring-hint-{project}.png")
+
+    page.select_option("#model-pick", "claude-sonnet-5-5")
+    assert not _hint(page)["visible"]
+    page.fill("#model", RETIRING_ID)
+    assert _hint(page)["visible"], "typed id shows the hint"
+
+    page.select_option("#model-pick", RETIRING_ID)
+    page.select_option("#provider", "openai")
+    wait_hint(page, "Add your OpenAI")
+    assert not _hint(page)["visible"]
+    page.select_option("#provider", "anthropic")
+    wait_hint(page, "Add your Claude")
+    page.select_option("#model-pick", RETIRING_ID)
+    got = _hint(page)
+    assert got["text"] == HINT and got["visible"], got
+    assert fake.peers_called().count("anthropic") == 0
