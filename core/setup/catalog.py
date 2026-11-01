@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 
 from core.llm.providers import PEER_IDS, PEERS, normalize, suggestions
+from core.llm.retiring import RETIRING_MODELS, model_label
 from core.ui.html import esc, labeled, select_field
 
 # Username is fixed to admin until social login ships. Do not implement OAuth here.
@@ -38,10 +39,16 @@ def catalog_json() -> str:
     return json.dumps(catalog_payload(), separators=(",", ":"))
 
 
+def retiring_json() -> str:
+    return json.dumps(RETIRING_MODELS, separators=(",", ":"))
+
+
 def _datalist(names: list[str], current: str) -> str:
     if current and current not in names:
         names = [*names, current]
-    items = "".join(f"<option value='{esc(name)}'>" for name in names)
+    items = "".join(
+        f"<option value='{esc(name)}' label='{esc(model_label(name))}'>" for name in names
+    )
     return f"<datalist id=model-options>{items}</datalist>"
 
 
@@ -49,7 +56,8 @@ def _options(names: list[str], current: str) -> str:
     if current and current not in names:
         names = [current, *names]
     return "".join(
-        f"<option value='{esc(n)}'{' selected' if n == current else ''}>{esc(n)}</option>"
+        f"<option value='{esc(n)}'{' selected' if n == current else ''}>"
+        f"{esc(model_label(n))}</option>"
         for n in names
     )
 
@@ -87,6 +95,7 @@ def model_fields(
     )
     return (
         f"<script type=application/json id=model-catalog>{catalog_json()}</script>"
+        + f"<script type=application/json id=model-retiring>{retiring_json()}</script>"
         + select_field("provider", "Select model provider", PEERS, peer)
         + f"<div class=model-picker data-models-url='{esc(models_url)}'>"
         + "<p><label for=model-pick>Choose a model</label>"

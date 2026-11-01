@@ -14,6 +14,7 @@ BASE_URL = "https://api.anthropic.com/v1"
 # (checked 2026-11-01). First entry is the fallback default.
 CURATED_MODELS = [
     "claude-sonnet-5-5",
+    "claude-fable-5-1",
     "claude-opus-5-5",
     "claude-haiku-5-5",
     "claude-haiku-4-5",

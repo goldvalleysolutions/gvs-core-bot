@@ -12,6 +12,21 @@
     }
   }
 
+  function retiring() {
+    var node = document.getElementById("model-retiring");
+    if (!node) return {};
+    try {
+      return JSON.parse(node.textContent || "{}") || {};
+    } catch (err) {
+      return {};
+    }
+  }
+
+  function modelLabel(id) {
+    var date = retiring()[id];
+    return date ? id + " (retires " + date + ")" : id;
+  }
+
   function suggested() {
     var data = catalog();
     var provider = document.getElementById("provider");
@@ -24,6 +39,7 @@
     ids.forEach(function (id) {
       var opt = document.createElement("option");
       opt.value = id;
+      opt.label = modelLabel(id);
       list.appendChild(opt);
     });
   }
@@ -120,7 +136,7 @@
       all.forEach(function (id) {
         var opt = document.createElement("option");
         opt.value = id;
-        opt.textContent = id;
+        opt.textContent = modelLabel(id);
         if (id === current) opt.selected = true;
         pick.appendChild(opt);
       });

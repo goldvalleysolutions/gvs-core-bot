@@ -113,7 +113,7 @@ def test_anthropic_request_is_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     adapter = AnthropicAdapter(api_key="k")
-    reply = adapter.chat([Message("user", "ping")], [], "claude-sonnet-4-5")
+    reply = adapter.chat([Message("user", "ping")], [], "claude-sonnet-5-5")
     assert reply.text == "bonjour"
     assert adapter.list_models()
     assert adapter.cost(reply.usage) > 0
