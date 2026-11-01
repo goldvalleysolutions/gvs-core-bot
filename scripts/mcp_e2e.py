@@ -93,10 +93,10 @@ def main() -> int:
 
     # email.send runs the SMTP host/port check (ports 465/587/25 only, private hosts only
     # with MAIL_ALLOW_PRIVATE_HOSTS=1). The fake sink listens on a random host port, so a
-    # tiny relay container (same image, root only to bind :25) forwards relay:25 to it on a
-    # private Docker network; only this e2e container gets the private-host opt-in.
-    net, relay = f"{name}-net", f"{name}-relay"
-    smtp_host, smtp_port = (relay, 25) if use_docker else (args.smtp_host, smtp.port)
+    # tiny relay (same image, root only to bind :25) shares the core container's network
+    # namespace and forwards 127.0.0.1:25 to it; only this e2e container gets the opt-in.
+    relay = f"{name}-relay"
+    smtp_host, smtp_port = ("127.0.0.1", 25) if use_docker else (args.smtp_host, smtp.port)
 
     def run(cmd: list[str]) -> None:
         if use_docker:
@@ -106,14 +106,6 @@ def main() -> int:
         return json.loads(call_tool(mcp_url, token, "get_request", {"id": aid}))
 
     try:
-        run(["docker", "network", "create", net])
-        run(
-            [
-                "docker", "run", "-d", "--name", relay, "--network", net, "--user", "0",
-                "--add-host=host.docker.internal:host-gateway", "--entrypoint", "python",
-                args.image, "-c", RELAY_PY, args.smtp_host, str(smtp.port),
-            ]
-        )  # fmt: skip
         run(
             [
                 "docker",
@@ -121,8 +113,6 @@ def main() -> int:
                 "-d",
                 "--name",
                 name,
-                "--network",
-                net,
                 "-e",
                 "MAIL_ALLOW_PRIVATE_HOSTS=1",
                 "-p",
@@ -135,6 +125,22 @@ def main() -> int:
                 args.image,
             ]
         )
+        gateway = (
+            subprocess.run(
+                ["docker", "network", "inspect", "bridge", "-f",
+                 "{{(index .IPAM.Config 0).Gateway}}"],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+            if use_docker
+            else ""
+        )  # fmt: skip
+        run(
+            [
+                "docker", "run", "-d", "--name", relay, "--network", f"container:{name}",
+                "--user", "0", "--entrypoint", "python", args.image, "-c", RELAY_PY,
+                gateway, str(smtp.port),
+            ]
+        )  # fmt: skip
         wait_health(base, args.timeout)
         http = complete_setup_http(
             base,
@@ -247,9 +253,8 @@ def main() -> int:
     finally:
         smtp.close()
         if use_docker:
-            for c in (name, relay):
+            for c in (relay, name):
                 subprocess.run(["docker", "rm", "-f", c], check=False, capture_output=True)
-            subprocess.run(["docker", "network", "rm", net], check=False, capture_output=True)
             subprocess.run(["docker", "volume", "rm", vol], check=False, capture_output=True)
 
 
