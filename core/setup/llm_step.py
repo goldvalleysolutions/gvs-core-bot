@@ -16,7 +16,13 @@ from core.auth import csrf
 from core.config.loader import provider_keys_in_env
 from core.llm.check import make_token, resolve, save_allowed, test_model
 from core.llm.models import list_models
-from core.llm.providers import KEY_PEER_SETTING, default_peer, normalize, saved_key_for
+from core.llm.providers import (
+    KEY_PEER_SETTING,
+    backfill_key_peer,
+    default_peer,
+    normalize,
+    saved_key_for,
+)
 from core.setup.catalog import model_buttons, model_fields
 from core.setup.middleware import SETUP_PATH
 from core.ui.html import toast
@@ -73,6 +79,7 @@ GATE_MESSAGE = "Test the model first. Save unlocks when it answers with these se
 def save_model(store: object, form: dict[str, str]) -> None:
     """Save the peer id (and the matching legacy preset) plus model, cap and key."""
     values = resolve(form, store)
+    backfill_key_peer(store)  # before llm_provider is overwritten
     store.set_setting("llm_provider", values["provider"])
     store.set_setting("llm_preset", values["provider"])
     store.set_setting("llm_model", values["model"])

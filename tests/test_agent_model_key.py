@@ -106,3 +106,56 @@ def test_saving_a_key_records_its_provider(store: BotStore) -> None:
     save_model(store, {"provider": "xai", "model": "grok-mock-1", "api_key": "sk-x-1"})
     assert store.get_setting("llm_key_provider") == "xai"
     assert saved_key_for(store, "xai") == "sk-x-1" and saved_key_for(store, "anthropic") == ""
+
+
+# Round 3: upgraded bots (no llm_key_provider) keep their key bound to its provider.
+
+
+def _old_style(tmp_path: Path) -> None:
+    """A pre-upgrade store: anthropic provider + key, no recorded key provider."""
+    old = BotStore(tmp_path)
+    old.set_setting("llm_provider", "anthropic")
+    old.set_setting("llm_preset", "anthropic")
+    old.set_setting("llm_model", "claude-haiku-5-5")
+    old.put_secret("LLM_API_KEY", ANT_KEY)
+    old.cx.execute("DELETE FROM settings WHERE key='llm_key_provider'")
+    old.cx.commit()
+
+
+def test_upgrade_backfill_at_startup(tmp_path: Path) -> None:
+    _old_style(tmp_path)
+    store = BotStore(tmp_path)  # restart = upgrade
+    assert store.get_setting("llm_key_provider") == "anthropic"
+
+
+def test_upgrade_switch_to_stub_and_back_keeps_key(tmp_path: Path) -> None:
+    from core.llm.check import resolve
+    from core.setup.llm_step import save_model
+
+    _old_style(tmp_path)
+    store = BotStore(tmp_path)
+    save_model(store, {"provider": "stub", "model": "stub", "api_key": ""})
+    assert resolve({"provider": "anthropic", "api_key": ""}, store)["api_key"] == ANT_KEY
+
+
+def test_save_model_backfills_before_overwrite(tmp_path: Path) -> None:
+    from core.llm.providers import saved_key_for
+    from core.setup.llm_step import save_model
+
+    store = BotStore(tmp_path)
+    _setup(store, "claude-haiku-5-5", ANT_KEY, "anthropic")
+    store.cx.execute("DELETE FROM settings WHERE key='llm_key_provider'")
+    store.cx.commit()
+    save_model(store, {"provider": "stub", "model": "stub", "api_key": ""})
+    assert saved_key_for(store, "anthropic") == ANT_KEY
+
+
+@pytest.mark.parametrize("stored", ["", "stub"])
+def test_unchanged_resave_needs_no_retest(tmp_path: Path, stored: str) -> None:
+    from core.llm.check import save_allowed
+
+    store = BotStore(tmp_path)
+    _setup(store, stored, ANT_KEY, "anthropic")
+    form = {"provider": "anthropic", "model": "", "api_key": ""}
+    assert save_allowed(store, form, keep_saved=True)
+    assert not save_allowed(store, {**form, "model": "claude-opus-5-5"}, keep_saved=True)

@@ -109,7 +109,7 @@ def save_allowed(store: Any, form: dict[str, str], *, keep_saved: bool) -> bool:
     typed = (form.get("api_key") or "").strip()
     unchanged = (
         values["provider"] == saved_peer(store)
-        and values["model"] == (store.get_setting("llm_model") or "")
+        and values["model"] == effective_model(saved_peer(store), store.get_setting("llm_model"))
         and (not typed or typed == (store.get_secret("LLM_API_KEY") or ""))
     )
     if keep_saved and unchanged:

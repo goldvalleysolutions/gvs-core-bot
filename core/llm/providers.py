@@ -51,6 +51,16 @@ def key_peer(store: Any) -> str:
     return normalize(saved_for) if saved_for else saved_peer(store)
 
 
+def backfill_key_peer(store: Any) -> None:
+    """Upgraded bots: record which provider the saved key belongs to (once), from the
+    saved provider, before anything can overwrite ``llm_provider``."""
+    if store.get_setting(KEY_PEER_SETTING) or not store.get_secret("LLM_API_KEY"):
+        return
+    peer = saved_peer(store)
+    if peer != "stub":
+        store.set_setting(KEY_PEER_SETTING, peer)
+
+
 def saved_key_for(store: Any, peer: str) -> str:
     """The saved key, only for the provider it was saved for (never sent to another)."""
     if store is None or peer == "stub" or peer != key_peer(store):
