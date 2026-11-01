@@ -11,8 +11,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import os
 import subprocess
 import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from core.pdf.cmap import MAX_TEXT
@@ -22,6 +26,22 @@ log = logging.getLogger("gvs.pdf")
 DEFAULT_TIMEOUT = 5.0  # seconds, wall clock
 DEFAULT_MEMORY = 512 * 1024 * 1024  # RLIMIT_AS for the child
 _ROOT = Path(__file__).resolve().parents[2]  # the folder holding the ``core`` package
+WORKER = "core.pdf.worker"
+# The child gets no secrets: a minimal environment, not the bot's (API keys live there).
+CHILD_ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+BUSY_WAIT = 0.5  # seconds to wait for a free slot before refusing as busy
+MAX_CHILDREN = min(os.cpu_count() or 2, 4)
+_slots = threading.BoundedSemaphore(MAX_CHILDREN)
+_pool = ThreadPoolExecutor(max_workers=MAX_CHILDREN, thread_name_prefix="pdf")
+
+
+def set_max_children(n: int) -> None:
+    """Change how many extraction children may run at once (process-wide)."""
+    global MAX_CHILDREN, _slots, _pool
+    MAX_CHILDREN = max(1, int(n))
+    _slots = threading.BoundedSemaphore(MAX_CHILDREN)
+    old, _pool = _pool, ThreadPoolExecutor(max_workers=MAX_CHILDREN, thread_name_prefix="pdf")
+    old.shutdown(wait=False)
 
 
 class PdfExtractError(ValueError):
@@ -36,12 +56,25 @@ class PdfExtractTimeout(PdfExtractError):
     """The child ran past its wall-clock or CPU limit and was killed."""
 
 
+class PdfExtractBusy(PdfExtractError):
+    """Every extraction slot is in use; try again shortly."""
+
+
 class PdfExtractTooLarge(PdfExtractError):
     """The PDF's streams inflate past the 32 MB cap (likely a decompression bomb)."""
 
 
 def _label(name: str) -> str:
     return f"'{name}'" if name else "this PDF"
+
+
+def _busy(name: str) -> PdfExtractBusy:
+    log.warning("pdf extract refused, all %d slots busy: %s", MAX_CHILDREN, name or "-")
+    return PdfExtractBusy(
+        f"Could not read {_label(name)}: the bot is busy processing other files, "
+        "please try again in a moment.",
+        name,
+    )
 
 
 def extract_pdf_text(
@@ -55,15 +88,35 @@ def extract_pdf_text(
     """Text of a text PDF, at most ``max_text`` characters, extracted in a child
     process limited to ``timeout`` seconds (wall and CPU) and ``memory`` bytes.
 
-    Raises :class:`PdfExtractTimeout`, :class:`PdfExtractTooLarge` or
-    :class:`PdfExtractError`. Blocking: from async code use
-    :func:`extract_pdf_text_async`.
+    At most ``MAX_CHILDREN`` children run at once; past that, after waiting up to
+    ``BUSY_WAIT`` s, raises :class:`PdfExtractBusy`. Also raises
+    :class:`PdfExtractTimeout`, :class:`PdfExtractTooLarge` or :class:`PdfExtractError`.
+    Blocking: from async code use :func:`extract_pdf_text_async`.
     """
+    slots = _slots
+    if not slots.acquire(timeout=BUSY_WAIT):
+        raise _busy(name)
+    try:
+        return _run(data, timeout=timeout, max_text=max_text, memory=memory, name=name)
+    finally:
+        slots.release()
+
+
+def _run(
+    data: bytes,
+    *,
+    timeout: float = DEFAULT_TIMEOUT,
+    max_text: int = MAX_TEXT,
+    memory: int = DEFAULT_MEMORY,
+    name: str = "",
+) -> str:
+    """One child, no slot handling (callers hold a slot)."""
     cpu = max(1, math.ceil(timeout))
-    cmd = [sys.executable, "-E", "-s", "-m", "core.pdf.worker", str(max_text), str(cpu)]
+    cmd = [sys.executable, "-E", "-s", "-m", WORKER, str(max_text), str(cpu)]
     proc = subprocess.Popen(  # noqa: S603 — fixed argv, our own interpreter and module
         [*cmd, str(memory)],
         cwd=_ROOT,
+        env=dict(CHILD_ENV),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -83,7 +136,7 @@ def extract_pdf_text(
         raise
     code = proc.returncode
     if code == 0:
-        return out.decode("utf-8", errors="replace")
+        return out.decode("utf-8", errors="replace")[:max_text]
     if code == EXIT_TOO_LARGE:
         log.warning("pdf refused (inflates past cap): %s", name or "-")
         raise PdfExtractTooLarge(
@@ -107,7 +160,18 @@ async def extract_pdf_text_async(
     memory: int = DEFAULT_MEMORY,
     name: str = "",
 ) -> str:
-    """:func:`extract_pdf_text` in a worker thread, so the event loop keeps running."""
-    return await asyncio.to_thread(
-        extract_pdf_text, data, timeout=timeout, max_text=max_text, memory=memory, name=name
-    )
+    """:func:`extract_pdf_text` on a dedicated small thread pool (one thread per slot),
+    so the event loop keeps running and the shared default pool is never used."""
+    slots, pool = _slots, _pool
+    deadline = time.monotonic() + BUSY_WAIT
+    while not slots.acquire(blocking=False):
+        if time.monotonic() >= deadline:
+            raise _busy(name)
+        await asyncio.sleep(0.02)
+    try:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            pool, lambda: _run(data, timeout=timeout, max_text=max_text, memory=memory, name=name)
+        )
+    finally:
+        slots.release()

@@ -5,22 +5,26 @@ Public API::
     extract_pdf_text(data, *, timeout=5.0, max_text=2*1024*1024, memory=512 MiB, name="")
     await extract_pdf_text_async(...)        # same, off the event loop
 
-Both run the parser in a child process with a wall-clock timeout plus RLIMIT_CPU and
-RLIMIT_AS, and raise :class:`PdfExtractError` (subclasses :class:`PdfExtractTimeout`,
-:class:`PdfExtractTooLarge`) with a user-safe message naming the file. The pure
-in-process helpers (``pdf_text``, ``parse_cmap``, ``no_surrogates``) are for tests.
+Both run the parser in a child process (minimal environment, no secrets) with a
+wall-clock timeout plus RLIMIT_CPU and RLIMIT_AS, at most ``MAX_CHILDREN`` at once,
+and raise :class:`PdfExtractError` (subclasses :class:`PdfExtractTimeout`,
+:class:`PdfExtractTooLarge`, :class:`PdfExtractBusy`) with a user-safe message naming
+the file. The in-process parser (``core.pdf.extract.pdf_text``, ``core.pdf.cmap``) has
+no timeout and is deliberately not exported here: it is for core's own tests only.
 """
 
-from core.pdf.cmap import MAX_TEXT, Budget, CMap, no_surrogates, parse_cmap
-from core.pdf.extract import MAX_INFLATED, PdfTooLarge, pdf_text
+from core.pdf.cmap import MAX_TEXT
+from core.pdf.extract import MAX_INFLATED
 from core.pdf.runner import (
     DEFAULT_MEMORY,
     DEFAULT_TIMEOUT,
+    PdfExtractBusy,
     PdfExtractError,
     PdfExtractTimeout,
     PdfExtractTooLarge,
     extract_pdf_text,
     extract_pdf_text_async,
+    set_max_children,
 )
 
 __all__ = [
@@ -28,15 +32,11 @@ __all__ = [
     "DEFAULT_TIMEOUT",
     "MAX_INFLATED",
     "MAX_TEXT",
-    "Budget",
-    "CMap",
+    "PdfExtractBusy",
     "PdfExtractError",
     "PdfExtractTimeout",
     "PdfExtractTooLarge",
-    "PdfTooLarge",
     "extract_pdf_text",
     "extract_pdf_text_async",
-    "no_surrogates",
-    "parse_cmap",
-    "pdf_text",
+    "set_max_children",
 ]

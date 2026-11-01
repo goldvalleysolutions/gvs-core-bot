@@ -81,15 +81,18 @@ except PdfExtractError as err:
 - **Child process.** The parser runs in `python -m core.pdf.worker`. The PDF goes in on stdin and the text comes back on stdout.
   - A hard wall-clock `timeout` applies. On expiry the child is killed and reaped, so no zombies are left.
   - The child sets its own `RLIMIT_CPU` (`ceil(timeout)` s) and `RLIMIT_AS` (`memory`).
-  - The async variant runs it in a worker thread, so the event loop never blocks.
+  - The child runs with a minimal environment (`PATH`, `LANG`), so the bot's API keys and other secrets are never visible to it.
+  - At most `MAX_CHILDREN` children run at once, process-wide. The default is `min(cpu_count, 4)`, and `core.pdf.set_max_children(n)` changes it. When every slot is busy, a call waits up to 0.5 s and then raises `PdfExtractBusy`.
+  - The async variant runs on its own small thread pool (one thread per slot), not the shared default pool, so the event loop never blocks.
 - **Errors.** Every error is a `PdfExtractError`, and its `str()` is safe to show to the user.
   - `PdfExtractTimeout`: the time limit, CPU limit or memory limit was hit.
   - `PdfExtractTooLarge`: the streams inflate past 32 MB.
+  - `PdfExtractBusy`: every slot is in use. The message is "Could not read 'x.pdf': the bot is busy processing other files, please try again in a moment."
   - Logs carry only the file name, never content.
 - **Caps (per file).** 32 MB of inflated streams, 5000 streams, `max_text` characters (2 MiB by default), a 1 MB / 65,536-code budget shared by all ToUnicode CMaps, 32 hex digits per CMap destination, and a 128M-unit work budget.
   - Long kerned manuals with one string per glyph reach the 2 MiB text cap within the work budget, so the timeout is the CPU backstop.
 - **Decoding.** Literal and hex strings in Tj/TJ/'/" are decoded through ToUnicode CMaps: Identity-H, bfchar, bfrange and arrays. Lone surrogates become U+FFFD. There is no OCR, so scanned PDFs give no text.
-- **Test helpers.** `pdf_text`, `parse_cmap` and `no_surrogates` are the pure in-process helpers for unit tests. Don't call them on uploads, because they have no timeout.
+- **Not exported.** The in-process parser (`core.pdf.extract.pdf_text`, `core.pdf.cmap.parse_cmap`, `no_surrogates`) is not exported from `core.pdf`, because it has no timeout, rlimits or concurrency limit. It is only for core's own unit tests, and bots must not call it.
 
 Section and heading logic (for example "Section 4: ..." becoming a heading) belongs in the bot.
 

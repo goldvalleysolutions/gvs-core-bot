@@ -10,24 +10,26 @@ import os
 import random
 import subprocess
 import sys
+import threading
 import time
 import zlib
 from pathlib import Path
 
 import pytest
 
+import core.pdf
 from core.pdf import (
     MAX_TEXT,
-    Budget,
+    PdfExtractBusy,
     PdfExtractError,
     PdfExtractTimeout,
     PdfExtractTooLarge,
     extract_pdf_text,
     extract_pdf_text_async,
-    no_surrogates,
-    parse_cmap,
-    pdf_text,
+    runner,
 )
+from core.pdf.cmap import Budget, no_surrogates, parse_cmap
+from core.pdf.extract import pdf_text
 from core.pdf.strings import MAX_STRING_WORK, Work, _pdf_strings
 
 FIXTURE = Path(__file__).parent / "fixtures" / "gameready-cold-unit.pdf"
@@ -130,7 +132,7 @@ def test_long_kerned_manual_reaches_the_text_cap() -> None:
     assert len(text) == MAX_TEXT
     assert work.left > MAX_STRING_WORK // 4, "the work budget must not be what stops it"
     assert all(line in text for line in expect[:5000])
-    assert extract_pdf_text(data, timeout=30) == text
+    assert extract_pdf_text(data) == text  # default 5 s timeout
 
 
 def test_nested_parens_are_charged_to_the_budget() -> None:
@@ -294,3 +296,95 @@ def test_async_keeps_the_event_loop_responsive() -> None:
     assert isinstance(failure, PdfExtractTimeout)
     assert ticks >= 20  # ~100 expected in 1 s; the loop was never blocked
     assert _zombies() == []
+
+
+# --- round 1: no secrets in the child, concurrency limit, exports ---------------------
+
+
+@pytest.fixture
+def probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runner, "WORKER", "tests.pdf_probe")
+
+
+def test_child_gets_no_parent_secrets(probe: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-parent-secret-123")
+    monkeypatch.setenv("GVS_FAKE_SECRET", "nope")
+    names = extract_pdf_text(b"ENV").split()
+    assert "OPENAI_API_KEY" not in names and "GVS_FAKE_SECRET" not in names
+    assert set(names) <= {"PATH", "LANG", "LC_CTYPE", "PWD"}
+
+
+def test_output_truncated_to_max_text_in_parent(probe: None) -> None:
+    assert extract_pdf_text(b"SLEEP", max_text=1) == "o"
+
+
+@pytest.fixture
+def two_slots() -> object:
+    runner.set_max_children(2)
+    yield
+    runner.set_max_children(min(os.cpu_count() or 2, 4))
+
+
+def _count_active(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    seen = {"now": 0, "max": 0}
+    lock = threading.Lock()
+    real = runner._run
+
+    def counted(*a: object, **k: object) -> str:
+        with lock:
+            seen["now"] += 1
+            seen["max"] = max(seen["max"], seen["now"])
+        try:
+            return real(*a, **k)
+        finally:
+            with lock:
+                seen["now"] -= 1
+
+    monkeypatch.setattr(runner, "_run", counted)
+    return seen
+
+
+def test_limit_holds_sync(probe: None, two_slots: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runner, "BUSY_WAIT", 30.0)
+    seen = _count_active(monkeypatch)
+    threads = [threading.Thread(target=extract_pdf_text, args=(b"SLEEP",)) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert seen["max"] == 2
+
+
+def test_limit_holds_async(probe: None, two_slots: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runner, "BUSY_WAIT", 30.0)
+    seen = _count_active(monkeypatch)
+
+    async def main() -> list[str]:
+        return await asyncio.gather(*(extract_pdf_text_async(b"SLEEP") for _ in range(6)))
+
+    assert asyncio.run(main()) == ["ok"] * 6
+    assert seen["max"] == 2
+
+
+def test_busy_refusal_when_saturated(
+    probe: None, two_slots: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "BUSY_WAIT", 0.1)
+    for _ in range(2):  # hold both slots
+        assert runner._slots.acquire(blocking=False)
+    try:
+        start = time.monotonic()
+        with pytest.raises(PdfExtractBusy, match=r"'x.pdf': the bot is busy"):
+            extract_pdf_text(b"SLEEP", name="x.pdf")
+        with pytest.raises(PdfExtractBusy):
+            asyncio.run(extract_pdf_text_async(b"SLEEP", name="x.pdf"))
+        assert time.monotonic() - start < 1.5
+    finally:
+        runner._slots.release()
+        runner._slots.release()
+    assert extract_pdf_text(b"SLEEP") == "ok"  # slots free again
+
+
+def test_in_process_parser_is_not_exported() -> None:
+    for helper in ("pdf_text", "parse_cmap", "no_surrogates", "CMap", "Budget"):
+        assert not hasattr(core.pdf, helper), helper
