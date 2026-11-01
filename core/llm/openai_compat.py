@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import urllib.request
 from typing import Any
 
 from core.llm.base import Message, Reply, Usage
+from core.llm.limits import resolve_max_tokens
+
+log = logging.getLogger(__name__)
 
 ADAPTER_NAME = "openai_compat"
 BASE_URLS: dict[str, str] = {
@@ -66,13 +70,15 @@ def _wire_message(m: Message) -> dict[str, Any]:
 class OpenAICompatAdapter:
     name = ADAPTER_NAME
 
-    def __init__(self, base_url: str = "openrouter", api_key: str = "", max_tokens: int = 256):
+    def __init__(
+        self, base_url: str = "openrouter", api_key: str = "", max_tokens: int | None = None
+    ):
         self.preset = base_url if base_url in BASE_URLS else "custom"
         self.base_url = BASE_URLS.get(base_url, base_url).rstrip("/")
         if not self.base_url.startswith(("https://", "http://")):
             raise ValueError(f"base_url must be http(s): {self.base_url!r}")
         self.api_key = api_key
-        self.max_tokens = max_tokens
+        self.max_tokens = resolve_max_tokens(max_tokens)
 
     def _request(self, path: str, body: dict[str, Any] | None = None) -> Any:
         data = None if body is None else json.dumps(body).encode()
@@ -108,7 +114,14 @@ class OpenAICompatAdapter:
         data = self._request("/chat/completions", body)
         usage = data.get("usage") or {}
         cost = usage.get("cost")
-        message = data["choices"][0]["message"]
+        choice = data["choices"][0]
+        message = choice["message"]
+        if choice.get("finish_reason") == "length":
+            log.warning(
+                "%s reply hit the max_tokens limit (%d); output truncated",
+                self.preset,
+                self.max_tokens,
+            )
         calls = []
         for item in message.get("tool_calls") or []:
             fn = item.get("function") or {}

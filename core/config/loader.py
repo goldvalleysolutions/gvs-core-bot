@@ -68,6 +68,12 @@ def read_version(path: Path | None = None) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
+def llm_max_tokens_env(env: dict[str, str] | None = None) -> str | None:
+    """Raw ``GVS_LLM_MAX_TOKENS`` (validated in ``core.llm.limits``); None when unset."""
+    env = os.environ if env is None else env
+    return env.get("GVS_LLM_MAX_TOKENS")
+
+
 def load_settings(env: dict[str, str] | None = None) -> Settings:
     """Build ``Settings`` from environment variables."""
     env = dict(os.environ) if env is None else env

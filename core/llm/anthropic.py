@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import urllib.request
 from typing import Any
 
 from core.llm.base import Message, Reply, Usage
+from core.llm.limits import resolve_max_tokens
 from core.llm.openai_compat import wire_name, wire_names
+
+log = logging.getLogger(__name__)
 
 ADAPTER_NAME = "anthropic"
 BASE_URL = "https://api.anthropic.com/v1"
@@ -93,9 +97,9 @@ def _wire_messages(messages: list[Message]) -> list[dict[str, Any]]:
 class AnthropicAdapter:
     name = ADAPTER_NAME
 
-    def __init__(self, api_key: str = "", max_tokens: int = 256) -> None:
+    def __init__(self, api_key: str = "", max_tokens: int | None = None) -> None:
         self.api_key = api_key
-        self.max_tokens = max_tokens
+        self.max_tokens = resolve_max_tokens(max_tokens)
         self.base_url = BASE_URL
 
     def _request(self, path: str, body: dict[str, Any] | None = None) -> Any:
@@ -146,6 +150,10 @@ class AnthropicAdapter:
                 )
         # stop_reason "tool_use" means the calls above are complete; "max_tokens" can cut
         # a tool_use off mid-way, so only calls the API returned whole are kept (above).
+        if data.get("stop_reason") == "max_tokens":
+            log.warning(
+                "anthropic reply hit the max_tokens limit (%d); output truncated", self.max_tokens
+            )
         in_tok = int(usage.get("input_tokens", 0))
         out_tok = int(usage.get("output_tokens", 0))
         return Reply(text="".join(text_parts), tool_calls=calls, usage=Usage(in_tok, out_tok))

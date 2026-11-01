@@ -141,6 +141,7 @@ root. A **Powered by Gold Valley Solutions** footer always shows.
 | Chat history | `/` sidebar | Per visitor (`gvs_uid` cookie), per signed-in user or per admin user; only the owner can open or delete a chat (admins may open others' chats read-only from **Needs approval**) |
 | Access | Admin → Users | `access_policy`: `anyone` (default) or `signed_in`; `chat_rate_per_min` (default 20); `GVS_TRUSTED_PROXIES` env |
 | Retention | Admin → Advanced → Data | Visitor chats deleted after 90 days idle, admin chats kept, log kept 365 days (0 = forever). Cleanup runs daily in-process and is logged. Shows `bot.db` size and row counts |
+| LLM reply length | `GVS_LLM_MAX_TOKENS` env | `max_tokens` sent to every LLM adapter. Default 1024; integer 1–8192, anything else falls back to 1024 with a warning. A reply stopped by the limit logs a warning (no content) |
 | Spend cap | bot admin | Default $25/month; override in admin; fallback to stub at the cap |
 | Version | `VERSION` | Drives image tags `X.Y.Z`, `X.Y`, `sha-<7>`. Never `latest` |
 
