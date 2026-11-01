@@ -154,7 +154,7 @@ def test_admin_sees_where_to_fix(client: TestClient, monkeypatch: pytest.MonkeyP
 PROVIDERS = [
     ("openai_compat", "openai", "gpt-4o-mini", "api.openai.com", "OpenAI"),
     ("openai_compat", "xai", "grok-2", "api.x.ai", "xAI"),
-    ("anthropic", "openrouter", "claude-sonnet-4-5", "api.anthropic.com", "Claude"),
+    ("anthropic", "openrouter", "claude-sonnet-5-5", "api.anthropic.com", "Claude"),
 ]
 
 
@@ -209,7 +209,7 @@ def test_chat_json_ask_is_friendly(client: TestClient, monkeypatch: pytest.Monke
 def test_service_ask_used_by_mcp_is_friendly(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    configure(client, "anthropic", "", "claude-sonnet-4-5")
+    configure(client, "anthropic", "", "claude-sonnet-5-5")
     mock_net(monkeypatch, "timeout")
     out = ask(client.app.state.store, "hi", user_key="mcp:t", actor="t", source="mcp")
     assert out["error"] == "network" and SECRET not in out["text"]

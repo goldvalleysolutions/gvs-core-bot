@@ -305,6 +305,7 @@ footer.site a {
 }
 footer.site a:hover { color: var(--accent); }
 .hint { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 0.25rem; }
+.hint[hidden] { display: none; }
 .toast {
   padding: 1rem;
   border-radius: 0.5rem;

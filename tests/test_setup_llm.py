@@ -25,7 +25,7 @@ PROVIDERS = [
     ("openai_compat", "openrouter", "openai/gpt-4o-mini", "openrouter.ai"),
     ("openai_compat", "openai", "gpt-4o-mini", "api.openai.com"),
     ("openai_compat", "xai", "grok-2", "api.x.ai"),
-    ("anthropic", "openrouter", "claude-sonnet-4-5", "api.anthropic.com"),
+    ("anthropic", "openrouter", "claude-sonnet-5-5", "api.anthropic.com"),
 ]
 IDS = ["openrouter", "openai", "xai", "anthropic"]
 
@@ -275,7 +275,7 @@ def test_self_test_uses_saved_key_and_preset(
 def test_self_test_bad_key_friendly_and_back(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _save_model(client, "anthropic", "", "claude-sonnet-4-5", SECRET)
+    _save_model(client, "anthropic", "", "claude-sonnet-5-5", SECRET)
     mock_net(monkeypatch, "401")
     resp = html_post(client, "/setup", {"step": "self_test"})
     assert_friendly(resp, "did not accept that account key")
@@ -307,3 +307,28 @@ def test_typed_model_id_is_saved(client: TestClient) -> None:
     _save_model(client, "openai_compat", "openrouter", "  meta-llama/llama-3.3-70b-instruct ")
     store = client.app.state.store
     assert store.get_setting("llm_model") == "meta-llama/llama-3.3-70b-instruct"
+
+
+# --- Retiring-model flag in the picker -----------------------------------------------------
+
+
+def test_retiring_model_flag_in_picker_value_stays_plain() -> None:
+    from core.llm.retiring import RETIRING_MODELS, model_label
+    from core.setup.catalog import model_fields
+
+    assert RETIRING_MODELS["claude-sonnet-4-5"] == "2026-11-30"
+    assert model_label("claude-sonnet-4-5") == "claude-sonnet-4-5 (retires 2026-11-30)"
+    assert model_label("claude-sonnet-5-5") == "claude-sonnet-5-5"
+    html = model_fields("anthropic", model="claude-sonnet-5-5")
+    flagged = "<option value='claude-sonnet-4-5'>claude-sonnet-4-5 (retires 2026-11-30)</option>"
+    assert flagged in html
+    assert "<option value='claude-sonnet-5-5' selected>claude-sonnet-5-5</option>" in html
+    assert "id=model-retiring>" in html and '"claude-sonnet-4-5":"2026-11-30"' in html
+    assert "value='claude-sonnet-4-5 (retires" not in html
+
+
+def test_saving_retiring_model_stores_plain_id(client: TestClient) -> None:
+    _save_model(client, "anthropic", "", "claude-sonnet-4-5", SECRET)
+    store = client.app.state.store
+    assert store.get_setting("llm_model") == "claude-sonnet-4-5"
+    assert "retires" not in store.get_setting("llm_model")
