@@ -62,6 +62,37 @@ The plugin loader (`core/plugins/`) reads `/bot/bot.yaml` at startup and registe
 everything above. Contracts in `core/sdk/` change only with a minor (new point) or major
 (breaking) core version bump.
 
+## PDF text: `core.pdf`
+
+Every bot gets the same hardened PDF text extraction. Don't write your own parser.
+
+```python
+from core.pdf import PdfExtractError, extract_pdf_text, extract_pdf_text_async
+
+try:
+    text = await extract_pdf_text_async(data, name=upload.filename)  # async routes
+    # text = extract_pdf_text(data, name=...)                          # sync code
+except PdfExtractError as err:
+    return refuse(str(err))  # user-safe, names the file, e.g. "Could not read 'x.pdf': ..."
+```
+
+`extract_pdf_text(data: bytes, *, timeout=5.0, max_text=2*1024*1024, memory=512 MiB, name="") -> str`
+
+- **Child process.** The parser runs in `python -m core.pdf.worker`. The PDF goes in on stdin and the text comes back on stdout.
+  - A hard wall-clock `timeout` applies. On expiry the child is killed and reaped, so no zombies are left.
+  - The child sets its own `RLIMIT_CPU` (`ceil(timeout)` s) and `RLIMIT_AS` (`memory`).
+  - The async variant runs it in a worker thread, so the event loop never blocks.
+- **Errors.** Every error is a `PdfExtractError`, and its `str()` is safe to show to the user.
+  - `PdfExtractTimeout`: the time limit, CPU limit or memory limit was hit.
+  - `PdfExtractTooLarge`: the streams inflate past 32 MB.
+  - Logs carry only the file name, never content.
+- **Caps (per file).** 32 MB of inflated streams, 5000 streams, `max_text` characters (2 MiB by default), a 1 MB / 65,536-code budget shared by all ToUnicode CMaps, 32 hex digits per CMap destination, and a 128M-unit work budget.
+  - Long kerned manuals with one string per glyph reach the 2 MiB text cap within the work budget, so the timeout is the CPU backstop.
+- **Decoding.** Literal and hex strings in Tj/TJ/'/" are decoded through ToUnicode CMaps: Identity-H, bfchar, bfrange and arrays. Lone surrogates become U+FFFD. There is no OCR, so scanned PDFs give no text.
+- **Test helpers.** `pdf_text`, `parse_cmap` and `no_surrogates` are the pure in-process helpers for unit tests. Don't call them on uploads, because they have no timeout.
+
+Section and heading logic (for example "Section 4: ..." becoming a heading) belongs in the bot.
+
 ## First-boot setup is core, not an extension
 Every bot starts at `/setup` until `/data` holds a configuration. The **bot admin**
 creates the bot-admin login, picks the LLM provider + model, enters the LLM key, and
