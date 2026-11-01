@@ -17,6 +17,11 @@ DEFAULT_ADAPTER = "stub"
 class Message:
     role: str  # "system" | "user" | "assistant" | "tool"
     content: str
+    # Assistant turns that asked for tools carry the calls (``{"id", "name", "args"}``);
+    # a ``tool`` turn carries the id of the call it answers. Both optional: adapters
+    # that need ids (Anthropic's tool_use / tool_result) fall back to plain text without.
+    tool_calls: tuple[dict[str, Any], ...] = ()
+    tool_call_id: str = ""
 
 
 @dataclass(frozen=True)

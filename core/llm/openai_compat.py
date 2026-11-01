@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import urllib.request
 from typing import Any
@@ -23,9 +24,31 @@ DEFAULT_TIMEOUT_S = 30
 DEFAULT_PRICE = (0.15, 0.60)  # USD / 1M in, out
 
 
+MAX_TOOL_NAME = 64  # OpenAI and Anthropic both cap tool names at 64 chars
+
+
 def wire_name(name: str) -> str:
-    """Tool names like ``clock.now`` break the OpenAI pattern ``^[a-zA-Z0-9_-]+$``."""
-    return "".join(c if c.isalnum() or c in "_-" else "__" for c in name)
+    """Tool names like ``clock.now`` break the pattern ``^[a-zA-Z0-9_-]{1,64}$``.
+
+    Over-long names are cut and suffixed with a short hash so they stay unique."""
+    safe = "".join(c if c.isalnum() or c in "_-" else "__" for c in name)
+    if len(safe) <= MAX_TOOL_NAME:
+        return safe
+    digest = hashlib.sha256(name.encode()).hexdigest()[:8]
+    return f"{safe[: MAX_TOOL_NAME - 9]}_{digest}"
+
+
+def wire_names(tools: list[dict[str, Any]]) -> dict[str, str]:
+    """``{wire name: tool name}``; two tools that map to one wire name fail loudly."""
+    names: dict[str, str] = {}
+    for t in tools:
+        wire = wire_name(t["name"])
+        if wire in names and names[wire] != t["name"]:
+            raise ValueError(
+                f"tool names {names[wire]!r} and {t['name']!r} both become {wire!r} on the wire"
+            )
+        names[wire] = t["name"]
+    return names
 
 
 def _wire_message(m: Message) -> dict[str, Any]:
@@ -33,6 +56,10 @@ def _wire_message(m: Message) -> dict[str, Any]:
     # OpenAI format rejects those, so they go back to the model as user-side context.
     if m.role == "tool":
         return {"role": "user", "content": f"[tool result] {m.content}"}
+    if m.role == "assistant" and not m.content and m.tool_calls:
+        # The loop stores "" when the model only called tools; keep a readable turn.
+        names = ", ".join(str(c.get("name", "")) for c in m.tool_calls)
+        return {"role": "assistant", "content": f"tool {names}"}
     return {"role": m.role, "content": m.content}
 
 
@@ -66,7 +93,7 @@ class OpenAICompatAdapter:
             "max_tokens": self.max_tokens,
             "messages": [_wire_message(m) for m in messages],
         }
-        names = {wire_name(t["name"]): t["name"] for t in tools}
+        names = wire_names(tools)
         if tools:
             body["tools"] = [
                 {

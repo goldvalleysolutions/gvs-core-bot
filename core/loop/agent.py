@@ -128,6 +128,7 @@ def _turn(
             reply_text = reply.text
             break
         queued_only = True
+        results: list[Message] = []
         for item in reply.tool_calls:
             name, args = item.get("name", ""), item.get("args") or {}
             info = describe(name, args)
@@ -144,9 +145,12 @@ def _turn(
                 )
                 approvals.append(queued["approval_id"])
                 emit({"type": "approval", "status": "pending", "id": queued["approval_id"], **info})
-                messages.append(Message("assistant", f"tool {name}"))
-                messages.append(
-                    Message("tool", "Approval requested. A bot admin must approve it first.")
+                results.append(
+                    Message(
+                        "tool",
+                        "Approval requested. A bot admin must approve it first.",
+                        tool_call_id=str(item.get("id") or ""),
+                    )
                 )
                 continue
             queued_only = False
@@ -161,8 +165,11 @@ def _turn(
                 status = "failed"
                 result = f"error: {exc}"
             emit({"type": "tool", "status": status, **info})
-            messages.append(Message("assistant", f"tool {name}"))
-            messages.append(Message("tool", result))
+            results.append(Message("tool", result, tool_call_id=str(item.get("id") or "")))
+        # One assistant turn holding the reply text and every call, then one result per
+        # call, so adapters can pair results with calls (Anthropic tool_use_id).
+        messages.append(Message("assistant", reply.text, tool_calls=tuple(reply.tool_calls)))
+        messages.extend(results)
         reply_text = reply.text
         if queued_only:
             # Everything asked for waits on a bot admin: end the turn here (no extra model
