@@ -79,18 +79,76 @@ def fetch_items_allowed(spec: str) -> bool:
     rest = _PEEK.sub(" ", text)
     if any(c in rest for c in "()[]<>"):
         return False
-    return all(w.upper() in FETCH_ATOMS for w in rest.split())
+    return all(w.isascii() and w.upper() in FETCH_ATOMS for w in rest.split())
 
 
 class ReadOnlyViolation(RuntimeError):
     """A write command was attempted through the read-only client."""
 
 
+def _check_uid(command: Any, args: tuple[Any, ...]) -> str:
+    """Full UID allow-list: READ_COMMANDS only, SEARCH/FETCH arguments validated."""
+    raw = str(command).strip()
+    if not raw.isascii():
+        raise ReadOnlyViolation("UID command not allowed (read-only)")
+    cmd = raw.upper()
+    if cmd not in READ_COMMANDS:
+        raise ReadOnlyViolation(f"UID {cmd} is not allowed (read-only)")
+    if cmd == "SEARCH" and not (args and all(_SEARCH_OK.fullmatch(str(a)) for a in args)):
+        raise ReadOnlyViolation("SEARCH arguments not allowed")
+    if cmd == "FETCH":
+        if len(args) != 2 or not re.fullmatch(r"[0-9:*,]+", str(args[0]), re.ASCII):
+            raise ReadOnlyViolation("FETCH needs a UID set and items")
+        if not fetch_items_allowed(str(args[1])):
+            raise ReadOnlyViolation("FETCH items not allowed (read-only, PEEK only)")
+    return cmd
+
+
+def _dispatch(token: object, op: Any, *args: Any) -> Any:
+    """The ONLY code that touches a registered raw client; every check runs here first.
+
+    Order: op allow-list, CR/LF/NUL in any argument, per-op argument rules (UID: the full
+    READ_COMMANDS + SEARCH/FETCH validation; EXAMINE: one quoted mailbox, readonly=True;
+    LOGIN: two strings; LOGOUT: none). Only then is the raw client looked up.
+    """
+    if not isinstance(op, str) or op not in ("login", "examine", "uid", "logout"):
+        raise ReadOnlyViolation(f"{op!s} is not allowed (read-only)")
+    for a in args:
+        if any(c in str(a) for c in _CONTROL):
+            raise ReadOnlyViolation("control characters are not allowed")
+    if op == "uid":
+        if not args:
+            raise ReadOnlyViolation("UID needs a command")
+        cmd = _check_uid(args[0], args[1:])
+        args = (cmd, *args[1:])
+    elif op == "examine":
+        if len(args) != 1 or not re.fullmatch(r'"(?:[^"\\]|\\.)*"', str(args[0])):
+            raise ReadOnlyViolation("EXAMINE needs one quoted mailbox")
+    elif op == "login":
+        if len(args) != 2 or not all(isinstance(a, str) for a in args):
+            raise ReadOnlyViolation("LOGIN needs a user and a password")
+    elif args:
+        raise ReadOnlyViolation("LOGOUT takes no arguments")
+    client = _CLIENTS.get(token)
+    if client is None:
+        raise ReadOnlyViolation("client is closed")
+    if op == "login":
+        return client.login(*args)
+    if op == "examine":
+        return client.select(args[0], readonly=True), client.untagged_responses
+    if op == "uid":
+        return client.uid(*args)
+    _CLIENTS.pop(token, None)
+    return client.logout()
+
+
 class ReadOnlyClient:
     """Only LOGIN, EXAMINE, UID SEARCH, UID FETCH (allow-listed, PEEK only) and LOGOUT.
 
     The raw client sits in a module-private registry keyed by an opaque token; this object
-    holds only the token (no closure, no attribute reaches the client). Every argument of
+    holds only the token (no closure, no attribute reaches the client). Every method,
+    including ``_call``, goes through :func:`_dispatch`, which runs the op allow-list and
+    the full UID/SEARCH/FETCH checks before the client is touched. Every argument of
     every command is refused if it contains CR, LF or NUL, so nothing can be smuggled as
     an extra command line. This guards against mistakes, not against code running in the
     same process (which could import the module and read the registry).
@@ -104,22 +162,7 @@ class ReadOnlyClient:
         object.__setattr__(self, "_token", token)
 
     def _call(self, op: str, *args: Any) -> Any:
-        for a in args:
-            if any(c in str(a) for c in _CONTROL):
-                raise ReadOnlyViolation("control characters are not allowed")
-        client = _CLIENTS.get(object.__getattribute__(self, "_token"))
-        if client is None:
-            raise ReadOnlyViolation("client is closed")
-        if op == "login":
-            return client.login(*args)
-        if op == "examine":
-            return client.select(*args, readonly=True), client.untagged_responses
-        if op == "uid":
-            return client.uid(*args)
-        if op == "logout":
-            _CLIENTS.pop(object.__getattribute__(self, "_token"), None)
-            return client.logout()
-        raise ReadOnlyViolation(f"{op} is not allowed (read-only)")
+        return _dispatch(object.__getattribute__(self, "_token"), op, *args)
 
     def __setattr__(self, name: str, value: Any) -> None:
         raise ReadOnlyViolation("read-only client")
@@ -135,19 +178,7 @@ class ReadOnlyClient:
         return int(validity)
 
     def uid(self, command: str, *args: str) -> tuple[str, list[Any]]:
-        if any(c in str(x) for x in (command, *args) for c in _CONTROL):
-            raise ReadOnlyViolation("control characters are not allowed")
-        cmd = str(command).strip().upper()
-        if cmd not in READ_COMMANDS:
-            raise ReadOnlyViolation(f"UID {cmd} is not allowed (read-only)")
-        if cmd == "SEARCH" and not all(_SEARCH_OK.fullmatch(str(a)) for a in args):
-            raise ReadOnlyViolation("SEARCH arguments not allowed")
-        if cmd == "FETCH":
-            if len(args) != 2 or not re.fullmatch(r"[0-9:*,]+", str(args[0]), re.ASCII):
-                raise ReadOnlyViolation("FETCH needs a UID set and items")
-            if not fetch_items_allowed(str(args[1])):
-                raise ReadOnlyViolation("FETCH items not allowed (read-only, PEEK only)")
-        return self._call("uid", cmd, *args)
+        return _dispatch(object.__getattribute__(self, "_token"), "uid", command, *args)
 
     def logout(self) -> None:
         with contextlib.suppress(Exception):  # closing a dead connection is fine

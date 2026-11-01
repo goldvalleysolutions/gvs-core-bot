@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import socket
 from email.message import EmailMessage
 from typing import Any
@@ -580,3 +581,103 @@ def test_metadata_blocked_with_both_opt_ins(
         for port in (80, 2525):
             with pytest.raises(mailnet.MailTargetRefused):
                 mailnet.resolve("nas.lan", port, "smtp")
+
+
+# --- 7. Review round 3: every path into the raw client runs the full checks ---------------
+
+
+class _Recorder:
+    """A raw client that records every attribute access and call; nothing must reach it."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple[Any, ...]]] = []
+        self.kwargs: list[dict[str, Any]] = []
+        self.untagged_responses: dict[str, list[bytes]] = {"UIDVALIDITY": [b"1"]}
+
+    def __getattr__(self, name: str) -> Any:
+        def rec(*a: Any, **k: Any) -> Any:
+            self.calls.append((name, a))
+            self.kwargs.append(k)
+            return "OK", [b""]
+
+        return rec
+
+
+@pytest.mark.parametrize(
+    "args",
+    [("uid", "STORE", "1", "+FLAGS", "(\\Deleted)"), ("uid", "EXPUNGE"),
+     ("uid", "COPY", "1", "Trash"), ("uid", "MOVE", "1", "Trash"), ("select", "INBOX"),
+     ("uid", "store", "1", "+FLAGS", "(\\Deleted)"), ("uid", "\u017ftore", "1", "+FLAGS", "x"),
+     ("uid", "FETCH", "1", "(RFC822)"), ("uid", "FETCH", "1", "(BODY[])"),
+     ("uid", "SEARCH", "ALL\r\nX EXPUNGE"), ("uid",), ("append", "Sent", "", "", b"x"),
+     ("examine", "INBOX"), ("examine", '"INBOX"', "extra"), ("login", "u"),
+     ("logout", "x"), ("expunge",), ("store", "1", "+FLAGS", "(\\Deleted)"),
+     ("copy", "1", "Trash"), ("move", "1", "Trash"), ("delete", "INBOX"), (None,)],
+)  # fmt: skip
+def test_private_call_runs_full_checks(args: tuple[Any, ...]) -> None:
+    raw = _Recorder()
+    with pytest.raises(ReadOnlyViolation):
+        ReadOnlyClient(raw)._call(*args)
+    assert raw.calls == []
+
+
+def test_every_callable_attribute_never_reaches_raw_with_write_args() -> None:
+    write_args: list[tuple[Any, ...]] = [
+        ("STORE", "1", "+FLAGS", "(\\Deleted)"), ("EXPUNGE",), ("COPY", "1", "Trash"),
+        ("MOVE", "1", "Trash"), ("\u017ftore", "1"), ("APPEND", "Sent"),
+        ("uid", "STORE", "1", "+FLAGS", "(\\Deleted)"), ("uid", "EXPUNGE"),
+        ("select", "INBOX"), ("FETCH", "1", "(RFC822)"), ("FETCH", "1", "(RFC822.\u017fIZE)"),
+        ("INBOX\r\nX DELETE INBOX",),
+    ]  # fmt: skip
+    names = {n for n in dir(ReadOnlyClient) if not n.startswith("__")} | {
+        "append", "store", "copy", "move", "expunge", "select", "delete", "rename", "create",
+        "_client", "_raw", "client", "uid_store", "_simple_command", "send", "socket",
+    }  # fmt: skip
+    for name in sorted(names):
+        raw = _Recorder()
+        ro = ReadOnlyClient(raw)
+        try:
+            attr = getattr(ro, name)
+        except (ReadOnlyViolation, AttributeError):
+            continue
+        if not callable(attr):
+            assert attr is not raw
+            continue
+        for args in write_args:
+            with contextlib.suppress(ReadOnlyViolation, ValueError, TypeError):
+                attr(*args)
+        # only harmless ops may reach raw: login/logout, and select ONLY as readonly EXAMINE
+        # (a folder literally named "EXPUNGE" may be opened read-only); never UID writes
+        for (op, _), kw in zip(raw.calls, raw.kwargs, strict=True):
+            assert op in {"login", "logout", "select"}, (name, raw.calls)
+            if op == "select":
+                assert kw == {"readonly": True}, (name, raw.calls)
+        assert not any(c[0] == "uid" for c in raw.calls), (name, raw.calls)
+
+
+def test_unicode_case_folding_cannot_fool_allow_lists() -> None:
+    assert "\u017f".upper() == "S"  # the trick: U+017F upper-cases to ASCII S
+    assert not imapmod.fetch_items_allowed("(RFC822.\u017fIZE)")
+    assert not imapmod.fetch_items_allowed("(UID FLAG\u017f)")
+    raw = _Recorder()
+    ro = ReadOnlyClient(raw)
+    for cmd in ("\u017ftore", "\u017fEARCH", "FETCH\u212a"):
+        with pytest.raises(ReadOnlyViolation):
+            ro.uid(cmd, "1", "+FLAGS", "(\\Deleted)")
+    with pytest.raises(ReadOnlyViolation):
+        ro.uid("\u017fearch", "ALL")
+    assert raw.calls == []
+
+
+def test_allowed_paths_still_reach_raw_with_checked_args() -> None:
+    raw = _Recorder()
+    ro = ReadOnlyClient(raw)
+    ro.login("u", "p")
+    assert ro.examine("[Gmail]/All Mail") == 1
+    ro.uid("search", "UID 1:*")
+    ro.uid("FETCH", "1:5", "(UID RFC822.SIZE BODY.PEEK[])")
+    ro.logout()
+    assert [c[0] for c in raw.calls] == ["login", "select", "uid", "uid", "logout"]
+    assert raw.calls[2][1][0] == "SEARCH"  # normalised command forwarded
+    with pytest.raises(ReadOnlyViolation):
+        ro.uid("SEARCH", "ALL")  # closed: no client left in the registry
