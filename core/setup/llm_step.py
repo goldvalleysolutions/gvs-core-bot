@@ -13,6 +13,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from core.auth import csrf
+from core.config.loader import provider_keys_in_env
 from core.llm.check import make_token, resolve, save_allowed, test_model
 from core.llm.models import list_models
 from core.llm.providers import default_peer, normalize, saved_peer
@@ -46,6 +47,7 @@ def model_form(
         key_value=key_value,
         token=model_token,
         models_url=SETUP_MODELS_URL,
+        env_peers=provider_keys_in_env(),
     )
     return (
         f"<form method=post>{token}<input type=hidden name=step value=model>{note}"

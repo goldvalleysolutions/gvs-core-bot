@@ -178,6 +178,9 @@
       var peer = provider.value;
       var keyWrap = document.getElementById("api-key-wrap");
       if (keyWrap) keyWrap.hidden = peer === "stub";
+      document.querySelectorAll("[data-env-key-hint]").forEach(function (el) {
+        el.hidden = el.getAttribute("data-env-key-hint") !== peer;
+      });
       fill(suggested(), keepModel);
       if (peer === "stub" || !url || !window.fetch || !form) { say(""); return; }
       var typed = key && key.value ? "typed:" + key.value.length : "saved";

@@ -9,7 +9,13 @@ from typing import Any
 
 from core.llm.base import Message, get_adapter
 from core.llm.check import chat_message, classify
-from core.llm.providers import adapter_spec, effective_model, label, saved_peer
+from core.llm.providers import (
+    adapter_spec,
+    effective_model,
+    label,
+    saved_key_for,
+    saved_peer,
+)
 from core.memory.layers import WAITING_REPLY, load_messages, save_turn, system_prompt
 from core.services.actions import queue
 from core.store import BotStore
@@ -47,7 +53,7 @@ def run_turn(
     if cap_reached:
         store.log(actor, "cap_reached", f"spent={store.spent_usd()}", source=source)
         provider, model = "stub", "stub"
-    name, options = adapter_spec(provider, store.get_secret("LLM_API_KEY") or "")
+    name, options = adapter_spec(provider, saved_key_for(store, provider))
     try:
         return _turn(
             store,
@@ -224,7 +230,7 @@ def follow_up(store: BotStore, aid: str) -> str:
     model = effective_model(provider, store.get_setting("llm_model"))
     if store.cap_reached() and provider != "stub":
         provider, model = "stub", "stub"
-    name, options = adapter_spec(provider, store.get_secret("LLM_API_KEY") or "")
+    name, options = adapter_spec(provider, saved_key_for(store, provider))
     if row["status"] == "approved":
         instruction = (
             "An action you requested was just approved by the bot admin and ran. Tell the "

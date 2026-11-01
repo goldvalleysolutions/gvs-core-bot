@@ -101,3 +101,61 @@ def test_resolve_ignores_other_providers_saved_model(store: BotStore) -> None:
     store.set_setting("llm_model", "gpt-4o")
     assert resolve({"provider": "anthropic"}, store)["model"] == "claude-sonnet-5-5"
     assert resolve({"provider": "openai"}, store)["model"] == "gpt-4o"
+
+
+# Round 1: a saved key is only reused for the provider it was saved with.
+
+
+def _saved(store: BotStore, peer: str = "openrouter", key: str = "sk-or-saved-1") -> None:
+    store.set_setting("llm_provider", peer)
+    store.set_setting("llm_preset", peer)
+    store.put_secret("LLM_API_KEY", key)
+
+
+def test_saved_key_not_reused_for_other_provider(store: BotStore) -> None:
+    _saved(store)
+    assert resolve({"provider": "anthropic", "api_key": ""}, store)["api_key"] == ""
+    assert resolve({"provider": "openrouter", "api_key": ""}, store)["api_key"] == "sk-or-saved-1"
+    assert resolve({"api_key": ""}, store)["api_key"] == "sk-or-saved-1"  # saved provider
+    assert resolve({"provider": "anthropic", "api_key": "sk-typed"}, store)["api_key"] == "sk-typed"
+
+
+def test_switched_provider_blank_key_asks_for_key(
+    store: BotStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import urllib.request
+
+    from core.llm.check import test_model
+
+    _saved(store)
+    sent: list[object] = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: sent.append(a))
+    msg = test_model(resolve({"provider": "anthropic", "api_key": ""}, store))
+    assert msg == "Add your Claude (Anthropic) account key, then test again."
+    assert sent == []  # nothing went to Anthropic
+
+
+def test_saved_key_for(store: BotStore) -> None:
+    from core.llm.providers import saved_key_for
+
+    _saved(store, "xai", "sk-x")
+    assert saved_key_for(store, "xai") == "sk-x"
+    assert saved_key_for(store, "openai") == ""
+    assert saved_key_for(store, "stub") == ""
+    assert saved_key_for(None, "xai") == ""
+
+
+def test_env_key_hint_only_for_selected_set_provider(
+    monkeypatch: pytest.MonkeyPatch, store: BotStore
+) -> None:
+    text = "A key for Claude (Anthropic) is set on this computer"
+    assert text not in model_form("", store=store)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-never-shown-9")
+    html = model_form("", store=store)
+    assert text in html
+    assert "sk-ant-never-shown-9" not in html
+    assert "data-env-key-hint=anthropic>" in html  # selected → visible
+    monkeypatch.setenv("XAI_API_KEY", "sk-xai-never-shown-9")
+    html = model_form("", store=store)
+    assert "data-env-key-hint=xai hidden>" in html
+    assert "sk-xai-never-shown-9" not in html

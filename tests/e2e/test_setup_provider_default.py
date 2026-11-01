@@ -40,3 +40,21 @@ def test_blank_model_uses_recommended(page, server, fake, project) -> None:
     page.click("#save-model")
     page.wait_for_load_state()
     assert server.store.get_setting("llm_model") == "claude-sonnet-5-5"
+
+
+def test_env_key_hint_follows_provider(page, server, project, monkeypatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-env-hint-55")
+    _to_model_step(page, server.url)
+    hint = page.locator("[data-env-key-hint=anthropic]")
+    assert hint.is_visible()
+    assert "set on this computer" in hint.inner_text()
+    assert "sk-ant-env-hint-55" not in page.content()
+    assert page.input_value("#api_key") == ""
+    box = hint.bounding_box()
+    width = page.evaluate("document.documentElement.clientWidth")
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width  # fits (mobile 390px)
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    page.select_option("#provider", "openai")
+    assert hint.is_hidden()
+    page.select_option("#provider", "anthropic")
+    assert hint.is_visible()

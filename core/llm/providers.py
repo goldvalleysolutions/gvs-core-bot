@@ -40,6 +40,13 @@ def saved_peer(store: Any) -> str:
     return normalize(store.get_setting("llm_provider"), store.get_setting("llm_preset"))
 
 
+def saved_key_for(store: Any, peer: str) -> str:
+    """The saved key, only for the provider it was saved with (never sent to another)."""
+    if store is None or peer == "stub" or peer != saved_peer(store):
+        return ""
+    return store.get_secret("LLM_API_KEY") or ""
+
+
 def adapter_spec(peer: str, api_key: str = "") -> tuple[str, dict[str, Any]]:
     """``(adapter name, options)`` for ``get_adapter``."""
     if peer in COMPAT_PEERS:

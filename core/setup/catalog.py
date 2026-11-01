@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 
 from core.llm.providers import PEER_IDS, PEERS, normalize, suggestions
+from core.llm.providers import label as peer_label
 from core.llm.retiring import REPLACEMENTS, RETIRING_MODELS, model_label, retiring_hint
 from core.ui.html import esc, labeled, select_field
 
@@ -73,6 +74,18 @@ def _options(names: list[str], current: str) -> str:
     )
 
 
+def _env_key_hints(env_peers: frozenset[str] | set[str], peer: str) -> str:
+    """One hint per provider whose key env var is set (presence only, never the value);
+    ``bot.js`` shows the one for the selected provider."""
+    return "".join(
+        f"<small class=hint data-env-key-hint={esc(p)}{'' if p == peer else ' hidden'}>"
+        f"A key for {esc(peer_label(p))} is set on this computer, but setup still needs you to "
+        "paste it here.</small>"
+        for p in sorted(env_peers)
+        if p in PEER_IDS and p != "stub"
+    )
+
+
 def model_fields(
     provider: str = "openrouter",
     preset: str = "",
@@ -84,6 +97,7 @@ def model_fields(
     token: str = "",
     models_url: str = "",
     reveal_url: str = "",
+    env_peers: frozenset[str] | set[str] = frozenset(),
 ) -> str:
     """Select model provider (peers), Choose a model (live list) or type an id, key, cap.
 
@@ -134,6 +148,7 @@ def model_fields(
             hint=key_hint,
             toggle_label="key",
         )
+        + _env_key_hints(env_peers, peer)
         + "</div>"
         + f"<input type=hidden name=model_token id=model_token value='{esc(token)}'>"
         + labeled("spend_cap", "Monthly spending limit (USD)", value=spend_cap)

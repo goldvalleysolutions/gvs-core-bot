@@ -19,6 +19,7 @@ from core.llm.providers import (
     effective_model,
     label,
     normalize,
+    saved_key_for,
     saved_peer,
 )
 
@@ -40,7 +41,7 @@ def resolve(form: dict[str, str], store: Any) -> dict[str, str]:
         "provider": peer,
         "preset": peer,
         "model": effective_model(peer, _model(form, store, peer)),
-        "api_key": (form.get("api_key") or "").strip() or store.get_secret("LLM_API_KEY") or "",
+        "api_key": (form.get("api_key") or "").strip() or saved_key_for(store, peer),
     }
 
 
