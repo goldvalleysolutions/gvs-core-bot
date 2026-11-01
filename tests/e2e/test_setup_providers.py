@@ -105,3 +105,37 @@ def test_provider_gate_errors_eye_and_list(page, server, fake, project, peer) ->
     page.wait_for_load_state()
     assert server.store.get_setting("llm_model") == MODELS[peer][1]
     assert server.store.get_secret("LLM_API_KEY") == GOOD_KEY
+
+
+RETIRING_ID = "claude-sonnet-4-5"
+RETIRING_LABEL = "claude-sonnet-4-5 (retires 2026-11-30)"
+
+
+def _retiring_option(page) -> dict:
+    page.wait_for_function(
+        "id => !!document.querySelector(`#model-pick option[value='${id}']`)", arg=RETIRING_ID
+    )
+    return page.eval_on_selector(
+        f"#model-pick option[value='{RETIRING_ID}']",
+        "o => ({value: o.value, text: o.textContent,"
+        " list: (document.querySelector("
+        " `#model-options option[value='${o.value}']`) || {}).label})",
+    )
+
+
+def test_retiring_model_label_survives_provider_switch(page, server, fake, project) -> None:
+    """No key, stub LLM: the retiring flag shows on first render and after bot.js reloads."""
+    _to_model_step(page, server.url)
+    page.select_option("#provider", "anthropic")
+    wait_hint(page, "Add your Claude")
+    first = _retiring_option(page)
+    assert first == {"value": RETIRING_ID, "text": RETIRING_LABEL, "list": RETIRING_LABEL}
+
+    page.select_option("#provider", "openai")
+    wait_hint(page, "Add your OpenAI")
+    assert RETIRING_ID not in model_options(page)
+    page.select_option("#provider", "anthropic")
+    wait_hint(page, "Add your Claude")
+    again = _retiring_option(page)
+    assert again == {"value": RETIRING_ID, "text": RETIRING_LABEL, "list": RETIRING_LABEL}
+    assert fake.peers_called().count("anthropic") == 0, "no key: no provider call"
