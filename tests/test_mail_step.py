@@ -111,3 +111,14 @@ def test_admin_without_jobs_has_no_schedule_fields(tmp_path: Path) -> None:
     complete_setup(client)
     html_post(client, "/admin/login", {"username": "admin", "password": "abcdefghijkl"})
     assert "job_schedule_" not in client.get("/admin").text
+
+
+def test_admin_schedule_uses_final_jobs_api(tmp_path: Path) -> None:
+    client = _admin(tmp_path)
+    runner = client.app.state.jobs
+    html_post(client, "/admin/settings", {"timezone": "Europe/Berlin",
+                                          "job_schedule_daily_brief": "0 9 * * 7"})  # fmt: skip
+    assert client.app.state.store.get_setting("jobs.daily_brief.schedule") == "0 9 * * 7"
+    assert runner.schedule("daily_brief") == "0 9 * * 7"
+    row = next(r for r in runner.status() if r["name"] == "daily_brief")
+    assert row["next_run"].endswith(("+01:00", "+02:00"))

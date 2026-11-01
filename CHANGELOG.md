@@ -10,7 +10,8 @@ Tags are `X.Y.Z` and `X.Y`; never `latest`. Bots pin `core: "X.Y"` in `bot.yaml`
   (Gmail/Zoho/M365 presets, IMAP + SMTP connection test), `email.send` copies to Sent.
 - **Untrusted content:** `@tool(untrusted=True)` output is tagged; later actions in the
   same turn need owner approval.
-- **Admin schedules:** time zone and per-job schedule fields.
+- **Admin schedules:** time zone and per-job schedule fields, saved through the jobs
+  runner (`set_schedule`, `jobs.<name>.schedule`; cron weekday 7 = Sunday).
 
 ## 0.3.0 — 2026-10-30
 
