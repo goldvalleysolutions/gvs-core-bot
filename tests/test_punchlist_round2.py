@@ -172,7 +172,7 @@ def test_list_models_fallbacks(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[Any] = []
     _net(monkeypatch, {"api.openai.com": ["401"]}, seen)
     no_key = models.list_models("anthropic", "")
-    assert no_key["source"] == "fallback" and "claude-sonnet-4-5" in no_key["models"]
+    assert no_key["source"] == "fallback" and "claude-sonnet-5-5" in no_key["models"]
     assert len(no_key["models"]) > 1 and not seen  # no key: no call, curated list
     bad = models.list_models("openai", FAKE_KEY)
     assert bad["source"] == "fallback" and "HTTP 401" in bad["message"]

@@ -10,11 +10,14 @@ from core.llm.base import Message, Reply, Usage
 
 ADAPTER_NAME = "anthropic"
 BASE_URL = "https://api.anthropic.com/v1"
+# Current IDs per https://platform.claude.com/docs/en/about-claude/models/overview
+# (checked 2026-11-01). First entry is the fallback default.
 CURATED_MODELS = [
-    "claude-sonnet-4-5",
-    "claude-opus-4-1",
+    "claude-sonnet-5-5",
+    "claude-opus-5-5",
+    "claude-haiku-5-5",
     "claude-haiku-4-5",
-    "claude-3-5-haiku-latest",
+    "claude-sonnet-4-5",  # retires 2026-11-30 per Anthropic deprecations page
 ]
 DEFAULT_TIMEOUT_S = 30
 DEFAULT_PRICE = (3.0, 15.0)

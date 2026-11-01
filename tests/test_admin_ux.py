@@ -152,7 +152,7 @@ def test_model_setup_uses_plain_labels_and_aligned_lists(tmp_path: Path) -> None
     assert "bot.js" in page
     assert models_for("stub")[0][0] == "stub"
     assert "gpt-4o-mini" in str(models_for("openai_compat", "openai"))
-    assert "claude-sonnet-4-5" in str(models_for("anthropic"))
+    assert "claude-sonnet-5-5" in str(models_for("anthropic"))
 
 
 def test_smtp_setup_uses_helpers_and_default_port(tmp_path: Path) -> None:
