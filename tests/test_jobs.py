@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -195,3 +195,109 @@ def test_app_runs_jobs_in_lifespan(tmp_path: Path) -> None:
             threading.Event().wait(0.02)
     assert client.app.state.store.get_setting("hit") == "manual"
     assert sdk_jobs.run_now("hit") is False  # runner stopped with the app
+
+
+def test_thread_job_transaction_isolated_from_app_writes(tmp_path: Path) -> None:
+    """A thread job's open transaction is never committed by a concurrent app write."""
+    from core.store import BotStore
+
+    store = BotStore(tmp_path)
+    inserted = threading.Event()
+
+    def job(ctx: sdk_jobs.JobContext) -> None:
+        cx = ctx.store.cx
+        cx.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('job_half', '1')")
+        inserted.set()
+        threading.Event().wait(0.4)  # app writes now, while this transaction is open
+        cx.rollback()  # the job abandons its transaction
+
+    runner = JobRunner(store, [Job("txn", job)])
+
+    async def go() -> None:
+        await runner.start()
+        assert runner.run_now("txn")
+        assert await asyncio.to_thread(inserted.wait, 3)
+        await asyncio.to_thread(store.set_setting, "app_write", "1")
+        await asyncio.sleep(0.6)
+        await runner.stop()
+
+    asyncio.run(go())
+    assert store.get_setting("app_write") == "1"
+    assert store.get_setting("job_half") is None  # not committed by the app's write
+    assert store.get_setting("jobs.txn.last_status") == "ok"
+    store.close()
+
+
+def _fires(spec: str, start: datetime, end: datetime) -> list[datetime]:
+    """Drive next_run like JobRunner.tick, with a real clock stepping 20 s in UTC."""
+    utc = ZoneInfo("UTC")
+    now = start.astimezone(utc)
+    due = next_run(spec, now.astimezone(NY))
+    out = []
+    while now < end.astimezone(utc):
+        local = now.astimezone(NY)
+        if due is not None and local >= due:
+            out.append(local)
+            due = next_run(spec, local)
+        now += timedelta(seconds=20)
+    return out
+
+
+def test_dst_spring_forward_missing_time_fires_once() -> None:
+    start = datetime(2027, 3, 13, 12, 0, tzinfo=NY)
+    end = datetime(2027, 3, 15, 0, 0, tzinfo=NY)
+    fires = [f for f in _fires("daily 02:30", start, end) if f.day == 14]
+    assert len(fires) == 1
+    assert (fires[0].hour, fires[0].minute) == (3, 30)  # just after the 02:00-03:00 gap
+    assert next_run("daily 02:30", datetime(2027, 3, 14, 1, 0, tzinfo=NY)) == datetime(
+        2027, 3, 14, 3, 30, tzinfo=NY
+    )
+
+
+def test_dst_fall_back_repeated_time_fires_once() -> None:
+    start = datetime(2026, 10, 31, 12, 0, tzinfo=NY)
+    end = datetime(2026, 11, 2, 0, 0, tzinfo=NY)
+    fires = [f for f in _fires("daily 01:30", start, end) if f.day == 1]
+    assert len(fires) == 1
+    offset = fires[0].utcoffset()
+    assert offset is not None and offset.total_seconds() == -4 * 3600  # first (EDT) 01:30
+    # Started during the second 01:00 hour (EST): the first 01:30 has passed, so tomorrow.
+    second = datetime(2026, 11, 1, 1, 10, fold=1, tzinfo=NY)
+    assert next_run("daily 01:30", second) == datetime(2026, 11, 2, 1, 30, tzinfo=NY)
+
+
+def test_bad_schedule_setting_logged_and_default_used(caplog: pytest.LogCaptureFixture) -> None:
+    store = FakeStore(**{"jobs.brief.schedule": "99 * * * *"})
+    runner = JobRunner(store, [Job("brief", lambda: None, "daily 07:00")])
+    with caplog.at_level(logging.WARNING, logger="gvs.jobs"):
+        assert runner.schedule("brief") == "daily 07:00"
+        assert runner.status()[0]["schedule"] == "daily 07:00"
+    assert "ignoring bad schedule setting" in caplog.text
+
+
+def test_timezone_change_replans() -> None:
+    utc = ZoneInfo("UTC")
+    clock = [datetime(2026, 11, 2, 11, 0, tzinfo=utc)]  # 06:00 NY, 03:00 LA
+    store = FakeStore(timezone="America/New_York")
+    runner = _runner(store, [Job("brief", lambda: None, "daily 07:00")], clock)
+    runner.tick()
+    assert runner._next["brief"][1] == datetime(2026, 11, 2, 7, 0, tzinfo=NY)
+    store.settings["timezone"] = "America/Los_Angeles"
+    clock[0] = datetime(2026, 11, 2, 12, 0, 30, tzinfo=utc)  # 07:00 NY
+    assert runner.tick() == []  # would have fired at 07:00 NY; now re-planned for LA
+    la = ZoneInfo("America/Los_Angeles")
+    assert runner._next["brief"][1] == datetime(2026, 11, 2, 7, 0, tzinfo=la)
+
+
+def test_cron_field_errors_weekday_seven_and_dom_and_weekday() -> None:
+    with pytest.raises(ValueError, match="'a' is not a number"):
+        parse_schedule("a * * * *")
+    with pytest.raises(ValueError, match="'x' is not a number"):
+        parse_schedule("*/x * * * *")
+    parsed = parse_schedule("0 9 * * 7")
+    assert parsed is not None and parsed[4] == frozenset({0})
+    sat = datetime(2026, 11, 7, 8, 0, tzinfo=NY)
+    assert next_run("0 9 * * 7", sat) == datetime(2026, 11, 8, 9, 0, tzinfo=NY)
+    # Day of month AND weekday: the 13th that is a Friday (2026-11-13).
+    assert next_run("0 9 13 * 5", sat) == datetime(2026, 11, 13, 9, 0, tzinfo=NY)
+    assert next_run("0 9 13 * 1", sat) == datetime(2027, 9, 13, 9, 0, tzinfo=NY)

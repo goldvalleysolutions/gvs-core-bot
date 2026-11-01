@@ -64,7 +64,7 @@ outside content use `untrusted=True` (`core/tools/untrusted.py`); tests use
 
 ## Code rules
 1. **Small modules.** Core code lives in
-   `core/{sdk,plugins,jobs,config,setup,loop,llm,tools,memory,admin,auth,ui,store,services,api,mcp}/` plus `core/app.py`. One job per module; split a file before
+   `core/{sdk,plugins,jobs,config,setup,loop,llm,tools,memory,admin,auth,ui,store,services,api,mcp,pdf}/` plus `core/app.py`. One job per module; split a file before
    it passes ~300 lines. Keep core Python (excluding tests) at or under ~3,000 lines (`cloc core/`).
 2. **One config loader.** Settings, `VERSION` and `bot.yaml` are read only through
    `core/config/`. No other module reads env vars or config files directly.

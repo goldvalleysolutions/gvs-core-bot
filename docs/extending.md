@@ -69,11 +69,15 @@ stops cleanly with it (running jobs get 10 s, then are cancelled).
 
 | Item | Behavior |
 |---|---|
-| Schedule | `daily HH:MM` or 5-field cron (`min hour day month weekday`, `*`, `a,b`, `a-b`, `*/n`; weekday 0 = Sunday). `off` or none = on demand only. A plain callable in `jobs` is on demand only |
+| Schedule | `daily HH:MM` or 5-field cron (`min hour day month weekday`, `*`, `a,b`, `a-b`, `*/n`; weekday 0-7, 0 and 7 = Sunday). If both day of month and weekday are set, both must match (AND, unlike standard cron's OR): `0 9 13 * 5` is only Friday the 13th. `off` or none = on demand only. A plain callable in `jobs` is on demand only |
 | Timezone | Setting `timezone` (IANA name, e.g. `America/New_York`); default the container's local time |
-| Edit at run time | Setting `jobs.<name>.schedule` overrides the `bot.yaml`/code default; picked up within ~20 s. Bad values are logged and ignored |
+| Edit at run time | Setting `jobs.<name>.schedule` overrides the `bot.yaml`/code default; picked up within ~20 s. Bad values (set directly) are logged and the code default is used. Changing `timezone` re-plans every job |
 | On demand | `core.sdk.jobs.run_now("daily_brief")` (e.g. from a tool for "brief me"); returns `False` if unknown or already running |
 | Function | `fn(ctx)` or `fn()`, sync (runs in a thread) or async; `ctx` is `JobContext(store, name, trigger)` |
+| DST | Times are wall-clock in `timezone`. A time skipped at spring-forward (e.g. 02:30) runs once at the real time just after the gap (03:30); a time repeated at fall-back (01:30) runs once, on its first occurrence |
+| Missed runs | No catch-up: runs missed while the bot was down are skipped; the next run is the next matching time after start |
+| Shutdown | Running jobs get 10 s. Async jobs are then cancelled; sync (thread) jobs cannot be cancelled and keep running until they return or the process exits |
+| Store in thread jobs | A sync job's `ctx.store` is its own connection to the same `bot.db`, so its transactions never mix with the app's |
 | Safety | The same job never overlaps itself; an exception is logged (`gvs.jobs`) and recorded in `jobs.<name>.last_status`, the app keeps running |
 
 ## Mail (IMAP read-only + SMTP)
@@ -90,6 +94,44 @@ Register a tool that returns outside content with `@tool(..., untrusted=True)`: 
 wrapped in `<untrusted>` tags and any `action` tool asked for later in the same turn waits
 for owner approval (`core/tools/untrusted.py`). Jobs with a schedule get a **Schedules**
 section (time zone + one field per job) on the admin bot tab.
+
+## PDF text: `core.pdf`
+
+Every bot gets the same hardened PDF text extraction. Don't write your own parser.
+
+```python
+from core.pdf import PdfExtractError, extract_pdf_text, extract_pdf_text_async
+
+try:
+    text = await extract_pdf_text_async(data, name=upload.filename)  # async routes
+    # text = extract_pdf_text(data, name=...)                          # sync code
+except PdfExtractError as err:
+    return refuse(str(err))  # user-safe, names the file, e.g. "Could not read 'x.pdf': ..."
+if not text.strip():  # scanned images have no text layer (no OCR)
+    return refuse(f"No text found in '{upload.filename}'. Scanned images aren't supported.")
+```
+
+`extract_pdf_text(data: bytes, *, timeout=5.0, max_text=2*1024*1024, memory=512 MiB, name="") -> str`
+
+- **Child process.** The parser runs in `python -m core.pdf.worker`. The PDF goes in on stdin and the text comes back on stdout.
+  - A hard wall-clock `timeout` applies. On expiry the child is killed and reaped, so no zombies are left.
+  - The child sets its own `RLIMIT_CPU` (`ceil(timeout)` s) and `RLIMIT_AS` (`memory`).
+  - The child runs with a minimal environment (`PATH`, `LANG`), so the bot's API keys and other secrets are never visible to it.
+  - At most `MAX_CHILDREN` children run at once, process-wide. The default is `min(cpu_count, 4)`, and `core.pdf.set_max_children(n)` changes it, but call it at startup only, before any extraction runs. When every slot is busy, a call waits up to 0.5 s and then raises `PdfExtractBusy`. A slot is held until its child ends, even if the async caller is cancelled.
+  - The async variant runs on its own small thread pool (one thread per slot), not the shared default pool, so the event loop never blocks.
+- **Errors.** Every error is a `PdfExtractError`, and its `str()` is safe to show to the user. Without a `name`, the message says "this PDF" instead of the file name. One example message per type:
+  - `PdfExtractTimeout` (the time, CPU or memory limit was hit): "Could not read 'x.pdf': it is too large or complex to process. Try a smaller file, or split it into parts."
+  - `PdfExtractTooLarge` (the streams inflate past 32 MB): "Could not read 'x.pdf': it is too large to process. Try a smaller file, or split it into parts."
+  - `PdfExtractBusy` (every slot is in use): "Could not read 'x.pdf': the bot is busy processing other files, please try again in a moment."
+  - `PdfExtractError`, the base class (damaged file or not a PDF): "Could not read 'x.pdf': the file looks damaged or isn't a standard PDF. Try saving or exporting it as a PDF again and re-upload it."
+  - **Empty result.** An empty string is not an error. Scanned PDFs have no text layer, so check for empty text and refuse, for example "No text found in 'x.pdf'. Scanned images aren't supported."
+  - Logs carry only the file name, never content.
+- **Caps (per file).** 32 MB of inflated streams, 5000 streams (any stream after the 5000th is silently skipped, so its text is not returned), `max_text` characters (2 MiB by default), a 1 MB / 65,536-code budget shared by all ToUnicode CMaps, 32 hex digits per CMap destination, and a 128M-unit work budget.
+  - Long kerned manuals with one string per glyph reach the 2 MiB text cap within the work budget, so the timeout is the CPU backstop.
+- **Decoding.** Literal and hex strings in Tj/TJ/'/" are decoded through ToUnicode CMaps: Identity-H, bfchar, bfrange and arrays. Lone surrogates become U+FFFD. There is no OCR, so scanned PDFs give no text.
+- **Not exported.** The in-process parser (`core.pdf.extract.pdf_text`, `core.pdf.cmap.parse_cmap`, `no_surrogates`) is not exported from `core.pdf`, because it has no timeout, rlimits or concurrency limit. It is only for core's own unit tests, and bots must not call it.
+
+Section and heading logic (for example "Section 4: ..." becoming a heading) belongs in the bot.
 
 ## First-boot setup is core, not an extension
 Every bot starts at `/setup` until `/data` holds a configuration. The **bot admin**
