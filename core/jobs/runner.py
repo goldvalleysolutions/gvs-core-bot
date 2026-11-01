@@ -43,6 +43,7 @@ class JobRunner:
         self._running: dict[str, asyncio.Task[None]] = {}
         self._loop_task: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._tz_key: str | None = None
 
     # settings ---------------------------------------------------------------
     def timezone(self) -> tzinfo:
@@ -128,8 +129,7 @@ class JobRunner:
             if inspect.iscoroutinefunction(job.func):
                 await (job.func(ctx) if takes_ctx else job.func())
             else:
-                args = (ctx,) if takes_ctx else ()
-                await asyncio.to_thread(job.func, *args)
+                await asyncio.to_thread(self._run_in_thread, job, name, trigger, takes_ctx)
         except asyncio.CancelledError:
             status = "cancelled"
             raise
@@ -144,9 +144,36 @@ class JobRunner:
             except Exception:
                 log.exception("job %s: could not record status", name)
 
+    def _thread_store(self) -> Any:
+        """A private store for one thread job run.
+
+        The app's store is one SQLite connection shared by the event loop; each write
+        is ``execute`` + ``commit`` with no lock, so a worker thread using that same
+        connection could have its half-done transaction committed (or rolled back) by
+        an app write. A thread job therefore gets its own connection to the same
+        ``bot.db``: SQLite's file locking keeps the two transactions apart. Stores that
+        cannot be reopened (test fakes without ``data_dir``) are shared as before.
+        """
+        data_dir = getattr(self.store, "data_dir", None)
+        return self.store if data_dir is None else type(self.store)(data_dir)
+
+    def _run_in_thread(self, job: Job, name: str, trigger: str, takes_ctx: bool) -> None:
+        store = self._thread_store()
+        try:
+            if takes_ctx:
+                job.func(JobContext(store=store, name=name, trigger=trigger))
+            else:
+                job.func()
+        finally:
+            if store is not self.store:
+                store.close()
+
     def tick(self) -> list[str]:
         """Start every job whose next run time has passed. Returns the names started."""
         tz = self.timezone()
+        if str(tz) != self._tz_key:  # timezone setting changed: re-plan every job
+            self._tz_key = str(tz)
+            self._next.clear()
         now = self._now(tz)
         started = []
         for name in self.jobs:

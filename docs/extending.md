@@ -69,11 +69,15 @@ stops cleanly with it (running jobs get 10 s, then are cancelled).
 
 | Item | Behavior |
 |---|---|
-| Schedule | `daily HH:MM` or 5-field cron (`min hour day month weekday`, `*`, `a,b`, `a-b`, `*/n`; weekday 0 = Sunday). `off` or none = on demand only. A plain callable in `jobs` is on demand only |
+| Schedule | `daily HH:MM` or 5-field cron (`min hour day month weekday`, `*`, `a,b`, `a-b`, `*/n`; weekday 0-7, 0 and 7 = Sunday). If both day of month and weekday are set, both must match (AND, unlike standard cron's OR): `0 9 13 * 5` is only Friday the 13th. `off` or none = on demand only. A plain callable in `jobs` is on demand only |
 | Timezone | Setting `timezone` (IANA name, e.g. `America/New_York`); default the container's local time |
-| Edit at run time | Setting `jobs.<name>.schedule` overrides the `bot.yaml`/code default; picked up within ~20 s. Bad values are logged and ignored |
+| Edit at run time | Setting `jobs.<name>.schedule` overrides the `bot.yaml`/code default; picked up within ~20 s. Bad values (set directly) are logged and the code default is used. Changing `timezone` re-plans every job |
 | On demand | `core.sdk.jobs.run_now("daily_brief")` (e.g. from a tool for "brief me"); returns `False` if unknown or already running |
 | Function | `fn(ctx)` or `fn()`, sync (runs in a thread) or async; `ctx` is `JobContext(store, name, trigger)` |
+| DST | Times are wall-clock in `timezone`. A time skipped at spring-forward (e.g. 02:30) runs once at the real time just after the gap (03:30); a time repeated at fall-back (01:30) runs once, on its first occurrence |
+| Missed runs | No catch-up: runs missed while the bot was down are skipped; the next run is the next matching time after start |
+| Shutdown | Running jobs get 10 s. Async jobs are then cancelled; sync (thread) jobs cannot be cancelled and keep running until they return or the process exits |
+| Store in thread jobs | A sync job's `ctx.store` is its own connection to the same `bot.db`, so its transactions never mix with the app's |
 | Safety | The same job never overlaps itself; an exception is logged (`gvs.jobs`) and recorded in `jobs.<name>.last_status`, the app keeps running |
 
 ## First-boot setup is core, not an extension

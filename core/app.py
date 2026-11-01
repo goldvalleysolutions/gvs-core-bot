@@ -192,8 +192,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> Any:
         task = asyncio.create_task(retention_loop())
-        await jobs.start()
         try:
+            await jobs.start()
             manager = getattr(application.state, "mcp_session_manager", None)
             if manager is not None:
                 async with manager.run():

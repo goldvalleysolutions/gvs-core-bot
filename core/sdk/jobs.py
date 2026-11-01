@@ -15,7 +15,7 @@ Schedules run in the bot's local timezone (setting ``timezone``, an IANA name su
 
 * ``daily HH:MM`` (24 h), for example ``daily 07:00``
 * five-field cron ``min hour day month weekday`` with ``*``, ``a,b``, ``a-b`` and ``*/n``
-  (weekday 0-6, 0 = Sunday), for example ``30 6 * * 1-5``
+  (weekday 0-7, 0 and 7 = Sunday), for example ``30 6 * * 1-5``
 
 ``off`` (or empty) means on demand only. The admin can change a schedule at run time with
 the setting ``jobs.<name>.schedule``; the runner picks it up within a minute. Run one now
@@ -28,14 +28,14 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 JOBS_KEY = "jobs"
 SETTING_PREFIX = "jobs."
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 _DAILY = re.compile(r"^daily\s+([01]?\d|2[0-3]):([0-5]\d)$")
-_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 6))
+_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))  # weekday 7 = Sunday, as in cron
 
 
 @dataclass(frozen=True)
@@ -60,21 +60,27 @@ class JobContext:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+def _num(text: str) -> int:
+    if not text.isdigit():
+        raise ValueError(f"{text!r} is not a number")
+    return int(text)
+
+
 def _field(text: str, lo: int, hi: int) -> frozenset[int]:
     out: set[int] = set()
     for part in text.split(","):
         step = 1
         if "/" in part:
             part, s = part.split("/", 1)
-            step = int(s)
+            step = _num(s)
             if step < 1:
                 raise ValueError("step must be >= 1")
         if part == "*":
             a, b = lo, hi
         elif "-" in part:
-            a, b = (int(x) for x in part.split("-", 1))
+            a, b = (_num(x) for x in part.split("-", 1))
         else:
-            a = b = int(part)
+            a = b = _num(part)
         if not (lo <= a <= b <= hi):
             raise ValueError(f"{part!r} out of range {lo}-{hi}")
         out.update(range(a, b + 1, step))
@@ -93,13 +99,22 @@ def parse_schedule(spec: str | None) -> tuple[frozenset[int], ...] | None:
     if len(parts) != 5:
         raise ValueError(f"bad schedule {spec!r}: use 'daily HH:MM' or 5-field cron")
     try:
-        return tuple(_field(p, lo, hi) for p, (lo, hi) in zip(parts, _RANGES, strict=True))
+        fields = [_field(p, lo, hi) for p, (lo, hi) in zip(parts, _RANGES, strict=True)]
     except ValueError as exc:
         raise ValueError(f"bad schedule {spec!r}: {exc}") from None
+    if 7 in fields[4]:
+        fields[4] = frozenset((fields[4] - {7}) | {0})
+    return tuple(fields)
 
 
 def next_run(spec: str | None, after: datetime) -> datetime | None:
-    """First minute strictly after ``after`` (same tzinfo) that matches ``spec``."""
+    """First minute strictly after ``after`` (same tzinfo) that matches ``spec``.
+
+    Matching is on wall-clock time. Day of month and weekday both restricted means
+    both must match (AND, not cron's OR). DST: a wall time skipped by spring-forward
+    (02:30 on a spring-forward day) runs at the same instant shifted forward (03:30);
+    a wall time that occurs twice at fall-back runs only on its first occurrence.
+    """
     parsed = parse_schedule(spec)
     if parsed is None:
         return None
@@ -114,7 +129,14 @@ def next_run(spec: str | None, after: datetime) -> datetime | None:
         elif t.minute not in mins:
             t += timedelta(minutes=1)
         else:
-            return t
+            # Compare real instants (same-tzinfo datetimes compare by wall time only).
+            # fold=0 is the first of a repeated wall time; a later match on the second
+            # pass is not after ``after`` and is skipped. UTC round-trip moves a skipped
+            # wall time to the real instant after the gap.
+            cand = t.replace(fold=0).astimezone(UTC)
+            if cand > after.astimezone(UTC):
+                return cand.astimezone(after.tzinfo)
+            t += timedelta(minutes=1)
     return None
 
 
