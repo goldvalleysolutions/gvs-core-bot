@@ -111,8 +111,15 @@ def _dispatch(token: object, op: Any, *args: Any) -> Any:
     READ_COMMANDS + SEARCH/FETCH validation; EXAMINE: one quoted mailbox, readonly=True;
     LOGIN: two strings; LOGOUT: none). Only then is the raw client looked up.
     """
-    if not isinstance(op, str) or op not in ("login", "examine", "uid", "logout"):
-        raise ReadOnlyViolation(f"{op!s} is not allowed (read-only)")
+    # Exact built-in str only (no subclasses, no bytes): a subclass could fake __str__ and
+    # pass the checks while imaplib sends its real content. Normalise to plain str and
+    # validate + send exactly those values.
+    if type(op) is not str or not all(type(a) is str for a in args):
+        raise ReadOnlyViolation("arguments must be plain strings")
+    op = str.__str__(op)
+    args = tuple(str.__str__(a) for a in args)
+    if op not in ("login", "examine", "uid", "logout"):
+        raise ReadOnlyViolation(f"{op} is not allowed (read-only)")
     for a in args:
         if any(c in str(a) for c in _CONTROL):
             raise ReadOnlyViolation("control characters are not allowed")
@@ -125,7 +132,7 @@ def _dispatch(token: object, op: Any, *args: Any) -> Any:
         if len(args) != 1 or not re.fullmatch(r'"(?:[^"\\]|\\.)*"', str(args[0])):
             raise ReadOnlyViolation("EXAMINE needs one quoted mailbox")
     elif op == "login":
-        if len(args) != 2 or not all(isinstance(a, str) for a in args):
+        if len(args) != 2:
             raise ReadOnlyViolation("LOGIN needs a user and a password")
     elif args:
         raise ReadOnlyViolation("LOGOUT takes no arguments")

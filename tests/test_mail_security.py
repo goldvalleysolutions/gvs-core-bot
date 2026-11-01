@@ -681,3 +681,56 @@ def test_allowed_paths_still_reach_raw_with_checked_args() -> None:
     assert raw.calls[2][1][0] == "SEARCH"  # normalised command forwarded
     with pytest.raises(ReadOnlyViolation):
         ro.uid("SEARCH", "ALL")  # closed: no client left in the registry
+
+
+# --- 8. Review round 4: exact str only; subclasses cannot fake their checked value -------
+
+
+def test_str_subclass_with_fake_str_is_refused() -> None:
+    class Sneaky(str):
+        def __str__(self) -> str:
+            return "UID"
+
+    smuggled = Sneaky("UID)\r\nA9 UID STORE 1 +FLAGS (\\Deleted)")
+    raw = _Recorder()
+    ro = ReadOnlyClient(raw)
+    with pytest.raises(ReadOnlyViolation):
+        ro.uid("FETCH", "1", smuggled)
+    with pytest.raises(ReadOnlyViolation):
+        ro._call("uid", Sneaky("FETCH"), "1", "(UID)")
+    with pytest.raises(ReadOnlyViolation):
+        ro._call(Sneaky("uid"), "FETCH", "1", "(UID)")
+    with pytest.raises(ReadOnlyViolation):
+        ro.login(Sneaky("u"), "p")
+    with pytest.raises(ReadOnlyViolation):
+        ro._call("examine", Sneaky('"INBOX"'))
+    assert raw.calls == []
+
+
+def test_bytes_subclass_with_fake_str_is_refused() -> None:
+    class SneakyBytes(bytes):
+        def __str__(self) -> str:
+            return "ALL"
+
+    raw = _Recorder()
+    ro = ReadOnlyClient(raw)
+    with pytest.raises(ReadOnlyViolation):
+        ro.uid("SEARCH", SneakyBytes(b"ALL\r\nA9 EXPUNGE"))  # type: ignore[arg-type]
+    with pytest.raises(ReadOnlyViolation):
+        ro.uid("SEARCH", b"ALL")  # type: ignore[arg-type]
+    with pytest.raises(ReadOnlyViolation):
+        ro._call("logout", SneakyBytes(b"x"))
+    assert raw.calls == []
+
+
+def test_plain_str_arguments_still_work_and_are_sent_as_plain_str() -> None:
+    raw = _Recorder()
+    ro = ReadOnlyClient(raw)
+    ro.login("u", "p")
+    assert ro.examine("INBOX") == 1
+    ro.uid("SEARCH", "UID 1:*")
+    ro.uid("FETCH", "1", "(UID BODY.PEEK[HEADER])")
+    ro.logout()
+    assert [c[0] for c in raw.calls] == ["login", "select", "uid", "uid", "logout"]
+    for _, args in raw.calls:
+        assert all(type(a) is str for a in args)
