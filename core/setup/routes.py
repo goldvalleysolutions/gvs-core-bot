@@ -187,7 +187,7 @@ def setup_page(request: Request) -> Response:
             "<p><button>Save and continue</button></p></form>"
         )
     elif step == "model":
-        form = model_form(token)
+        form = model_form(token, store=store)
     elif step == "connectors":
         fields = []
         for name, conn in setup_connectors(manifest).items():

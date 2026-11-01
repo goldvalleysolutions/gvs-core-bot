@@ -14,7 +14,13 @@ import urllib.error
 from typing import Any
 
 from core.llm.base import LLMAdapter, Message, get_adapter
-from core.llm.providers import adapter_spec, label, normalize, saved_peer
+from core.llm.providers import (
+    adapter_spec,
+    effective_model,
+    label,
+    normalize,
+    saved_peer,
+)
 
 TOKEN_TTL_S = 15 * 60
 _HMAC_NAME = "MODEL_TEST_HMAC"  # secret *name* in the encrypted store
@@ -33,9 +39,17 @@ def resolve(form: dict[str, str], store: Any) -> dict[str, str]:
     return {
         "provider": peer,
         "preset": peer,
-        "model": (form.get("model") or "").strip() or store.get_setting("llm_model") or "",
+        "model": effective_model(peer, _model(form, store, peer)),
         "api_key": (form.get("api_key") or "").strip() or store.get_secret("LLM_API_KEY") or "",
     }
+
+
+def _model(form: dict[str, str], store: Any, peer: str) -> str:
+    """Typed model, else the saved one only when it belongs to this provider."""
+    typed = (form.get("model") or "").strip()
+    if typed or peer != saved_peer(store):
+        return typed
+    return store.get_setting("llm_model") or ""
 
 
 def build_adapter(provider: str, preset: str = "", api_key: str = "") -> LLMAdapter:

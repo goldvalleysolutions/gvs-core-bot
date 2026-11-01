@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from core.auth import csrf
 from core.llm.check import make_token, resolve, save_allowed, test_model
 from core.llm.models import list_models
-from core.llm.providers import normalize, saved_peer
+from core.llm.providers import default_peer, normalize, saved_peer
 from core.setup.catalog import model_buttons, model_fields
 from core.setup.middleware import SETUP_PATH
 from core.ui.html import toast
@@ -32,10 +32,11 @@ def model_form(
     *,
     key_value: str = "",
     model_token: str = "",
+    store: object = None,
 ) -> str:
     """The setup model step. ``values`` re-fill it after a no-JS Test model."""
     v = values or {}
-    provider = v.get("provider") or "openrouter"
+    provider = v.get("provider") or default_peer(store)
     enabled = provider == "stub" or bool(model_token)
     fields = model_fields(
         provider,
@@ -72,7 +73,7 @@ def save_model(store: object, form: dict[str, str]) -> None:
     values = resolve(form, store)
     store.set_setting("llm_provider", values["provider"])
     store.set_setting("llm_preset", values["provider"])
-    store.set_setting("llm_model", values["model"] or "stub")
+    store.set_setting("llm_model", values["model"])
     if form.get("spend_cap"):
         store.set_setting("spend_cap", form["spend_cap"])
     if (form.get("api_key") or "").strip():

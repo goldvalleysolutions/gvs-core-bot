@@ -57,5 +57,37 @@ def suggestions(peer: str) -> list[str]:
     return ["stub"]
 
 
+# Setup preselects the first of these with a key (env or saved); none → Anthropic.
+DEFAULT_PEER_ORDER: tuple[str, ...] = ("anthropic", "openai", "openrouter", "xai")
+
+
+def recommended_model(peer: str) -> str:
+    """The provider's recommended default: the first curated id (Anthropic: Sonnet)."""
+    return suggestions(peer)[0]
+
+
+def effective_model(peer: str, model: str | None) -> str:
+    """Blank (or ``stub``) model on a real provider → its recommended default.
+
+    ``stub`` is never sent to a real provider.
+    """
+    if peer == "stub":
+        return "stub"
+    model = (model or "").strip()
+    return model if model and model != "stub" else recommended_model(peer)
+
+
+def default_peer(store: Any, env_peers: set[str] | None = None) -> str:
+    """First peer in ``DEFAULT_PEER_ORDER`` with a key in env or the store, else Anthropic."""
+    if env_peers is None:
+        from core.config.loader import provider_keys_in_env
+
+        env_peers = provider_keys_in_env()
+    have = set(env_peers)
+    if store is not None and store.get_secret("LLM_API_KEY"):
+        have.add(saved_peer(store))
+    return next((p for p in DEFAULT_PEER_ORDER if p in have), "anthropic")
+
+
 def label(peer: str) -> str:
     return SHORT_LABELS.get(peer, "the AI service")
