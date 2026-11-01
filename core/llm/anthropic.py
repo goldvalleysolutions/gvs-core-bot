@@ -7,6 +7,7 @@ import urllib.request
 from typing import Any
 
 from core.llm.base import Message, Reply, Usage
+from core.llm.openai_compat import wire_name
 
 ADAPTER_NAME = "anthropic"
 BASE_URL = "https://api.anthropic.com/v1"
@@ -22,6 +23,60 @@ CURATED_MODELS = [
 ]
 DEFAULT_TIMEOUT_S = 30
 DEFAULT_PRICE = (3.0, 15.0)
+
+
+def _wire_tool(tool: dict[str, Any]) -> dict[str, Any]:
+    """Core tool schema -> Anthropic ``{name, description, input_schema}``."""
+    from core.tools.registry import get_spec
+
+    spec = get_spec(tool["name"])
+    words = tool["name"].replace(".", " ").replace("_", " ")
+    description = tool.get("description") or (spec.label if spec and spec.label else "")
+    schema = dict(tool.get("schema") or {})
+    schema.setdefault("type", "object")
+    schema.setdefault("properties", {})
+    return {
+        "name": wire_name(tool["name"]),  # Anthropic names: ^[a-zA-Z0-9_-]{1,64}$
+        "description": description or f"Tool {tool['name']} ({words})",
+        "input_schema": schema,
+    }
+
+
+def _wire_messages(messages: list[Message]) -> list[dict[str, Any]]:
+    """Core turns -> Anthropic turns: tool calls as ``tool_use`` blocks, results as
+    ``tool_result`` blocks in a user turn (matched by id). Same-role turns are merged."""
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        if m.role == "system":
+            continue
+        blocks: list[dict[str, Any]]
+        if m.role == "assistant" and m.tool_calls and all(c.get("id") for c in m.tool_calls):
+            role = "assistant"
+            blocks = [{"type": "text", "text": m.content}] if m.content else []
+            blocks += [
+                {
+                    "type": "tool_use",
+                    "id": c["id"],
+                    "name": wire_name(str(c.get("name", ""))),
+                    "input": c.get("args") or {},
+                }
+                for c in m.tool_calls
+            ]
+        elif m.role == "tool" and m.tool_call_id:
+            role = "user"
+            blocks = [{"type": "tool_result", "tool_use_id": m.tool_call_id, "content": m.content}]
+        elif m.role == "tool":  # no id (e.g. approval follow-up): plain context
+            role, blocks = "user", [{"type": "text", "text": f"[tool result] {m.content}"}]
+        else:
+            role = "assistant" if m.role == "assistant" else "user"
+            blocks = [{"type": "text", "text": m.content or "(empty)"}]
+        if out and out[-1]["role"] == role:
+            out[-1]["content"].extend(blocks)
+        else:
+            out.append({"role": role, "content": blocks})
+    for turn in out:  # tool_result blocks must come first in a user turn
+        turn["content"].sort(key=lambda b: b.get("type") != "tool_result")
+    return out
 
 
 class AnthropicAdapter:
@@ -51,27 +106,38 @@ class AnthropicAdapter:
         if not self.api_key or not model:
             raise ValueError("anthropic needs an api_key and a model")
         system = next((m.content for m in messages if m.role == "system"), None)
-        converted = []
-        for message in messages:
-            if message.role == "system":
-                continue
-            role = "assistant" if message.role == "assistant" else "user"
-            converted.append({"role": role, "content": message.content})
         body: dict[str, Any] = {
             "model": model,
             "max_tokens": self.max_tokens,
-            "messages": converted,
+            "messages": _wire_messages(messages),
         }
         if system:
             body["system"] = system
+        names = {wire_name(t["name"]): t["name"] for t in tools}
+        if tools:
+            body["tools"] = [_wire_tool(t) for t in tools]
         data = self._request("/messages", body)
         usage = data.get("usage") or {}
-        text = "".join(
-            b.get("text", "") for b in data.get("content", []) if b.get("type") == "text"
-        )
+        text_parts: list[str] = []
+        calls: list[dict[str, Any]] = []
+        for block in data.get("content") or []:
+            kind = block.get("type")
+            if kind == "text":
+                text_parts.append(block.get("text", ""))
+            elif kind == "tool_use":
+                wire = block.get("name", "")
+                calls.append(
+                    {
+                        "id": block.get("id", ""),
+                        "name": names.get(wire, wire),
+                        "args": block.get("input") or {},
+                    }
+                )
+        # stop_reason "tool_use" means the calls above are complete; "max_tokens" can cut
+        # a tool_use off mid-way, so only calls the API returned whole are kept (above).
         in_tok = int(usage.get("input_tokens", 0))
         out_tok = int(usage.get("output_tokens", 0))
-        return Reply(text=text, usage=Usage(in_tok, out_tok))
+        return Reply(text="".join(text_parts), tool_calls=calls, usage=Usage(in_tok, out_tok))
 
     def list_models(self) -> list[str]:
         if not self.api_key:
