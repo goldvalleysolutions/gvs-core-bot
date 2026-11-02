@@ -1,50 +1,74 @@
-# [Job] Bot
+<!--
+Gold Valley Bots: standard README template (Mike, Nov 1 2026).
+Every bot repo has this as its root README.md. The same file is synced to the
+Docker Hub repo description by .github/workflows/dockerhub-description.yml
+(peter-evans/dockerhub-description, readme-filepath ./README.md; runs when README.md
+changes on main, or by workflow_dispatch), so:
+  - use absolute https:// links for anything outside the README (relative links break on Docker Hub);
+  - keep it plain and short; no pricing, cost tables or phone numbers;
+  - every command, env var and path must exist in the repo (check before you commit).
+Bots are FROM Core (gvs-core-bot) per dev-team/standards/bot-architecture.md.
+Replace <angle-bracket> placeholders and delete this comment.
+-->
+# <Bot Name>
 
-One line: what this bot does for the person who runs it.
+<One-line tagline: what it does for whom.>
 
-_Screenshot of the chat or setup screen._
+## What it is
 
-## Up and running in 5 minutes
+<2-4 sentences: the job it does, what it will and will not do, and that it is one
+Docker image built `FROM` Gold Valley Bot Core (`goldvalleysolutions/core-bot:<X.Y>`).>
+
+## Quick start
+
+Only Docker is needed (Docker Desktop, Colima or Linux; amd64 or arm64):
 
 ```bash
-docker run -d -p 8080:8080 -v <slug>-bot-data:/data goldvalleysolutions/<slug>-bot
+docker pull goldvalleysolutions/<slug>-bot:<X.Y>
+docker run -d --name <slug> -p 8080:8080 -v <slug>-data:/data goldvalleysolutions/<slug>-bot:<X.Y>
 ```
 
-Open http://localhost:8080 and finish `/setup`.
-
-## What it can do
-
-- …
-
-## Prerequisites
-
-The stub model needs nothing. Live providers need a key entered on `/setup`.
-
-## Estimated monthly cost
-
-Formula + table by how often it runs and how chatty it is. Default spend cap **$25**.
-
-## Admin
-
-Bot admin (password, created on `/setup`) vs GVS operator (signed token).
+Open <http://localhost:8080> and complete setup (`/setup`: bot-admin password, who can
+use the bot, AI model, self-test). `curl -f http://localhost:8080/health` works before
+and after setup. If host port 8080 is taken, change the left side, e.g. `-p 8081:8080`.
 
 ## Configuration
 
-Manifest, `/data`, port 8080, spend cap.
+| Item | Value | Notes |
+|---|---|---|
+| Port | `8080` (container) | Map with `-p <host>:8080` |
+| Volume | `/data` | `bot.db` + `bot.key`; back up both; delete the volume to start over |
+| `<ENV_VAR>` | optional | <what it does, default> |
 
-## Updates and backups
+Keys and credentials are entered on `/setup` or in **Admin**, stored encrypted in `/data`.
 
-Pull a new image. Back up `/data/bot.db` and `/data/bot.key` separately.
+## Repo contents
 
-## FAQ
+| Path | What is in it |
+|---|---|
+| `bot/` | The bot pack copied onto Core: `bot.yaml`, `role.md`, `skills/`, `tools/`, `theme.yaml`, `Dockerfile` |
+| `scripts/` | `verify-local.sh` and helper scripts |
+| `tests/` | Unit and Playwright e2e tests |
+| `.github/workflows/` | Main-only Docker Hub publish; `dockerhub-description.yml` (Docker Hub overview from this README) |
 
-**Working with health records?** When you run a project yourself, you choose an AI provider and host that fit your compliance needs. Our hosting and builds don't process patient health information.
+## Build and test from source
 
-## Help and paid services
+```bash
+git clone https://github.com/goldvalleysolutions/gvs-<slug>-bot.git
+cd gvs-<slug>-bot
+docker build -f bot/Dockerfile -t goldvalleysolutions/<slug>-bot:<X.Y.Z> .
+scripts/verify-local.sh          # all local checks; prints the Local verification block for the PR
+```
 
-Gold Valley Solutions offers paid **setup, configuration, training and hosting**.
-See the [Gold Valley Bots pricing page](https://www.goldvalleysolutions.com/).
+<List the real test commands: e.g. `python -m pytest tests/unit`, `make test`.>
+
+## Versioning and releases
+
+PRs go to `test`; only Mike merges `test` into `main`. A merge to `main` publishes
+`goldvalleysolutions/<slug>-bot` as `X.Y.Z` and `X.Y` (never `latest`), creates GitHub
+release `vX.Y.Z`. A README change merged to `main` updates this Docker Hub description. The version comes from
+`<VERSION file or bot/bot.yaml version:>`.
 
 ## License
 
-Apache License 2.0.
+Apache License 2.0. See [LICENSE](https://github.com/goldvalleysolutions/gvs-<slug>-bot/blob/main/LICENSE).
