@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gvs-core-bot"
+description = "Gold Valley Bots core: the stable base image every [Job] Bot product builds on."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Gold Valley Solutions LLC" }]
+requires-python = ">=3.12,<3.13"
+dynamic = ["version"]
+# Direct dependencies, pinned exactly. Full transitive locks with hashes live in
+# requirements.txt (runtime) and requirements-dev.txt (dev); regenerate with `make lock`.
+dependencies = [
+  "fastapi==0.143.3",
+  "uvicorn==0.54.0",
+  "pyyaml==6.0.3",
+  "jsonschema==4.26.0",
+  "cryptography==50.0.2",
+  "mcp==2.3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "ruff==0.17.1",
+  "pytest==9.1.1",
+  "httpx2==2.13.1",
+  "pip-audit==2.10.1",
+  "certifi==2026.10.19",
+  "playwright==1.64.1",
+]
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
+
+[project.entry-points."gvs_core_bot.tools"]
+
+[tool.setuptools.packages.find]
+include = ["core*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S104", "S105"]
+"scripts/**" = ["S101", "S104", "S108", "S310", "S603", "S607"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers -m 'not live'"
+markers = [
+    "shipped_root_key: verify against the image-shipped keys/gvs_root.pub (not the CI test key)",
+    "e2e: Playwright browser test (tests/e2e), added automatically",
+    "live: opt-in, real provider network call; needs GVS_E2E_LIVE=1",
+]

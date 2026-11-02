@@ -1,0 +1,55 @@
+"""One service layer: ask, search, list, actions, approvals, MCP. Adapters stay thin."""
+
+from core.services.actions import approve, get_request, reject, request_action
+from core.services.ask import ask
+from core.services.lookup import list_items, search
+from core.services.mcp import (
+    ALLOWED_MCP_HOSTS,
+    CORE_MCP_TOOLS,
+    DEFAULT_MCP_EXPOSE,
+    EXPIRY_DAYS,
+    MCP_MODES,
+    RateLimiter,
+    call_mcp,
+    effective_mode,
+    issue_token,
+    list_mcp_tools,
+    mcp_expose,
+    mcp_status,
+    origin_allowed,
+    reset_token_scope,
+    revoke_token,
+    set_mcp,
+    set_token_expiry,
+    set_token_scope,
+    verify_token,
+)
+
+__all__ = [
+    "ALLOWED_MCP_HOSTS",
+    "CORE_MCP_TOOLS",
+    "DEFAULT_MCP_EXPOSE",
+    "EXPIRY_DAYS",
+    "MCP_MODES",
+    "RateLimiter",
+    "approve",
+    "ask",
+    "call_mcp",
+    "effective_mode",
+    "get_request",
+    "issue_token",
+    "list_items",
+    "list_mcp_tools",
+    "mcp_expose",
+    "mcp_status",
+    "origin_allowed",
+    "reject",
+    "request_action",
+    "reset_token_scope",
+    "revoke_token",
+    "search",
+    "set_mcp",
+    "set_token_expiry",
+    "set_token_scope",
+    "verify_token",
+]

@@ -1,0 +1,113 @@
+"""SQLite schema for the one core DB (``bot.db``)."""
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS secrets (
+  name TEXT PRIMARY KEY,
+  blob BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  username TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  email TEXT NOT NULL,
+  role TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  expires REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS role_doc (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  text TEXT NOT NULL,
+  shipped TEXT NOT NULL,
+  edited INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS skills (
+  name TEXT PRIMARY KEY,
+  text TEXT NOT NULL,
+  shipped TEXT NOT NULL,
+  edited INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY,
+  user_key TEXT NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  ts REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  title TEXT NOT NULL,
+  created REAL NOT NULL,
+  updated REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS conversations_owner ON conversations(owner, updated);
+CREATE TABLE IF NOT EXISTS summaries (
+  id INTEGER PRIMARY KEY,
+  user_key TEXT NOT NULL,
+  text TEXT NOT NULL,
+  ts REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lessons (
+  id INTEGER PRIMARY KEY,
+  user_key TEXT NOT NULL,
+  text TEXT NOT NULL,
+  ts REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS facts (
+  user_key TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (user_key, key)
+);
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY,
+  ts REAL NOT NULL,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'chat'
+);
+CREATE TABLE IF NOT EXISTS used_nonces (
+  nonce TEXT PRIMARY KEY,
+  ts REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notes (
+  id INTEGER PRIMARY KEY,
+  text TEXT NOT NULL,
+  ts REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS spend (
+  month TEXT PRIMARY KEY,
+  usd REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS approvals (
+  id TEXT PRIMARY KEY,
+  tool TEXT NOT NULL,
+  args TEXT NOT NULL,
+  status TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  ts REAL NOT NULL,
+  result TEXT
+);
+CREATE TABLE IF NOT EXISTS theme_doc (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  yaml TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  created REAL NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  scope TEXT NOT NULL DEFAULT '',
+  expires REAL
+);
+"""

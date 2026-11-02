@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# Local data and secrets: never commit
+/data/
+*.sqlite3
+*.db
+.env
+.env.*
+*.env
+secrets.env
+secrets.enc
+keys/*
+!keys/gvs_root.pub
+!keys/README.md
+*.key
+*.pem
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+# Throwaway from `make scaffold-smoke` / CI (never commit)
+gvs-scaffold-smoke-bot/
+
+# Playwright e2e failure screenshots and traces
+tests/e2e/artifacts/

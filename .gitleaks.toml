@@ -1,0 +1,13 @@
+# Default gitleaks rules, plus local-only folders that are never committed.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "local virtualenv, tool caches, and CI test fixtures"
+paths = [
+    '''^\.venv/''',
+    '''\.(ruff|pytest)_cache/''',
+    '''__pycache__/''',
+    '''^tests/fixtures/gvs_test_ed25519$''',
+]
+regexes = ['''key-abcdef1234''']

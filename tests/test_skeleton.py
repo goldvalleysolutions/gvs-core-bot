@@ -1,0 +1,179 @@
+"""Skeleton checks: every core package imports and is documented; the Dockerfiles
+keep the B1 rules (non-root, port 8080, /data volume, HEALTHCHECK, base + COPY)."""
+
+from __future__ import annotations
+
+import importlib
+import re
+
+import pytest
+import yaml
+
+from tests.conftest import REPO
+
+PACKAGES = [
+    "sdk", "plugins", "config", "setup", "loop", "llm", "tools", "memory", "admin", "auth", "ui",
+    "store", "services", "mcp",
+]  # fmt: skip
+MODULES = [
+    "core.loop.agent",
+    "core.llm.base",
+    "core.llm.stub",
+    "core.llm.openai_compat",
+    "core.llm.anthropic",
+    "core.llm.spend",
+    "core.sdk.tool",
+    "core.sdk.service",
+    "core.sdk.connector",
+    "core.sdk.wizard",
+    "core.sdk.admin_panel",
+    "core.plugins.loader",
+    "core.setup.middleware",
+    "core.setup.routes",
+    "core.setup.catalog",
+    "core.admin.settings",
+    "core.auth.token",
+    "core.auth.csrf",
+    "core.auth.users",
+    "core.tools.registry",
+    "core.tools.builtins",
+    "core.memory.store",
+    "core.memory.layers",
+    "core.admin.roles",
+    "core.admin.screens",
+    "core.ui.theme",
+    "core.ui.html",
+    "core.config.loader",
+    "core.config.lint",
+    "core.store.db",
+    "core.store.crypto",
+    "core.services.ask",
+    "core.services.lookup",
+    "core.services.actions",
+    "core.services.mcp",
+    "core.mcp.server",
+    "core.admin.mcp",
+    "core.llm.models",
+    "core.app",
+]
+
+
+@pytest.mark.parametrize("name", [f"core.{p}" for p in PACKAGES] + MODULES)
+def test_module_imports_and_has_docstring(name: str) -> None:
+    module = importlib.import_module(name)
+    assert module.__doc__ and module.__doc__.strip()
+
+
+def test_core_never_imports_bot_repo_code() -> None:
+    for path in (REPO / "core").rglob("*.py"):
+        text = path.read_text()
+        assert not re.search(r"^\s*(from|import)\s+boxes\b", text, re.M), path
+        assert not re.search(r"^\s*(from|import)\s+bot\b", text, re.M), path
+
+
+def test_base_dockerfile_rules() -> None:
+    text = (REPO / "Dockerfile").read_text()
+    assert len(re.findall(r"^FROM ", text, re.M)) >= 2, "multi-stage"
+    assert re.search(r"^USER 10001", text, re.M)
+    assert re.search(r"^EXPOSE 8080$", text, re.M)
+    assert 'VOLUME ["/data"]' in text
+    assert "HEALTHCHECK" in text and "/health" in text
+    assert "COPY keys/gvs_root.pub ./keys/gvs_root.pub" in text
+    # Apple Silicon Docker Desktop: OpenSSL 4.x SVE probe SIGILLs without this.
+    # pyca/cryptography#14733. Do not drop it when bumping cryptography.
+    assert "OPENSSL_armcap=0" in text
+
+
+def test_smoke_imports_cryptography_rust_binding() -> None:
+    text = (REPO / "scripts" / "smoke.sh").read_text()
+    assert "import cryptography.hazmat.bindings._rust" in text
+    assert "/health" in text
+
+
+def test_core_dockerfile_never_latest_and_sets_bot_dir() -> None:
+    text = (REPO / "Dockerfile").read_text()
+    assert "GVS_BOT_DIR=/bot" in text
+    lowered = text.lower()
+    assert "Never latest" in text or "never `latest`" in lowered or "never latest" in lowered
+    assert not re.search(r"latest", text.split("ARG PYTHON_IMAGE", 1)[-1].split("FROM")[0])
+    bake = (REPO / "docker-bake.hcl").read_text()
+    assert '"${NS}/core-bot:${VERSION}"' in bake
+    assert ":latest" not in bake
+    core_minor = ".".join((REPO / "VERSION").read_text().strip().split(".")[:2])
+    manifest = yaml.safe_load((REPO / "tests" / "fixtures" / "sample-bot" / "bot.yaml").read_text())
+    assert manifest["core"] == core_minor == "0.3"
+
+
+def test_license_is_apache_2() -> None:
+    assert "Apache License" in (REPO / "LICENSE").read_text()
+    assert "Version 2.0, January 2004" in (REPO / "LICENSE").read_text()
+    assert "Copyright 2026 Gold Valley Solutions LLC" in (REPO / "NOTICE").read_text()
+
+
+def test_release_publishes_only_on_push_to_main() -> None:
+    text = (REPO / ".github" / "workflows" / "release.yml").read_text()
+    assert "vars." not in text  # no repo-variable gate: merging to main is the switch
+    assert "vars.PUBLISH_ENABLED" not in text and "DOCKERHUB_NAMESPACE" not in text
+    assert "$PUBLISH_ENABLED" not in text
+    assert "ns=goldvalleysolutions" in text
+    assert 'if [[ "$EVENT" != "push" || "$REF" != "refs/heads/main" ]]; then' in text
+    assert "workflow_dispatch never publishes" in text
+    assert 'gh release view "$TAG"' in text and "Bump VERSION" in text
+    assert "secret DOCKERHUB_USERNAME" in text and "secret DOCKERHUB_TOKEN" in text
+    assert "branches: [main]" in text
+    assert ":latest" not in text
+    assert text.count("if: steps.mode.outputs.push == 'true'") >= 2  # login + push + verify
+    assert "if: steps.mode.outputs.release == 'true'" in text
+    assert "type=cacheonly" in text
+    assert "pull_request" not in text
+    assert "timeout-minutes: 15" in text
+    assert "cache-from: type=gha" in text
+
+
+def test_no_provider_keys_in_ci() -> None:
+    for wf in (REPO / ".github" / "workflows").glob("*.yml"):
+        text = wf.read_text()
+        for name in ("OPENROUTER", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"):
+            assert name not in text, (wf.name, name)
+
+
+def _workflow(name: str) -> dict:
+    return yaml.safe_load((REPO / ".github" / "workflows" / name).read_text())
+
+
+def test_ci_minutes_standard() -> None:
+    assert not (REPO / ".github" / "workflows" / "ghcr.yml").exists()
+    for wf in (REPO / ".github" / "workflows").glob("*.yml"):
+        text = wf.read_text()
+        data = yaml.safe_load(text)
+        assert "timeout-minutes:" in text, wf.name
+        assert data.get("concurrency", {}).get("group"), wf.name
+        assert "cache-from: type=gha" in text, wf.name
+        for job in data["jobs"].values():
+            assert job.get("timeout-minutes") in (10, 15), wf.name
+    # CI minutes standard v2: no PR-triggered workflows; publish only on push with paths.
+    assert not (REPO / ".github" / "workflows" / "ci.yml").exists()
+    for wf in (REPO / ".github" / "workflows").glob("*.yml"):
+        assert "pull_request" not in yaml.safe_load(wf.read_text())[True], wf.name
+    ci_text = (REPO / ".github" / "workflows" / "publish.yml").read_text()
+    ci = _workflow("publish.yml")
+    assert set(ci[True]) == {"push"}
+    assert set(ci[True]["push"]["branches"]) == {"main", "test"}
+    assert "paths" in ci[True]["push"] and "paths-ignore" not in ci[True]["push"]
+    assert "Dockerfile" in ci[True]["push"]["paths"]
+    assert "cache-from: type=gha" in ci_text
+    release = _workflow("release.yml")
+    assert release["concurrency"]["cancel-in-progress"] is True
+    publish = ci["jobs"]["publish"]
+    top_packages = (ci.get("permissions") or {}).get("packages")
+    assert top_packages != "write"
+    assert publish["permissions"]["packages"] == "write"
+    assert "needs" not in publish
+    cond = str(publish["if"])
+    assert "github.event_name == 'push'" in cond
+    assert "refs/heads/test" in cond
+    assert "GHCR_PUBLISH_ENABLED" in cond
+    assert publish["concurrency"]["cancel-in-progress"] is False
+    assert "packages/container" not in ci_text
+    assert "ghcr.io/goldvalleysolutions/core-bot" in ci_text
+    assert "sha-" in ci_text

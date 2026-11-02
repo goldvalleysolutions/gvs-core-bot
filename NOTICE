@@ -1,0 +1,28 @@
+gvs-core-bot (Gold Valley Bots core)
+Copyright 2026 Gold Valley Solutions LLC
+
+This product includes software developed by Gold Valley Solutions LLC.
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party runtime libraries (see requirements.txt for pins and hashes):
+  cryptography (Apache-2.0 OR BSD-3-Clause) — AES-GCM secrets and Ed25519 tokens
+  mcp 2.3.x (MIT) — official MCP Python SDK (Streamable HTTP at /mcp)
+  mcp-types (MIT) — MCP protocol types, pinned with mcp
+
+Code copied in from other projects keeps its original copyright and license
+notice in the file header and is listed here:
+  (none yet)
+
+Product bots (Hello, Inbox Assistant, Front Desk, Manuals Expert) live in their
+own repos. This core tree ships a tiny fixture bot at
+tests/fixtures/sample-bot/ for CI.
+
+Vendored fonts:
+  Inter Variable 4.1 latin subset (SIL Open Font License 1.1)
+    Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+    Source: https://github.com/rsms/inter/releases/tag/v4.1
+    License: core/ui/fonts/OFL.txt
+
+Vendored images:
+  core/ui/brand/gvs-bg.jpg — Unsplash photo used on goldvalleysolutions.com
+    contact section (photo-1542744173-8e7e53415bb0), Unsplash License.
