@@ -7,22 +7,31 @@ from pathlib import Path
 from tests.conftest import ACCEPT_JSON, REPO, SAMPLE_BOT, app_client, complete_setup
 
 TEMPLATE_HEADINGS = [
-    "Up and running in 5 minutes",
-    "What it can do",
-    "Prerequisites",
-    "Estimated monthly cost",
-    "Admin",
+    "What it is",
+    "Quick start",
     "Configuration",
-    "Updates and backups",
-    "FAQ",
-    "Help and paid services",
+    "Repo contents",
+    "Build and test from source",
+    "Versioning and releases",
+    "License",
+]
+
+
+# Root README: dev-team README standard (Nov 2026), also synced to Docker Hub.
+ROOT_README_HEADINGS = [
+    "What it is",
+    "Quick start",
+    "Configuration",
+    "Repo contents",
+    "Build and test from source",
+    "Versioning and releases",
     "License",
 ]
 
 
 def test_root_readme_follows_template() -> None:
     root = (REPO / "README.md").read_text()
-    for need in TEMPLATE_HEADINGS:
+    for need in ROOT_README_HEADINGS:
         assert f"## {need}" in root, need
     template = (REPO / "docs" / "bot-readme-template.md").read_text()
     for need in TEMPLATE_HEADINGS:

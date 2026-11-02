@@ -18,15 +18,12 @@ from tests.conftest import ACCEPT_JSON, REPO, SAMPLE_BOT, app_client, complete_s
 
 SCRIPT = REPO / "scripts" / "new_bot.py"
 TEMPLATE_HEADINGS = [
-    "Up and running in 5 minutes",
-    "What it can do",
-    "Prerequisites",
-    "Estimated monthly cost",
-    "Admin",
+    "What it is",
+    "Quick start",
     "Configuration",
-    "Updates and backups",
-    "FAQ",
-    "Help and paid services",
+    "Repo contents",
+    "Build and test from source",
+    "Versioning and releases",
     "License",
 ]
 
@@ -171,7 +168,7 @@ def test_generated_steps_propagates_script_failure(tmp_path: Path) -> None:
     assert "ok-steps" in ok_out
 
 
-def test_generated_readme_follows_template_with_cost_table(tmp_path: Path) -> None:
+def test_generated_readme_follows_template(tmp_path: Path) -> None:
     dest = _generate(tmp_path, "water-ops")
     text = (dest / "README.md").read_text()
     headings = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
@@ -182,11 +179,8 @@ def test_generated_readme_follows_template_with_cost_table(tmp_path: Path) -> No
     assert "# Water Ops Bot" in text
     assert "docker run" in text
     assert "goldvalleysolutions/water-ops-bot" in text
-    assert "$25" in text
-    assert "10 chats/day" in text
-    assert "Estimated monthly cost" in text
-    assert "| Light" in text or "| Light " in text
-    assert "goldvalleysolutions.com" in text
+    assert "Estimated monthly cost" not in text
+    assert "pricing" not in text.lower()
     assert "Powered by Gold Valley Solutions" in text
     assert "Apache" in text
 

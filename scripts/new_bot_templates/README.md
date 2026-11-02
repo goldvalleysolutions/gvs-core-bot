@@ -1,103 +1,63 @@
 # {{NAME}}
 
-A starter Gold Valley Bot created by `new-bot {{SLUG}}`. Replace this one-line
-description with what the bot does, in plain words.
+A starter Gold Valley Bot created by `make new-bot SLUG={{SLUG}}`. Replace this line with what the bot does, in plain words.
 
-_Screenshot: add `docs/screenshot.png` of first-boot `/setup` after you run it._
+## What it is
 
-## Up and running in 5 minutes
+{{NAME}} is a starter bot: it greets visitors, tells the time (`clock.now`) and follows
+a starter skill until you give it a real job. It refuses any tool not on its allowlist.
+It is one Docker image built `FROM` Gold Valley Bot Core (core `{{CORE}}`), adding only
+the `bot/` folder.
 
-Until publishing is on, build from a local core (Docker or Colima, arm64 or amd64):
+## Quick start
 
-```bash
-# in gvs-core-bot
-make build
-# in this repo
-make build CORE_IMAGE=core-bot:{{CORE}}
-docker run -d --name {{SLUG}} -p 8080:8080 -v {{SLUG}}-bot-data:/data {{IMAGE}}
-```
-
-Open <http://localhost:8080>. Every page redirects to **`/setup`** until you finish
-it. Create the bot-admin login, leave the LLM on **stub** (no key, $0), then run
-the self-test. `curl -f http://localhost:8080/health` works before and after setup.
-
-Once publishing is on:
+Only Docker is needed (Docker Desktop, Colima or Linux; amd64 or arm64), once the
+image is published:
 
 ```bash
+docker pull goldvalleysolutions/{{IMAGE}}:{{VERSION}}
 docker run -d --name {{SLUG}} -p 8080:8080 -v {{SLUG}}-bot-data:/data goldvalleysolutions/{{IMAGE}}:{{VERSION}}
 ```
 
-That's it. Everything you enter stays in the `{{SLUG}}-bot-data` volume on your
-machine, with keys encrypted.
-
-## What it can do
-
-- Greet visitors as {{NAME}}
-- Tell the time (`clock.now`)
-- Follow the starter skill (replace it with the real job)
-- **Tools it's allowed to use:** `clock.now`. It refuses anything else.
-
-## Prerequisites
-
-| Item | Needed? | Where to get it | Cost |
-|---|---|---|---|
-| Docker | Yes | docker.com or Colima | Free |
-| AI provider key (OpenRouter, OpenAI, xAI or Anthropic) | For real answers (the stub works without one) | The provider's website | Pay per use; see below |
-
-Default spend cap is **$25/month**. At the cap the bot falls back to stub.
-
-## Estimated monthly cost
-
-You pay your AI provider directly. The bot itself is free. A spend cap
-(**$25/month by default**, change it in admin) stops paid calls and falls back
-to the stub when reached.
-
-**Formula:** monthly cost ≈ chats per month × turns per chat × cost per turn × 1.1 (memory summaries).
-**Cost per turn** ≈ (input tokens × input price) + (output tokens × output price). A typical turn for this bot: **~2,000** input + **~300** output tokens.
-
-This starter's `bot.yaml` profile is **10 chats/day** and **4 turns/chat**. On
-the stub model that is **$0**.
-
-| Usage (this bot) | How often it runs | How chatty | Turns / month | Small model* | Mid model* |
-|---|---|---|---|---|---|
-| Light | 10 chats/day | 4 turns/chat | 1,200 | ~$1 | ~$14 |
-| Typical | 40 chats/day | 6 turns/chat | 7,200 | ~$7 | ~$83 |
-| Busy | 150 runs/day | 2 turns/run | 9,000 | ~$9 | ~$104 |
-
-\*Example prices: small model $0.25 in / $1.25 out per million tokens (≈ $0.0009 per turn); mid model $3 / $15 (≈ $0.0105 per turn). Check your provider's current prices. Stub mode: $0. Hosting on your own machine: $0; managed hosting by Gold Valley Solutions is quoted separately.
-
-## Admin
-
-- **Bot admin** (you): AI provider, key and model; tool credentials; theme (name, logo, colors); spend cap; health.
-- **You get bot admin; that's the top level for self-hosted bots.** Root (role, skills, memory, logs) is held by Gold Valley Solutions only and is never handed out. It needs a token signed by GVS, so GVS can only use it if you give GVS access to your bot (e.g. a setup or hosting engagement).
+Open <http://localhost:8080> and complete setup (`/setup`: bot-admin login, LLM model,
+self-test; the stub model needs no key). `curl -f http://localhost:8080/health` works
+before and after setup. If host port 8080 is taken, change the left side, e.g. `-p 8081:8080`.
 
 ## Configuration
 
-| Item | Where | Notes |
+| Item | Value | Notes |
 |---|---|---|
-| Manifest | `bot/bot.yaml` | `make lint-bot` |
-| Role / skills | `bot/role.md`, `bot/skills/starter/SKILL.md` | Seeded into `bot.db` on first boot |
-| Tools | `bot/tools/` | Empty on day one; add 0–3 `*.py` files |
-| Theme | `bot/theme.yaml` | GVS gold/white/Inter defaults |
-| Data | `/data/bot.db` + `/data/bot.key` | One SQLite DB; key is 0600 |
-| Port | `8080` | Non-root user in the image |
+| Port | `8080` (container) | Map with `-p <host>:8080`; non-root user in the image |
+| Volume | `/data` | `bot.db` + `bot.key`; back up both; delete the volume to start over |
+| AI provider key | `/setup` or **Admin** | Stored encrypted in `/data`; spend cap defaults to $25/month |
+| Manifest | `bot/bot.yaml` | Validate with `make lint-bot` |
 
-## Updates and backups
+## Repo contents
 
-- Update: `docker pull goldvalleysolutions/{{IMAGE}}:{{VERSION}}`, then re-run the `docker run` with the same volume.
-- Back up: copy the `{{SLUG}}-bot-data` volume. It holds `bot.db` and the key file `bot.key`; keep both.
+| Path | What is in it |
+|---|---|
+| `bot/` | The bot pack copied onto Core: `bot.yaml`, `role.md`, `skills/starter/`, `tools/`, `theme.yaml`, `demo/` |
+| `Dockerfile` | `FROM` the pinned core image, then `COPY bot/ /bot/` |
+| `Makefile` | `build`, `lint-bot`, `steps` |
+| `.github/workflows/` | `ci.yml` (manual only) |
 
-## FAQ
+## Build and test from source
 
-- **Working with health records?** When you run a project yourself, you choose an AI provider and host that fit your compliance needs. Our hosting and builds don't process patient health information.
-- **Can it browse the web?** No. That is not on `tools_allowed` and a call is refused and logged.
-- **Does this starter send email?** No, and its setup and admin pages show no email step or tab. If the job needs mail, add `email.send` to `tools_allowed` and an `smtp` entry under `connectors` in `bot.yaml`; the mail-server step then appears on `/setup`. CI stays stub-only.
-- **How do I turn this into a real bot?** Edit `bot/role.md`, replace `bot/skills/starter/`, add tools, then `make lint-bot` and `make build`.
+```bash
+make build                       # {{IMAGE}}:local FROM the pinned core image
+make lint-bot                    # validate bot/bot.yaml with the core image
+make steps                       # walkthrough, once scripts/{{SLUG}}-steps.sh exists
+docker run -d --name {{SLUG}} -p 8080:8080 -v {{SLUG}}-bot-data:/data {{IMAGE}}:local
+```
 
-## Help and paid services
+To build against a locally built core: `make build` in gvs-core-bot, then
+`make build CORE_IMAGE=core-bot:{{CORE}}` here.
 
-Gold Valley Solutions offers paid **setup, configuration, training and hosting** for every bot. Setup and configuration cost the same for every bot type.
-See **Gold Valley Bots pricing:** https://goldvalleysolutions.com/
+## Versioning and releases
+
+PRs go to `test`; only Mike merges `test` into `main`. Releases publish
+`goldvalleysolutions/{{IMAGE}}` as `X.Y.Z` and `X.Y` (never `latest`). The version is
+`version:` in `bot/bot.yaml` ({{VERSION}}); the core pin is `core:` there.
 
 ## License
 
