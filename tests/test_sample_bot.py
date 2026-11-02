@@ -20,9 +20,21 @@ TEMPLATE_HEADINGS = [
 ]
 
 
+# Root README: dev-team README standard (Nov 2026), also synced to Docker Hub.
+ROOT_README_HEADINGS = [
+    "What it is",
+    "Quick start",
+    "Configuration",
+    "Repo contents",
+    "Build and test from source",
+    "Versioning and releases",
+    "License",
+]
+
+
 def test_root_readme_follows_template() -> None:
     root = (REPO / "README.md").read_text()
-    for need in TEMPLATE_HEADINGS:
+    for need in ROOT_README_HEADINGS:
         assert f"## {need}" in root, need
     template = (REPO / "docs" / "bot-readme-template.md").read_text()
     for need in TEMPLATE_HEADINGS:
