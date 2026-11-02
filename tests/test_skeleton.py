@@ -148,7 +148,8 @@ def test_ci_minutes_standard() -> None:
         data = yaml.safe_load(text)
         assert "timeout-minutes:" in text, wf.name
         assert data.get("concurrency", {}).get("group"), wf.name
-        assert "cache-from: type=gha" in text, wf.name
+        if "build-push-action" in text:
+            assert "cache-from: type=gha" in text, wf.name
         for job in data["jobs"].values():
             assert job.get("timeout-minutes") in (10, 15), wf.name
     # CI minutes standard v2: no PR-triggered workflows; publish only on push with paths.
@@ -177,3 +178,24 @@ def test_ci_minutes_standard() -> None:
     assert "packages/container" not in ci_text
     assert "ghcr.io/goldvalleysolutions/core-bot" in ci_text
     assert "sha-" in ci_text
+
+
+def test_dockerhub_description_workflow_is_single_owner() -> None:
+    wf = _workflow("dockerhub-description.yml")
+    text = (REPO / ".github" / "workflows" / "dockerhub-description.yml").read_text()
+    assert set(wf[True]) == {"push", "workflow_dispatch"}
+    assert wf[True]["push"]["branches"] == ["main"]
+    assert set(wf[True]["push"]["paths"]) == {
+        "README.md",
+        ".github/workflows/dockerhub-description.yml",
+    }
+    assert wf["permissions"] == {"contents": "read"}
+    assert "DOCKERHUB_USERNAME" in text and "DOCKERHUB_TOKEN" in text
+    assert "exit 1" in text
+    assert "readme-filepath: ./README.md" in text
+    uses = [s["uses"] for j in wf["jobs"].values() for s in j["steps"] if "uses" in s]
+    assert any(u.startswith("peter-evans/dockerhub-description@") for u in uses)
+    for u in uses:
+        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u), u
+    for other in ("release.yml", "publish.yml"):
+        assert "dockerhub-description" not in (REPO / ".github" / "workflows" / other).read_text()

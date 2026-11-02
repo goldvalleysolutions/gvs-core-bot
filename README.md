@@ -131,7 +131,7 @@ root. A **Powered by Gold Valley Solutions** footer always shows.
 | `tests/` | pytest unit tests, Playwright e2e (`tests/e2e`), fixtures incl. `sample-bot` |
 | `docs/` | `extending.md` (building a bot), `mcp.md`, `security.md`, UI style guide |
 | `Dockerfile`, `docker-bake.hcl`, `Makefile`, `VERSION` | Image build, developer commands, version |
-| `.github/workflows/` | `release.yml` (main-only Docker Hub publish), `publish.yml` (GHCR on `test`, when enabled) |
+| `.github/workflows/` | `release.yml` (main-only Docker Hub publish), `dockerhub-description.yml` (Docker Hub overview from this README), `publish.yml` (GHCR on `test`, when enabled) |
 
 ## Build and test from source
 
@@ -179,7 +179,7 @@ Checks run locally before merge: gvs-factory `scripts/verify-local.sh` on the PR
 PRs go to `test`; only Mike merges `test` into `main`. A merge to `main` runs
 `release.yml`, which publishes `goldvalleysolutions/core-bot` as `X.Y.Z` and `X.Y` from
 `VERSION` (never `latest`, linux/amd64 + linux/arm64), creates GitHub release `vX.Y.Z`,
-and updates this Docker Hub description. Manual runs are dry runs. Changes:
+Manual runs are dry runs. A README change merged to `main` updates this Docker Hub description (`dockerhub-description.yml`). Changes:
 [CHANGELOG.md](https://github.com/goldvalleysolutions/gvs-core-bot/blob/main/CHANGELOG.md).
 
 ## License

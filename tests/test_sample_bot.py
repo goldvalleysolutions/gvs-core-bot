@@ -7,15 +7,12 @@ from pathlib import Path
 from tests.conftest import ACCEPT_JSON, REPO, SAMPLE_BOT, app_client, complete_setup
 
 TEMPLATE_HEADINGS = [
-    "Up and running in 5 minutes",
-    "What it can do",
-    "Prerequisites",
-    "Estimated monthly cost",
-    "Admin",
+    "What it is",
+    "Quick start",
     "Configuration",
-    "Updates and backups",
-    "FAQ",
-    "Help and paid services",
+    "Repo contents",
+    "Build and test from source",
+    "Versioning and releases",
     "License",
 ]
 
