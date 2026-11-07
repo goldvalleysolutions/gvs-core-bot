@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools==80.9.0"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -14,7 +14,7 @@ dynamic = ["version"]
 # Direct dependencies, pinned exactly. Full transitive locks with hashes live in
 # requirements.txt (runtime) and requirements-dev.txt (dev); regenerate with `make lock`.
 dependencies = [
-  "fastapi==0.143.3",
+  "fastapi==0.162.0",
   "uvicorn==0.54.0",
   "pyyaml==6.0.3",
   "jsonschema==4.26.0",
@@ -24,11 +24,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "ruff==0.17.1",
-  "pytest==9.1.1",
-  "httpx2==2.13.1",
+  "ruff==0.17.3",
+  "pytest==9.2.0",
+  "httpx2==2.16.0",
   "pip-audit==2.10.1",
-  "certifi==2026.10.19",
+  "certifi==2026.10.23",
   "playwright==1.64.1",
 ]
 
