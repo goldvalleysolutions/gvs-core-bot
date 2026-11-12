@@ -1,5 +1,12 @@
 # AGENTS.md: rules for anyone (human or bot) changing this repo
 
+## Software factory
+
+Do not copy factory process into this repo.
+At task start, pin goldvalleysolutions/gvs-factory `main`
+(https://github.com/goldvalleysolutions/gvs-factory/blob/main/docs/adopt.md).
+If factory source is missing or unreadable, FAIL. Do not skip factory gates.
+
 `gvs-core-bot` is the **Gold Valley Bots** core ("Gold Valley Bots. One job each."): a stable base
 image, `ghcr.io/goldvalleysolutions/core-bot:<X.Y.Z>` (also tagged `X.Y` and
 `sha-<7>`; never `latest`). Each product is a "[Job] Bot" in its own repo,
