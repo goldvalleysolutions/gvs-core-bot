@@ -126,8 +126,9 @@ Account minutes are scarce. This repo follows gvs-factory's CI minutes standard 
 1. No PR-triggered CI. Before merge to `test`, run gvs-factory `scripts/verify-local.sh`
    (plus `make lint`, `make test`, `make audit`, `make secrets`, `make smoke`, `make mcp-e2e`)
    on the PR head and paste the Local verification block into the PR.
-2. CI keeps only `publish.yml` (GHCR, push to `test`/`main`, `paths` filter on source,
-   Dockerfile and dependency files) and the gated `release.yml`.
+2. CI keeps only `publish.yml` (GHCR, push to `test` only, `paths` filter on source,
+   Dockerfile and dependency files; skipped for Dependabot) and the gated `release.yml`
+   (never cancelled mid-publish). Dependabot runs monthly, grouped, into `test`.
 3. `timeout-minutes` 10–15 on every job; `concurrency` group per workflow and ref. Push to
    `test` does not cancel in-progress runs; the GHCR `publish` job has its own group with
    `cancel-in-progress: false` so a push is not cut off.

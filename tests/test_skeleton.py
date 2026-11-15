@@ -159,12 +159,12 @@ def test_ci_minutes_standard() -> None:
     ci_text = (REPO / ".github" / "workflows" / "publish.yml").read_text()
     ci = _workflow("publish.yml")
     assert set(ci[True]) == {"push"}
-    assert set(ci[True]["push"]["branches"]) == {"main", "test"}
+    assert set(ci[True]["push"]["branches"]) == {"test"}
     assert "paths" in ci[True]["push"] and "paths-ignore" not in ci[True]["push"]
     assert "Dockerfile" in ci[True]["push"]["paths"]
     assert "cache-from: type=gha" in ci_text
     release = _workflow("release.yml")
-    assert release["concurrency"]["cancel-in-progress"] is True
+    assert release["concurrency"]["cancel-in-progress"] is False
     publish = ci["jobs"]["publish"]
     top_packages = (ci.get("permissions") or {}).get("packages")
     assert top_packages != "write"
@@ -174,6 +174,7 @@ def test_ci_minutes_standard() -> None:
     assert "github.event_name == 'push'" in cond
     assert "refs/heads/test" in cond
     assert "GHCR_PUBLISH_ENABLED" in cond
+    assert "dependabot[bot]" in cond
     assert publish["concurrency"]["cancel-in-progress"] is False
     assert "packages/container" not in ci_text
     assert "ghcr.io/goldvalleysolutions/core-bot" in ci_text
