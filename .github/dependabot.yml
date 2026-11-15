@@ -4,7 +4,7 @@ updates:
   - package-ecosystem: pip
     directory: "/"
     target-branch: test
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 5
     groups:
@@ -13,12 +13,12 @@ updates:
   - package-ecosystem: docker
     directory: "/"
     target-branch: test
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     cooldown: { default-days: 7 }
   - package-ecosystem: github-actions
     directory: "/"
     target-branch: test
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     groups:
       actions:
