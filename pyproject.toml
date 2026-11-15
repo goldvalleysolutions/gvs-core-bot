@@ -14,7 +14,7 @@ dynamic = ["version"]
 # Direct dependencies, pinned exactly. Full transitive locks with hashes live in
 # requirements.txt (runtime) and requirements-dev.txt (dev); regenerate with `make lock`.
 dependencies = [
-  "fastapi==0.143.3",
+  "fastapi==0.162.2",
   "uvicorn==0.54.0",
   "pyyaml==6.0.3",
   "jsonschema==4.26.0",
