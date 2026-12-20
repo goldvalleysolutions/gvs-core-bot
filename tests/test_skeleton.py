@@ -156,29 +156,40 @@ def test_ci_minutes_standard() -> None:
     assert not (REPO / ".github" / "workflows" / "ci.yml").exists()
     for wf in (REPO / ".github" / "workflows").glob("*.yml"):
         assert "pull_request" not in yaml.safe_load(wf.read_text())[True], wf.name
-    ci_text = (REPO / ".github" / "workflows" / "publish.yml").read_text()
-    ci = _workflow("publish.yml")
-    assert set(ci[True]) == {"push"}
-    assert set(ci[True]["push"]["branches"]) == {"test"}
-    assert "paths" in ci[True]["push"] and "paths-ignore" not in ci[True]["push"]
-    assert "Dockerfile" in ci[True]["push"]["paths"]
-    assert "cache-from: type=gha" in ci_text
+    # GHCR publish removed: Docker Hub via release.yml is the only core publish path.
+    assert not (REPO / ".github" / "workflows" / "publish.yml").exists()
     release = _workflow("release.yml")
     assert release["concurrency"]["cancel-in-progress"] is False
-    publish = ci["jobs"]["publish"]
-    top_packages = (ci.get("permissions") or {}).get("packages")
-    assert top_packages != "write"
-    assert publish["permissions"]["packages"] == "write"
-    assert "needs" not in publish
-    cond = str(publish["if"])
-    assert "github.event_name == 'push'" in cond
-    assert "refs/heads/test" in cond
-    assert "GHCR_PUBLISH_ENABLED" in cond
-    assert "dependabot[bot]" in cond
-    assert publish["concurrency"]["cancel-in-progress"] is False
-    assert "packages/container" not in ci_text
-    assert "ghcr.io/goldvalleysolutions/core-bot" in ci_text
-    assert "sha-" in ci_text
+    release_text = (REPO / ".github" / "workflows" / "release.yml").read_text()
+    assert "ghcr" + ".io" not in release_text.lower()
+    assert "publish.yml" not in release_text
+    assert "packages: write" not in release_text
+
+
+def test_no_private_registry_login_anywhere() -> None:
+    """Core publishes to public Docker Hub only; no file may require a GHCR login."""
+    skip_dirs = {
+        ".git",
+        ".venv",
+        "node_modules",
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        "test-results",
+    }
+    offenders = []
+    for path in sorted(REPO.rglob("*")):
+        if not path.is_file() or skip_dirs & set(path.relative_to(REPO).parts):
+            continue
+        if path.suffix in {".png", ".jpg", ".woff2", ".pdf"}:
+            continue
+        text = path.read_text(errors="ignore").lower()
+        # Prose may say "no docker login needed"; a registry host or login command may not appear.
+        # Split so this test file does not match its own needles.
+        for needle in ("ghcr" + ".io", "docker login " + "ghcr", "ghcr_" + "publish_enabled"):
+            if needle in text:
+                offenders.append(f"{path.relative_to(REPO)}: {needle}")
+    assert offenders == []
 
 
 def test_dockerhub_description_workflow_is_single_owner() -> None:
@@ -198,5 +209,5 @@ def test_dockerhub_description_workflow_is_single_owner() -> None:
     assert any(u.startswith("peter-evans/dockerhub-description@") for u in uses)
     for u in uses:
         assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u), u
-    for other in ("release.yml", "publish.yml"):
+    for other in ("release.yml",):
         assert "dockerhub-description" not in (REPO / ".github" / "workflows" / other).read_text()

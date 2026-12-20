@@ -1,9 +1,15 @@
 # Changelog
 
-Core image: `goldvalleysolutions/core-bot` (Docker Hub) and `ghcr.io/goldvalleysolutions/core-bot`.
+Core image: `goldvalleysolutions/core-bot` (Docker Hub, public).
 Tags are `X.Y.Z` and `X.Y`; never `latest`. Bots pin `core: "X.Y"` in `bot.yaml`.
 
 ## Unreleased
+
+### Changed
+- **Registry:** Docker Hub (`goldvalleysolutions/core-bot`) is the only core registry.
+  Removed the GHCR `publish.yml` workflow. `new-bot` templates now build `FROM`
+  `goldvalleysolutions/core-bot:<X.Y>` and their manual CI no longer logs in to a
+  registry, so building a bot needs no `docker login` or `read:packages` token.
 
 ### Added
 - **Mail:** read-only IMAP connector (stub/live, UID sync, caps), Mail account setup step

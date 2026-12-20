@@ -8,8 +8,8 @@ At task start, pin goldvalleysolutions/gvs-factory `main`
 If factory source is missing or unreadable, FAIL. Do not skip factory gates.
 
 `gvs-core-bot` is the **Gold Valley Bots** core ("Gold Valley Bots. One job each."): a stable base
-image, `ghcr.io/goldvalleysolutions/core-bot:<X.Y.Z>` (also tagged `X.Y` and
-`sha-<7>`; never `latest`). Each product is a "[Job] Bot" in its own repo,
+image, `goldvalleysolutions/core-bot:<X.Y.Z>` on Docker Hub (also tagged `X.Y`;
+never `latest`). Each product is a "[Job] Bot" in its own repo,
 image `<ns>/<slug>-bot`, that builds `FROM` a pinned core version (`ARG CORE` +
 `core:` in `bot.yaml`) and extends it only through the extension points in
 `core/sdk/` ([docs/extending.md](docs/extending.md)): the `/bot` folder (role,
@@ -109,11 +109,9 @@ header; copied files keep theirs. The repo is private until launch.
   `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets exist and `vX.Y.Z` is not released yet;
   otherwise it builds only, with a notice (bump VERSION / which secret is missing).
   `workflow_dispatch` is always a dry run. No repo variables. **Never `latest`.**
-- GHCR (`ghcr.io/goldvalleysolutions/core-bot`, tags `sha-*` and `X.Y`) is the `publish`
-  job in `publish.yml`: push to `test` (paths: source, Dockerfile, deps), only when
-  Mike sets `GHCR_PUBLISH_ENABLED=true`. `packages: write` is on that job only.
-  The package is private (one-time GitHub UI: Visibility=Private + Manage Actions
-  access for the four bot repos; see [docs/extending.md](docs/extending.md)).
+- Docker Hub (`goldvalleysolutions/core-bot`, public) is the only core registry.
+  There is no GHCR publish, and nobody needs `docker login` or a `read:packages`
+  token to pull core or build a bot `FROM` it.
 - Tools named in a bot's `approval_required` list (`bot.yaml`) never run straight from
   chat: they queue an inline approval card that only the bot admin / GVS operator decides
   (MCP: `approval_required` + `approvals.*`, see [docs/mcp.md](docs/mcp.md#approvals)).
@@ -126,12 +124,10 @@ Account minutes are scarce. This repo follows gvs-factory's CI minutes standard 
 1. No PR-triggered CI. Before merge to `test`, run gvs-factory `scripts/verify-local.sh`
    (plus `make lint`, `make test`, `make audit`, `make secrets`, `make smoke`, `make mcp-e2e`)
    on the PR head and paste the Local verification block into the PR.
-2. CI keeps only `publish.yml` (GHCR, push to `test` only, `paths` filter on source,
-   Dockerfile and dependency files; skipped for Dependabot) and the gated `release.yml`
-   (never cancelled mid-publish). Dependabot runs monthly, grouped, into `test`.
-3. `timeout-minutes` 10–15 on every job; `concurrency` group per workflow and ref. Push to
-   `test` does not cancel in-progress runs; the GHCR `publish` job has its own group with
-   `cancel-in-progress: false` so a push is not cut off.
+2. CI keeps only the gated `release.yml` and `dockerhub-description.yml` (both on
+   `main`). Dependabot runs monthly, grouped, into `test`.
+3. `timeout-minutes` 10–15 on every job; `concurrency` group per workflow and ref.
+   `release.yml` is never cancelled mid-publish (`cancel-in-progress: false`).
 4. Docker builds use `docker/build-push-action` with `cache-from` / `cache-to` `type=gha`.
 
 ## Commands

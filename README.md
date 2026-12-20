@@ -131,7 +131,7 @@ root. A **Powered by Gold Valley Solutions** footer always shows.
 | `tests/` | pytest unit tests, Playwright e2e (`tests/e2e`), fixtures incl. `sample-bot` |
 | `docs/` | `extending.md` (building a bot), `mcp.md`, `security.md`, UI style guide |
 | `Dockerfile`, `docker-bake.hcl`, `Makefile`, `VERSION` | Image build, developer commands, version |
-| `.github/workflows/` | `release.yml` (main-only Docker Hub publish), `dockerhub-description.yml` (Docker Hub overview from this README), `publish.yml` (GHCR on `test`, when enabled) |
+| `.github/workflows/` | `release.yml` (main-only Docker Hub publish), `dockerhub-description.yml` (Docker Hub overview from this README) |
 
 ## Build and test from source
 
