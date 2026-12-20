@@ -1,7 +1,7 @@
 # Extending the core: how a [Job] Bot is built
 
-The core is a **stable base image**, `ghcr.io/goldvalleysolutions/core-bot:<X.Y.Z>`
-(also tagged `X.Y` and `sha-<7>`; never `latest`). A bot image builds `FROM` a
+The core is a **stable base image**, `goldvalleysolutions/core-bot:<X.Y.Z>` on
+Docker Hub (also tagged `X.Y`; never `latest`). A bot image builds `FROM` a
 pinned core `X.Y` and adds files under `/bot`. It never patches core code;
 needing more is a core change with a new core version, never a fork.
 
@@ -28,7 +28,7 @@ proves that path. Product bots live in their own GitHub repos
 
 ```dockerfile
 ARG CORE=0.3                    # pin X.Y (picks up patches); never latest
-ARG CORE_IMAGE=ghcr.io/goldvalleysolutions/core-bot:${CORE}
+ARG CORE_IMAGE=goldvalleysolutions/core-bot:${CORE}
 FROM ${CORE_IMAGE}
 COPY bot/ /bot/
 ```
@@ -204,19 +204,12 @@ setup step and admin Email tab are hidden too.
 Default expose is `ask`, `search`, `list_items`. Bad names fail the schema
 check.
 
-## GHCR (one-time, Mike)
+## Registry
 
-The `publish` job in `.github/workflows/publish.yml` pushes
-`ghcr.io/goldvalleysolutions/core-bot` (`sha-<7>` and `X.Y`) on push to `test`
-when `GHCR_PUBLISH_ENABLED=true`. Actions has no REST API for package visibility;
-do not add a visibility step (it would fail the publish).
-
-Once, in GitHub → Packages → **core-bot**:
-
-1. **Visibility** = Private
-2. **Manage Actions access** — grant **read** to the four bot repos:
-   `gvs-hello-bot`, `gvs-inbox-assistant-bot`, `gvs-front-desk-bot`,
-   `gvs-manuals-expert-bot`
+Core publishes only to Docker Hub, `goldvalleysolutions/core-bot` (`X.Y.Z` and
+`X.Y`), from `release.yml` on push to `main`. The image is public, so pulling
+core or building a bot `FROM` it needs no `docker login` and no GitHub token.
+There is no GHCR publish.
 
 ## Storage
 Everything the core saves lives in **one** SQLite file, `/data/bot.db`: settings,

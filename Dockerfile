@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # core-bot: the stable Gold Valley Bots core image.
-# Published as ghcr.io/goldvalleysolutions/core-bot:X.Y.Z (+ X.Y, sha-<7>). Never latest.
+# Published as goldvalleysolutions/core-bot:X.Y.Z (+ X.Y) on Docker Hub. Never latest.
 # Bot images build FROM a pinned X.Y and extend it only through docs/extending.md:
 #   /bot            bot.yaml, role.md, skills/, tools/, theme.yaml, demo/, services/
 #   tools registry  @tool in /bot/tools/*.py or the gvs_core_bot.tools entry-point group
