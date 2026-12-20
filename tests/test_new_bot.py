@@ -110,9 +110,7 @@ def test_generated_layout_is_schema_valid_and_copy_only(tmp_path: Path) -> None:
 
     dockerfile = (dest / "Dockerfile").read_text()
     assert re.search(r"^ARG CORE=0\.3$", dockerfile, re.M)
-    assert re.search(
-        r"^ARG CORE_IMAGE=ghcr\.io/goldvalleysolutions/core-bot:\$\{CORE\}$", dockerfile, re.M
-    )
+    assert re.search(r"^ARG CORE_IMAGE=goldvalleysolutions/core-bot:\$\{CORE\}$", dockerfile, re.M)
     assert re.search(r"^FROM \$\{CORE_IMAGE\}$", dockerfile, re.M)
     assert re.search(r"^COPY bot/ /bot/$", dockerfile, re.M)
     assert not re.search(r"^RUN ", dockerfile, re.M)
@@ -226,28 +224,15 @@ def test_sample_fixture_is_not_the_scaffold() -> None:
 
 
 def test_ci_covers_scaffold_and_keeps_credentials_off() -> None:
-    # CI minutes standard v2: scaffold lint runs locally (verify-local.sh); CI only publishes.
-    ci_text = (REPO / ".github" / "workflows" / "publish.yml").read_text()
+    # CI minutes standard v2: scaffold lint runs locally (verify-local.sh).
+    # GHCR publish removed: Docker Hub via release.yml is the only core publish path.
     release_text = (REPO / ".github" / "workflows" / "release.yml").read_text()
-    ci = yaml.safe_load(ci_text)
+    assert not (REPO / ".github" / "workflows" / "publish.yml").exists()
     assert not (REPO / ".github" / "workflows" / "ci.yml").exists()
     assert not (REPO / ".github" / "workflows" / "ghcr.yml").exists()
-    top_packages = (ci.get("permissions") or {}).get("packages")
-    assert top_packages != "write"
-    publish = ci["jobs"]["publish"]
-    assert publish["permissions"]["packages"] == "write"
-    assert "needs" not in publish
-    cond = str(publish["if"])
-    assert "github.event_name == 'push'" in cond
-    assert "refs/heads/test" in cond
-    assert "GHCR_PUBLISH_ENABLED" in cond
-    assert publish["concurrency"]["cancel-in-progress"] is False
-    assert "ghcr.io/goldvalleysolutions/core-bot" in ci_text
-    assert "sha-${{ steps.version.outputs.sha7 }}" in ci_text
-    assert "GITHUB_TOKEN" in ci_text
-    assert "type=gha" in ci_text
-    assert "packages/container" not in ci_text
-    for wf in (ci_text, release_text):
+    assert "packages: write" not in release_text
+    assert "type=gha" in release_text
+    for wf in (release_text,):
         checkouts = wf.count("actions/checkout@")
         persist = wf.count("persist-credentials: false")
         assert persist >= checkouts >= 1
