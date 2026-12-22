@@ -108,7 +108,8 @@ header; copied files keep theirs. The repo is private until launch.
 
 ## Git flow
 - Branch from `test` (`feat/...`, `fix/...`), open the PR **to `test`**.
-- Merge to `test` only after the four-lens review is all PASS and the Local verification block is PASS.
+- Merge to `test` only after the factory's review has no open critical or high finding, and the Local
+  verification block (or the factory gate's report) is PASS on the PR head.
 - **Only Mike merges `test` -> `main`**, and nobody else commits to `main`.
 - `release.yml`: **merging to `main` is the publish switch** (only Mike merges to `main`).
   On push to `main` it builds multi-arch and pushes `goldvalleysolutions/core-bot`
