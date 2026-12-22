@@ -2,10 +2,17 @@
 
 ## Software factory
 
-Do not copy factory process into this repo.
-At task start, pin goldvalleysolutions/gvs-factory `main`
-(https://github.com/goldvalleysolutions/gvs-factory/blob/main/docs/adopt.md).
-If factory source is missing or unreadable, FAIL. Do not skip factory gates.
+This repo uses the gvs-factory plugin (`factory@gvs-factory`). Start with `/factory-help`.
+If `.factory/` isn't here yet, run `/factory-initialize` first, with Gold Valley's answers from
+gvs-factory's `docs/adopt.md`. If the plugin isn't installed, stop and say so. Don't work around the
+factory's gates.
+
+The repo's factory profile is `.factory/`:
+- standards in `.factory/knowledge/`, with Gold Valley's shared standards in `.factory/knowledge/shared/`;
+- settings in `.factory/config.yaml` and `.factory/merge-policy.yaml`.
+
+Change standards and settings only through `/factory-update`. Pull requests target `test`; only the
+human merges `test` into `main`.
 
 `gvs-core-bot` is the **Gold Valley Bots** core ("Gold Valley Bots. One job each."): a stable base
 image, `goldvalleysolutions/core-bot:<X.Y.Z>` on Docker Hub (also tagged `X.Y`;
@@ -157,4 +164,4 @@ Source: dev-team standard bot-architecture.md (Mike, Nov 1 2026).
 
 For this repo: Core must provide everything generic so bots stay a thin job layer, and every bot image builds FROM this image.
 
-Every bot plan and PR must pass this gate. The gvs-factory review panel checks it.
+Every bot plan and PR must pass this gate. The factory's reviewer checks it.
