@@ -1,0 +1,103 @@
+# gvs-factory project profile. Written by /factory-initialize; change it with /factory-update.
+# Factory version: 1.0.0 (commit 22d0778)
+version: 1
+
+project:
+  name: gvs-core-bot
+  repos:
+    - path: .
+      role: core
+
+commands:
+  install: make install
+  lint: make lint
+  typecheck: ""
+  test: make test
+  e2e: make e2e
+  build: make build && make smoke && make mcp-e2e
+  coverage: ""
+  audit: make audit
+  secrets: make secrets && semgrep scan --config p/ci --error --quiet .
+
+intake:
+  mode: manual
+  sources: [chat]
+  ready: ""
+  in_progress: ""
+  review: ""
+  trello:
+    board: ""
+  github:
+    repo: ""
+  jira:
+    site: ""
+    project: ""
+  linear:
+    team: ""
+  obsidian:
+    board: ""
+  readiness_threshold: 7
+
+design:
+  figma: ""
+  style_guide: knowledge/ui-style.md
+
+pipeline:
+  profile: fast
+  base_branch: test
+  review_rounds: 3
+  branch_prefix: factory/
+  pr: true
+  auto_approve_tier0: false
+  test_planner_min_tier: 2
+  wip_limit: 2
+  protected_paths:
+    - .factory/config.yaml
+    - .factory/merge-policy.yaml
+    - .factory/knowledge/**
+
+shared_standards:
+  - repo: goldvalleysolutions/gvs-factory
+    ref: main
+    commit: 1914b1e0a6a559eee6b82b7e7751e9d584e70253
+    paths:
+      - standards/definition-of-done.md
+      - standards/ci-minutes.md
+      - standards/bot-architecture.md
+      - standards/readme-template.md
+
+models:
+  intake: medium
+  readiness: small
+  spec: large
+  build: large
+  test: medium
+  review: medium
+  approver: medium
+
+review:
+  always: [conventions]
+  surfaces:
+    ui: [ux, ui]
+    security: [security]
+    payments: [security]
+    data: [data]
+    infra: [infra]
+  skeptic_min_tier: 2
+
+budget:
+  tier0: 1
+  tier1: 4
+  tier2: 12
+  tier3: 30
+  warn_at: 1.0
+  stop_at: 1.5
+
+environments:
+  staging:
+    url: ""
+    deploy: ""
+    health: ""
+
+messaging:
+  host: auto
