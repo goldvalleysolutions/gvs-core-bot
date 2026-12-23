@@ -14,13 +14,10 @@ commands:
   typecheck: ""
   test: make test
   e2e: make e2e
-  build: make build
+  build: make build && make smoke && make mcp-e2e
   coverage: ""
   audit: make audit
-  secrets: make secrets
-  semgrep: semgrep scan --config p/ci --error --quiet .
-  smoke: make smoke
-  mcp_e2e: make mcp-e2e
+  secrets: make secrets && semgrep scan --config p/ci --error --quiet .
 
 intake:
   mode: manual
