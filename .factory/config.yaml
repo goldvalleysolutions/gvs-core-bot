@@ -18,6 +18,7 @@ commands:
   coverage: ""
   audit: make audit
   secrets: make secrets
+  semgrep: semgrep scan --config p/ci --error --quiet .
   smoke: make smoke
   mcp_e2e: make mcp-e2e
 
