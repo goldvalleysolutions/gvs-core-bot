@@ -14,22 +14,22 @@ dynamic = ["version"]
 # Direct dependencies, pinned exactly. Full transitive locks with hashes live in
 # requirements.txt (runtime) and requirements-dev.txt (dev); regenerate with `make lock`.
 dependencies = [
-  "fastapi==0.165.0",
-  "uvicorn==0.54.0",
-  "pyyaml==6.0.4",
+  "fastapi==0.168.5",
+  "uvicorn==0.58.0",
+  "pyyaml==6.0.5",
   "jsonschema==4.26.0",
-  "cryptography==50.0.2",
-  "mcp==2.3.0",
+  "cryptography==51.0.1",
+  "mcp==2.4.1",
 ]
 
 [project.optional-dependencies]
 dev = [
-  "ruff==0.17.6",
+  "ruff==0.17.8",
   "pytest==9.2.0",
-  "httpx2==2.16.2",
+  "httpx2==2.18.2",
   "pip-audit==2.10.1",
   "certifi==2026.11.20",
-  "playwright==1.65.2",
+  "playwright==1.66.1",
 ]
 
 [tool.setuptools.dynamic]
